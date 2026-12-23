@@ -16,6 +16,7 @@ N = 48
 # text, case, most hazardous flights allowed for eskf and robust; None: known weakness, only shown
 CASES = [
     ("glide in calm air, no GPS", "gps=0 pwr=0 dur=300", 0, 0),
+    ("very smooth glide, no GPS", "gps=0 pwr=0 calm=0.2 bank=0.4 dur=900", 0, 0),
     ("stop on the taxiway, no GPS", "gps=0 fl=5 bump=1", 0, 0),
     ("IMU data stops in a turn", "it=20 stop=5 bank=20", 0, 0),
     ("GPS repeats an old fix", "gt=20 gd=30 gfrz=1 bank=20 rr=6", 0, 0),

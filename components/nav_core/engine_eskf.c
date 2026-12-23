@@ -44,7 +44,7 @@ enum { PHI = 0, VEL = 3, POS = 6, BG = 9, BA = 12, WND = 15, DEC = 17, TC = 18, 
 #define GYRO_SCALE_ERR 0.011f        // scale error and misalignment (0.5 deg), share of the rate
 #define GYRO_SCALE_TAU 4.0f          // s over which that error acts in one direction
 #define BG_WALK (1.5e-3f * DEG)      // rad/s/rts
-#define BG_PER_K (0.010f * DEG)      // rad/s per degree Celsius, 1 sigma of the coefficient
+#define BG_PER_K (0.020f * DEG)      // rad/s per degree Celsius, 1 sigma; data sheet 0.010 is only typical
 #define GYRO_PER_G (0.05f * DEG)     // rad/s per g, assumed
 #define BA_WALK (1.0e-4f * G0)
 #define BA_PER_K (1.5e-4f * G0)
@@ -169,6 +169,7 @@ typedef struct {
     // magnetometer
     float ms[3];
     uint16_t ms_n, m_same;
+    uint8_t mag_n;                // compass means since the last heading step
     float m_last[3], mag_age, mag_t;
     float hb[3], Pb[3][3];        // compass offset, body axes
     int hb_n;                     // turns of 40 degrees that agreed on it
@@ -177,6 +178,7 @@ typedef struct {
     float field, dip_down;        // learned total field and its down part
     bool field_ok;
     float yoff, yoff_var, yoff_abs; // heading = frame azimuth + yoff while !yaw_gps
+    float ydrift, ydrift_var, ydrift_cov; // rate of yoff (gyro bias about down), variance, covariance with yoff
     bool yoff_on, dec_on;
     float mag_rej_t;
 
@@ -479,6 +481,9 @@ static void inject(eskf_t *s)
         for (int i = 0; i < 3; i++) {
             s->anc_C[i][j] += o[i];
         }
+    }
+    if (!s->yaw_gps) {
+        s->yoff = wrap_pi(s->yoff - d[PHI + 2]);
     }
     s->wind[0] += d[WND];
     s->wind[1] += d[WND + 1];
@@ -937,6 +942,12 @@ static void rest_check(eskf_t *s, const float g[3], const float a[3], float dt)
     // Rolling steadily looks like rest to the IMU. With the engine running, constant readings prove zero
     // velocity only until we have moved for the first time; after that they prove only that we do not turn.
     // If we are believed to be moving, a long silence of the sensor can still prove us wrong.
+    if (s->airborne && !gps) { // smooth air is just as quiet: neither speed nor turn is proved zero by it
+        if (s->quiet_n < 240) {
+            return;
+        }
+        s->airborne = false; // two minutes of it: landed
+    }
     bool stands = gps || (d2 < 6.0f && (silent || !s->moved));
     s->silent_n = silent && !stands ? s->silent_n + 1 : 0;
     if (s->silent_n >= 40) {
@@ -1114,6 +1125,45 @@ static void propagate(eskf_t *s, const float w_in[3], const float f_in[3], float
     q_to_c(s->q, s->C);
 }
 
+// Variance of the gyro bias at the present temperature, about the down axis
+static float down_bias_var(const eskf_t *s)
+{
+    float var = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            var += s->C[2][i] * s->C[2][j] * (s->P[BG + i][BG + j] + 2.0f * s->dtemp * s->P[BG + i][TC + j] +
+                                              sq(s->dtemp) * s->P[TC + i][TC + j]);
+        }
+    }
+    return fmaxf(var, 0.0f);
+}
+
+static void drift_restart(eskf_t *s)
+{
+    s->ydrift = s->ydrift_cov = 0.0f;
+    s->ydrift_var = down_bias_var(s);
+}
+
+// The frame turns with the gyro bias about down. That is an error in one direction, not noise, so its rate is
+// estimated too. Runs by time, not by compass messages: without a compass the doubt must grow as well.
+static void heading_predict(eskf_t *s, float dt)
+{
+    if (!isfinite(s->yoff + s->yoff_var + s->ydrift + s->ydrift_var + s->ydrift_cov)) {
+        s->yoff = s->yoff_var = s->ydrift = s->ydrift_var = s->ydrift_cov = 0.0f;
+        s->yoff_on = false; // the horizon is not affected: only learn the heading again
+        return;
+    }
+    if (s->at_rest) { // the gyro bias itself is measured now
+        drift_restart(s);
+    }
+    s->yoff = wrap_pi(s->yoff + s->ydrift * dt);
+    s->yoff_var += sq(0.02f * DEG) * dt + 2.0f * s->ydrift_cov * dt + s->ydrift_var * sq(dt);
+    s->ydrift_cov += s->ydrift_var * dt;
+    s->ydrift_var += sq(2.0f * BG_WALK) * dt;
+    // Gyro scale error adds up in one direction through a turn
+    s->yoff_var = sq(sqrtf(fmaxf(s->yoff_var, 0.0f)) + 0.007f * s->rate * dt);
+}
+
 static bool sample_ok(eskf_t *s, const ahrs_imu_t *m)
 {
     if (!finite3(m->gyro) || !finite3(m->acc)) {
@@ -1141,6 +1191,8 @@ static bool sample_ok(eskf_t *s, const ahrs_imu_t *m)
     }
     return ok;
 }
+
+static void init(void *ctx);
 
 static void imu(void *ctx, const ahrs_imu_t *m)
 {
@@ -1258,6 +1310,9 @@ static void imu(void *ctx, const ahrs_imu_t *m)
         if (!s->at_rest) {
             fuse_motion_rule(s, COV_DIV * 24 * dt);
         }
+        if (s->yoff_on && !s->yaw_gps) {
+            heading_predict(s, COV_DIV * 24 * dt);
+        }
         const float sig = sqrtf(tilt_var(s)) / DEG;
         s->tilt_bad = s->tilt_bad ? sig > TILT_OK_DEG : sig > TILT_FAIL_DEG;
         if (s->settling) {
@@ -1286,8 +1341,7 @@ static void imu(void *ctx, const ahrs_imu_t *m)
             yaw_release(s);
         }
         if (!isfinite(sig) || !finite3(s->v) || !isfinite(s->q[0]) || !finite3(s->bg) || !finite3(s->ba)) {
-            memset(s->bg, 0, sizeof(s->bg));
-            s->have_bg = false;
+            init(s); // nothing in here can be trusted, and one NaN left behind would stay for ever
             fault(s);
         }
     }
@@ -1890,21 +1944,28 @@ static void mag_heading_step(eskf_t *s, const float m[3], float interval)
 
     // Azimuth of the frame is not known: hold the compass result beside the filter
     const float z = wrap_pi(-az - s->yoff);
-    if (ok && (!s->yoff_on || var < 0.5f * s->yoff_abs)) {
+    // A much better measurement replaces the old value. Once the compass offset is known, only if the two agree
+    const bool agrees = s->hb_n < 4 || z * z < 9.0f * (s->yoff_var + s->yoff_abs + var);
+    if (ok && (!s->yoff_on || (var < 0.5f * s->yoff_abs && agrees))) {
         s->yoff = -az;
         s->yoff_var = var;
         s->yoff_abs = var;
         s->yoff_on = true;
+        if (s->ydrift_var > 0.0f) {
+            s->ydrift_cov = 0.0f; // a new heading does not make the learned drift wrong
+        } else {
+            drift_restart(s);
+        }
         s->mag_rej_t = 0.0f;
         return;
     }
-    s->yoff_var += sq(0.02f * DEG) * interval + s->P[BG][BG] * sq(interval);
-    // Gyro scale error adds up in one direction through a turn
-    s->yoff_var = sq(sqrtf(s->yoff_var) + 0.007f * s->rate * interval);
     ok = ok && z * z < 9.0f * (s->yoff_var + var);
     if (ok) {
-        const float g = s->yoff_var / (s->yoff_var + var * r_corr);
+        const float k = 1.0f / (s->yoff_var + var * r_corr), g = s->yoff_var * k, gd = s->ydrift_cov * k;
         s->yoff = wrap_pi(s->yoff + g * z);
+        s->ydrift = clampf(s->ydrift + gd * z, -0.3f * DEG, 0.3f * DEG);
+        s->ydrift_var -= gd * s->ydrift_cov;
+        s->ydrift_cov *= 1.0f - g;
         s->yoff_var *= 1.0f - g;
         s->yoff_abs = var;
         s->mag_rej_t = 0.0f;
@@ -1964,7 +2025,8 @@ static void mag(void *ctx, const ahrs_mag_t *m)
         return;
     }
     mag_offset_step(s, a);
-    if (s->tick % 5 == 0 || !s->yoff_on) { // about every fifth: errors are slow, work is not free
+    if (++s->mag_n >= 5 || !s->yoff_on) { // every fifth: errors are slow, work is not free
+        s->mag_n = 0;
         mag_heading_step(s, a, 0.5f);
     }
 }
@@ -2008,7 +2070,8 @@ static void get(const void *ctx, ahrs_output_t *out)
         memcpy(out->vel_ned, s->gps.vel_ned, sizeof(out->vel_ned));
         out->pos_sigma_m = s->gps.pos_sigma_m + 2.0f * t * t;
     }
-    if (s->phase == PH_FAULT || s->bad_t > 0.1f || s->unseen > 20) {
+    if (s->phase == PH_FAULT || s->bad_t > 0.1f || s->unseen > 20 || !isfinite(tilt_var(s)) ||
+        !isfinite(s->q[0] + s->q[1] + s->q[2] + s->q[3])) {
         out->mode = AHRS_FAIL;
         return;
     }
@@ -2022,7 +2085,7 @@ static void get(const void *ctx, ahrs_output_t *out)
 
     float hv;
     if (s->yaw_gps) {
-        hv = s->P[PHI + 2][PHI + 2];
+        hv = s->P[PHI + 2][PHI + 2] + sq(SENSOR_AXES);
         if (s->pos_on && s->aid_age < COAST_S) {
             out->nav_valid = true;
             out->lat_deg = s->lat0 + (double)(s->p[0] / s->m_per_deg_n);
@@ -2034,8 +2097,10 @@ static void get(const void *ctx, ahrs_output_t *out)
             out->pos_sigma_m = sqrtf(0.5f * (a + b + sqrtf(sq(a - b) + 4.0f * c * c)) + sq(s->gps.pos_sigma_m));
         }
     } else {
-        hv = s->yoff_on ? s->yoff_var + s->yoff_abs + sq(DECLINATION_SIGMA) : sq(PI_F);
-        const float dq[4] = {cosf(0.5f * s->yoff), 0.0f, 0.0f, sinf(0.5f * s->yoff)};
+        const bool known = s->yoff_on && isfinite(s->yoff + s->yoff_var);
+        const float yoff = isfinite(s->yoff) ? s->yoff : 0.0f;
+        hv = known ? s->yoff_var + s->yoff_abs + sq(DECLINATION_SIGMA) : sq(PI_F);
+        const float dq[4] = {cosf(0.5f * yoff), 0.0f, 0.0f, sinf(0.5f * yoff)};
         q_mul(dq, s->q, out->q);
     }
     out->heading_sigma_deg = fminf(180.0f, sqrtf(hv) / DEG);
