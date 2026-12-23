@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "ahrs_engine.h"
 #include "att.h"
 #include "calib.h"
+#include "engine_eskf.h"
+#include "engine_robust.h"
+#include "esp_cpu.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -225,6 +229,87 @@ static void test_calib(void)
     CHECK(!calib_valid(&c));
 }
 
+typedef struct {
+    float mean_us, max_us, load, roll, true_roll;
+    int mode;
+    unsigned stack;
+} speed_t;
+
+static const ahrs_engine_t *s_engine;
+static speed_t s_speed;
+static volatile bool s_speed_done;
+
+// Rest, take-off run and a long turn with GPS and compass: enough to visit the expensive paths
+static void speed_task(void *arg)
+{
+    static uint64_t mem[1024];
+    (void)arg;
+    const ahrs_engine_t *e = s_engine;
+    uint64_t total = 0;
+    uint32_t worst = 0;
+    const float dt = 1.0f / 417.0f, g = 9.81f, turn = 3 * RAD;
+    float v = 0, course = 0, bank = 0;
+    CHECK(e->state_size <= sizeof(mem));
+    e->init(mem);
+    const int samples = 417 * 90;
+    for (int i = 0; i < samples; i++) {
+        const float t = (float)i * dt;
+        const bool run_up = t > 15 && t < 40, turning = t >= 45;
+        v += run_up ? 2.0f * dt : 0;
+        const float want = turning ? atanf(v * turn / g) : 0;
+        const float roll_rate = fminf(0.1f, fmaxf(-0.1f, (want - bank) / dt));
+        bank += roll_rate * dt;
+        const float w = v > 1 ? g * tanf(bank) / v : 0;
+        course += w * dt;
+        const ahrs_imu_t m = {.dt = dt,
+                              .gyro = {roll_rate + 0.01f, w * sinf(bank), w * cosf(bank)},
+                              .acc = {run_up ? 2.0f / g : 0, 1e-4f * (float)(i % 7), -1.0f / cosf(bank)},
+                              .temp_c = 25};
+        const uint32_t c0 = esp_cpu_get_cycle_count();
+        e->imu(mem, &m);
+        if (i % 5 == 0) {
+            const float n = 0.16f * cosf(course), x = -0.16f * sinf(course);
+            const ahrs_mag_t f = {{n, x * cosf(bank) + 0.47f * sinf(bank), -x * sinf(bank) + 0.47f * cosf(bank)}};
+            e->mag(mem, &f);
+        }
+        if (i % 83 == 0) {
+            const ahrs_gnss_t p = {.valid = true, .lat_deg = 58, .lon_deg = 15, .alt_m = 100,
+                                   .vel_ned = {v * cosf(course), v * sinf(course), 0},
+                                   .pos_sigma_m = 200, .vel_sigma_mps = 0.1f, .age_s = 0.0f};
+            e->gnss(mem, &p);
+        }
+        const uint32_t c = esp_cpu_get_cycle_count() - c0;
+        total += c;
+        worst = c > worst ? c : worst;
+        if (i % 2000 == 0) {
+            vTaskDelay(1);
+        }
+    }
+    ahrs_output_t o;
+    e->get(mem, &o);
+    s_speed.mean_us = (float)total / samples / 240.0f;
+    s_speed.max_us = (float)worst / 240.0f;
+    s_speed.load = s_speed.mean_us * 417.0f / 1e4f;
+    s_speed.roll = atan2f(2 * (o.q[2] * o.q[3] + o.q[0] * o.q[1]),
+                          o.q[0] * o.q[0] - o.q[1] * o.q[1] - o.q[2] * o.q[2] + o.q[3] * o.q[3]) / RAD;
+    s_speed.true_roll = bank / RAD;
+    s_speed.mode = (int)o.mode;
+    s_speed.stack = 16384 - (unsigned)uxTaskGetStackHighWaterMark(NULL);
+    s_speed_done = true;
+    vTaskDelete(NULL);
+}
+
+static speed_t measure(const ahrs_engine_t *e)
+{
+    s_engine = e;
+    s_speed_done = false;
+    xTaskCreatePinnedToCore(speed_task, "speed", 16384, NULL, 5, NULL, 1);
+    while (!s_speed_done) {
+        vTaskDelay(10);
+    }
+    return s_speed;
+}
+
 void app_main(void)
 {
     test_align_angles();
@@ -247,7 +332,18 @@ void app_main(void)
     run(&s, (float[3]){0.1f, 0.1f, 0.1f}, a, 10.0f);
     const float us = (float)(esp_timer_get_time() - t) / 4160.0f;
 
+    const ahrs_engine_t *const e[] = {&ahrs_engine_baseline, &ahrs_engine_robust, &ahrs_engine_eskf};
+    speed_t sp[3];
+    for (int i = 0; i < 3; i++) {
+        sp[i] = measure(e[i]);
+    }
+
     while (true) { // repeated, because USB reconnects after the reset
+        for (int i = 0; i < 3; i++) {
+            printf("SPEED %s mean_us=%.1f max_us=%.1f core_load=%.1f%% stack=%u state=%u mode=%d roll=%.1f true=%.1f\n",
+                   e[i]->name, (double)sp[i].mean_us, (double)sp[i].max_us, (double)sp[i].load, sp[i].stack,
+                   (unsigned)e[i]->state_size, sp[i].mode, (double)sp[i].roll, (double)sp[i].true_roll);
+        }
         printf("TESTS_DONE %s checks=%d failed=%d filter_us=%.1f\n", s_failed ? "FAIL" : "PASS", s_checks, s_failed,
                (double)us);
         vTaskDelay(pdMS_TO_TICKS(500));
