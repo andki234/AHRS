@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# mc.sh EXE N args... : how many of N seeds give a hazard, per engine
+exe=$1; n=$2; shift 2
+seq 1 $n | xargs -P 8 -I{} $exe run seed={} "$@" 2>/dev/null | tr -d '\r' | awk '{split($5,h,"s"); e=$1; for(i=1;i<=NF;i++){if($i=="HAZ")z=$(i+1); if($i=="max"){m=$(i+1)} if($i==">5deg")f=$(i+1); if($i=="pos"){pp=$(i+1)} if($i=="head"){hh=$(i+1)}; if($i=="caught")c=$(i+1); if($i=="hidden")hd=$(i+1)} sub("s","",z);sub("s","",f);sub("s","",hh);sub("s","",pp); n[e]++; if(z+0>0){k[e]++;t[e]+=z; if(m>w[e])w[e]=m; if(c+0>=z/2)ca[e]++; else if (c+hd>=z/2)hi[e]++} if(f+0>0)g[e]++; if(hh+0>1)hz[e]++; if(pp+0>1)pz[e]++; if (match($0,/shown [0-9]+\/[0-9]+/)){split(substr($0,RSTART+6,RLENGTH-6),q,"/");sh[e]+=q[1];to[e]+=q[2]}} END{for(e in n)printf "  %-6s haz %d/%d (%.0fs, worst %.0f deg) caught %d hidden %d | >5deg %d | head %d pos %d | shown %.0f%%\n",e,k[e],n[e],t[e],w[e],ca[e],hi[e],g[e],hz[e],pz[e],100*sh[e]/to[e]}' | sort
