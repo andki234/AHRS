@@ -74,6 +74,13 @@ display must show a right bank. Point the Y arrow in a known direction and compa
 
 ## Use the display
 
+There are three styles. Choose one in the settings, or at start with `--style full`, `glass` or `classic`. All show the
+same data and warnings. The first picture on this page shows `full`.
+
+| `glass`: glass heading gyro | `classic`: classic heading gyro |
+|---|---|
+| ![Horizon above a glass cockpit heading rose](docs/images/display_glass.png) | ![Horizon above a mechanical-style heading gyro](docs/images/display_classic.png) |
+
 | Key | Does |
 |---|---|
 | `P` or LEVEL | Present roll and pitch become zero (sensor still, aircraft level). `Shift+P` clears it |
