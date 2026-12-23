@@ -5,3 +5,4 @@ managed_components/
 .venv/
 __pycache__/
 recordings/
+sim/out/
