@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 #define IMU_GYRO_DPS_PER_LSB 0.0175f // +-500 dps
-#define IMU_ACC_G_PER_LSB 0.000244f  // +-8 g
+#define IMU_ACC_G_PER_LSB 0.000488f  // +-16 g: a bump in rough air on top of vibration must not clip
 #define IMU_BATCH_MAX 32
 
 typedef struct {

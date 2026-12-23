@@ -9,7 +9,7 @@ from collections import deque, namedtuple
 import serial
 from serial.tools import list_ports
 
-VERSION = 3
+VERSION = 4
 HEADER = struct.Struct("<BBHQ")
 ATT, RAW, HEALTH, MAG, CALIB, SET_CALIB = 1, 2, 3, 4, 5, 16
 Att = namedtuple("Att", "t mode roll pitch yaw turn slip tilt_sigma", defaults=(0.0,))
@@ -28,7 +28,7 @@ _CALIB = struct.Struct("<2B18f")
 _RAW = struct.Struct("<IB")
 _SAMPLE = struct.Struct("<6h")
 GYRO_DPS = 0.0175
-ACC_G = 0.000244
+ACC_G = 0.000488
 
 
 def crc16(data):

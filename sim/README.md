@@ -50,6 +50,7 @@ Engines are not told.
   Position moves over the WGS-84 ellipsoid. The self-test integrates the ideal IMU data separately and compares.
 - A steady wind of 0-12 m/s in flight (faded in after lift-off and out on approach), so track is not heading. Speed,
   bank and coordination wander a little, as with a real pilot. Turbulence.
+- Bumps of 5 to 8 g for 0.3 s (`bumps`), in the accelerometer only: the true path does not follow, so without GPS.
 - LSM6DSOX: noise, offset, bias random walk, drift with warm-up, scale, misalignment, quantisation, saturation, engine
   tones with aliasing, rectification, gyro sensitivity to acceleration.
 - LIS3MDL at 80 Hz: hard and soft iron, noise.

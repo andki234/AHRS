@@ -501,9 +501,9 @@ static bool selftest_sensors(void)
     pe = sqrt(pe / ng);
     ve = sqrt(ve / ng);
     ve_now = sqrt(ve_now / ng);
-    const bool ok = fabs(gd - 0.055) < 0.004 && fabs(ad - 1.09) < 0.05 && fabs(az + 1.0) < 0.05 && av > 0.03 && av < 0.3 &&
+    const bool ok = fabs(gd - 0.055) < 0.004 && fabs(ad - 1.59) < 0.05 && fabs(az + 1.0) < 0.05 && av > 0.03 && av < 0.3 &&
                     pe > 0.6 && pe < 1.4 && ve < 0.08 && ve_now > 2.0 * ve && lat_lo > 0.075 && lat_hi < 0.155;
-    printf("sensors: gyro noise %.3f deg/s (0.055), accel noise %.2f mg (1.09), z at rest %.3f g, vibration %.2f g rms\n"
+    printf("sensors: gyro noise %.3f deg/s (0.055), accel noise %.2f mg (1.59), z at rest %.3f g, vibration %.2f g rms\n"
            "GPS: position %.2f m rms, velocity %.3f m/s rms at its own time, %.3f at delivery, age %.3f-%.3f s  %s\n",
            gd, ad, az, av, pe, ve, ve_now, lat_lo, lat_hi, ok ? "ok" : "FAILED");
     return ok;

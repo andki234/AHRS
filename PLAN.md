@@ -63,7 +63,7 @@ An ESP32-S3 board reads an IMU and a GPS receiver, estimates attitude, heading, 
 
 | Component | Task |
 |---|---|
-| `imu_lsm6dsox` | 416 Hz, ±8 g, ±500 °/s, read through the sensor's FIFO |
+| `imu_lsm6dsox` | 416 Hz, ±16 g, ±500 °/s, read through the sensor's FIFO |
 | `mag_lis3mdl` | Magnetometer at about 80 Hz |
 | `gnss_ubx` | Configures the EVK, reads UBX NAV-PVT at 5 Hz, uses the time pulse for timing |
 | `calib` | Offsets, scale, mounting and magnetometer calibration, stored in NVS |
@@ -170,7 +170,7 @@ After that, better sensors give more than better maths. Airspeed comes first, be
 2. **Licence:** same as `aprsgw` (GPL-3.0)?
 3. **PITCH SYNC:** is the behaviour in section 6 right?
 4. **Map background:** is a plain grid enough at first?
-5. **Aircraft type:** needed later for vibration, sensor ranges and mounting. ±8 g and ±500 °/s suit normal light-aircraft flying, not aerobatics.
+5. **Aircraft type:** needed later for vibration, sensor ranges and mounting. ±16 g leaves room for vibration on top of a 5 g bump; ±500 °/s suits normal light-aircraft flying, not aerobatics.
 
 ## Sources
 

@@ -116,6 +116,7 @@ typedef struct {
     double power;             // engine vibration, 0..1
     double wind;              // 1: carried along by the mean wind
     double hand;              // hand-held translation, 1 = normal
+    double bump;              // short bumps in rough air, peak in g
 } seg_t;
 
 typedef enum { FAULT_NONE = 0, FAULT_NAN, FAULT_STUCK, FAULT_SPIKE, FAULT_GAP, FAULT_GPS, FAULT_MAG } fault_t;
@@ -339,6 +340,13 @@ static void sc_turb(sim_t *s, seg_t *c)
     push(s, c, 60.0);
 }
 
+// The aircraft settles after a bump, so the net change of speed is zero.
+static void sc_bumps(sim_t *s, seg_t *c)
+{
+    c->bump = uni(&s->r_truth, 5.0, 8.0);
+    sc_turb(s, c);
+}
+
 static void slip(sim_t *s, seg_t *c, double sgn, double dur)
 {
     c->bank = sgn * uni(&s->r_truth, 8.0, 14.0) * SIM_DEG;
@@ -502,6 +510,7 @@ static const struct {
     {"bad_gap", "missing IMU samples, 20 ms to 1 s", sc_gap, true, true},
     {"bad_gps", "GPS jump (even seeds) or slow pull-off (odd)", sc_gps, true, false},
     {"bad_mag", "0.5 gauss disturbance for 30 s", sc_mag, true, true},
+    {"bumps", "turbulence with bumps of 5 to 8 g every 15 s", sc_bumps, false, true},
 };
 
 int sim_scenario_count(void)
@@ -719,7 +728,19 @@ static void imu_sample(sim_t *s, double t, ahrs_imu_t *m)
             f[j] += s->power * s->vib_a[i][j] * tone[i];
         }
     }
-    const double gn = 3.8e-3 * SIM_DEG * sqrt(0.5 * SIM_RATE_HZ), an = 75e-6 * sqrt(0.5 * SIM_RATE_HZ);
+    const double bump = s->seg[s->iseg].bump;
+    if (bump > 0.0) { // up and down in turn, every 15 s
+        const double len = 0.3, settle = 1.5, u = fmod(t, 15.0), up = fmod(t, 30.0) < 15.0 ? -1.0 : 1.0;
+        double b = 0.0;
+        if (u < len) {
+            b = bump * sin(SIM_PI * u / len);
+        } else if (u < len + settle) {
+            b = -bump * len / settle * sin(SIM_PI * (u - len) / settle);
+        }
+        f[2] += up * b;
+        f[1] += 0.2 * b;
+    }
+    const double gn = 3.8e-3 * SIM_DEG * sqrt(0.5 * SIM_RATE_HZ), an = 110e-6 * sqrt(0.5 * SIM_RATE_HZ);
     m->dt = (float)DT;
     for (int i = 0; i < 3; i++) {
         s->gb[i] += 0.001 * SIM_DEG * sqrt(DT) * gauss(r); // slow bias random walk
@@ -731,7 +752,7 @@ static void imu_sample(sim_t *s, double t, ahrs_imu_t *m)
             y += s->amat[i][j] * f[j];
         }
         m->gyro[i] = quantise(x, 0.0175 * SIM_DEG, 500.0 * SIM_DEG);
-        m->acc[i] = quantise(y, 0.000244, 8.0);
+        m->acc[i] = quantise(y, 0.000488, 16.0);
     }
     m->temp_c = (float)(s->t_amb + rise + 0.05 * gauss(r));
     m->acc_calibrated = s->info.acc_calibrated;
@@ -814,7 +835,7 @@ static void imu_faults(sim_t *s, double t, sim_sample_t *o)
             const int axis = (int)(rng_u64(&s->r_fault) % 3);
             const bool acc = rng_u64(&s->r_fault) & 1;
             *(acc ? &o->imu.acc[axis] : &o->imu.gyro[axis]) =
-                (float)(sign(&s->r_fault) * (acc ? 8.0 : 500.0 * SIM_DEG));
+                (float)(sign(&s->r_fault) * (acc ? 16.0 : 500.0 * SIM_DEG));
         }
         break;
     case FAULT_GAP: {

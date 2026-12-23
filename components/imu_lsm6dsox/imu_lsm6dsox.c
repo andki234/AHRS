@@ -65,7 +65,7 @@ esp_err_t imu_start(imu_t *imu)
     static const uint8_t setup[][2] = {
         {REG_CTRL9_XL, 0xE2},   // I3C off, as the data sheet recommends
         {REG_CTRL3_C, 0x44},    // block data update, address auto-increment
-        {REG_CTRL1_XL, 0x6C},   // 416 Hz, +-8 g
+        {REG_CTRL1_XL, 0x64},   // 416 Hz, +-16 g
         {REG_CTRL2_G, 0x64},    // 416 Hz, +-500 dps
         {REG_FIFO_CTRL3, 0x66}, // batch both at 417 Hz
         {REG_FIFO_CTRL4, 0x00}, // bypass empties the FIFO
@@ -76,7 +76,7 @@ esp_err_t imu_start(imu_t *imu)
     }
     uint8_t check[2];
     ESP_RETURN_ON_ERROR(rd(imu, REG_CTRL1_XL, check, 2), TAG, "verify");
-    ESP_RETURN_ON_FALSE(check[0] == 0x6C && check[1] == 0x64, ESP_ERR_INVALID_RESPONSE, TAG, "setup did not stick");
+    ESP_RETURN_ON_FALSE(check[0] == 0x64 && check[1] == 0x64, ESP_ERR_INVALID_RESPONSE, TAG, "setup did not stick");
     return ESP_OK;
 }
 

@@ -41,7 +41,7 @@
 #define DT_MAX 0.02f        // longer steps count as a gap in the data
 #define GAP_LOST_S 1.5f     // after this much missing data the attitude is unknown
 #define GYRO_SAT (495.0f * DEG)
-#define ACC_SAT 7.9f
+#define ACC_SAT 15.8f
 #define STUCK_ALL_S 0.06f   // all axes frozen: sensor noise makes this impossible within a few samples
 #define STUCK_ONE_S 0.5f
 #define BAD_FAIL_S 0.1f     // unusable data for this long: do not show the attitude

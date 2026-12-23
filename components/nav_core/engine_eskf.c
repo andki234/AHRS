@@ -37,8 +37,8 @@ enum { PHI = 0, VEL = 3, POS = 6, BG = 9, BA = 12, WND = 15, DEC = 17, TC = 18, 
 #define ALL_STATES ((1u << NX) - 1u)
 
 // ---- Sensor model ----
-#define GYRO_SAT (495.0f * DEG)      // the driver runs +-500 deg/s and +-8 g
-#define ACC_SAT 7.9f                 // g
+#define GYRO_SAT (495.0f * DEG)      // the driver runs +-500 deg/s and +-16 g
+#define ACC_SAT 15.8f                // g
 #define GYRO_ND (5.0e-3f * DEG)      // rad/s/rtHz, data sheet 3.8 with margin
 #define ACC_ND (1.0e-4f * G0)        // m/s2/rtHz
 #define GYRO_SCALE_ERR 0.011f        // scale error and misalignment (0.5 deg), share of the rate
