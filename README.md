@@ -77,9 +77,9 @@ display must show a right bank. Point the Y arrow in a known direction and compa
 There are three styles. Choose one in the settings, or at start with `--style full`, `glass` or `classic`. All show the
 same data and warnings. The first picture on this page shows `full`.
 
-| `glass`: glass heading gyro | `classic`: classic heading gyro |
+| `glass`: glass heading gyro | `classic`: classic instruments |
 |---|---|
-| ![Horizon above a glass cockpit heading rose](docs/images/display_glass.png) | ![Horizon above a mechanical-style heading gyro](docs/images/display_classic.png) |
+| ![Horizon above a glass cockpit heading rose](docs/images/display_glass.png) | ![Mechanical-style attitude indicator, turn-and-slip indicator and heading gyro](docs/images/display_classic.png) |
 
 | Key | Does |
 |---|---|

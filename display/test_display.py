@@ -4,11 +4,14 @@ import math
 import struct
 import unittest
 
+import classic_panel
 import pfd_full
 from ahrs_display import State, level_attitude
 from ahrs_link import ATT, HEADER, MAG, RAW, VERSION, Att, Decoder, Health, Mag, Raw, crc16, heading
 from gps_sim import ESSP, GpsSim, distance_bearing
 from heading_gyro import HeadingGyro
+from PySide6.QtGui import QImage, QPainter
+from PySide6.QtWidgets import QApplication
 
 
 def frame(kind, seq, body):
@@ -188,6 +191,36 @@ class Shown(unittest.TestCase):
         self.assertIsNone(d.heading(0, 1, 200))  # realigned: must be set again
         d.align(0, 1, 200)
         self.assertEqual(d.heading(0, 1, None), 200)
+
+    def test_needle_and_ball(self):
+        self.assertEqual(classic_panel.needle_angle(3), classic_panel.MARK_ANGLE)  # standard rate, on the mark
+        self.assertEqual(classic_panel.needle_angle(-3), -classic_panel.MARK_ANGLE)
+        self.assertEqual(classic_panel.needle_angle(50), classic_panel.MAX_ANGLE)
+        self.assertGreater(classic_panel.ball_offset(0.05), 0)  # same side as in the other styles
+        self.assertEqual(classic_panel.ball_offset(-9), -classic_panel.BALL_MAX)
+
+    def test_classic_horizon(self):
+        QApplication.instance() or QApplication([])
+
+        def picture(att):
+            im = QImage(400, 400, QImage.Format.Format_RGB32)
+            im.fill(0)
+            g = QPainter(im)
+            g.translate(200, 200)
+            classic_panel.attitude(g, att, "FAIL")
+            g.end()
+            return lambda x, y: im.pixelColor(200 + x, 200 + y)
+        sky, ground = classic_panel.SKY, classic_panel.GROUND
+        level = picture(self.att())
+        self.assertEqual((level(65, -11), level(-50, 9)), (sky, ground))
+        up = picture(self.att(pitch=12))
+        self.assertEqual((up(65, 14), up(-65, 14)), (sky, sky))
+        right = picture(self.att(roll=30))  # right bank: the horizon is high on the right side
+        self.assertEqual((right(60, -20), right(-60, 20)), (ground, sky))
+        gone = picture(None)
+        for x in range(-130, 131, 5):
+            for y in range(-100, 131, 5):
+                self.assertNotIn(gone(x, y), (sky, ground, classic_panel.SKY_RING, classic_panel.GROUND_RING))
 
     def test_soft_keys(self):
         self.assertEqual(pfd_full.key_at(5, 750), "BUG SYNC")

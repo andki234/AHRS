@@ -11,6 +11,19 @@ ORANGE, WHITE = QColor("#ff4a1c"), QColor("#f4f4f0")
 CENTER = Qt.AlignmentFlag.AlignCenter
 
 
+def bezel(g):
+    """Round instrument case with a black face."""
+    g.setPen(Qt.PenStyle.NoPen)
+    ring = QRadialGradient(0, 0, R_CASE)
+    for at, c in ((0, "#0c0c0c"), (0.77, "#0c0c0c"), (0.79, "#262626"), (0.83, "#0a0a0a"), (0.91, "#5e5e5e"),
+                  (0.97, "#111111"), (1, "#2b2b2b")):
+        ring.setColorAt(at, QColor(c))
+    g.setBrush(ring)
+    g.drawEllipse(QPointF(0, 0), R_CASE, R_CASE)
+    g.setBrush(QColor("#0b0b0b"))
+    g.drawEllipse(QPointF(0, 0), R_CARD + 4, R_CARD + 4)
+
+
 class HeadingGyro:
     """SLAVED: follows the compass-corrected heading.
     FREE: like a real vacuum gyro. Runs on the gyro alone, drifts, and is set by hand."""
@@ -52,15 +65,7 @@ class HeadingGyro:
     def draw(self, g, hdg):
         """Draw around the painter's origin."""
         g.save()
-        g.setPen(Qt.PenStyle.NoPen)
-        ring = QRadialGradient(0, 0, R_CASE)
-        for at, c in ((0, "#0c0c0c"), (0.77, "#0c0c0c"), (0.79, "#262626"), (0.83, "#0a0a0a"), (0.91, "#5e5e5e"),
-                      (0.97, "#111111"), (1, "#2b2b2b")):
-            ring.setColorAt(at, QColor(c))
-        g.setBrush(ring)
-        g.drawEllipse(QPointF(0, 0), R_CASE, R_CASE)
-        g.setBrush(QColor("#0b0b0b"))
-        g.drawEllipse(QPointF(0, 0), R_CARD + 4, R_CARD + 4)
+        bezel(g)
         if hdg is not None:
             self.card(g, hdg)
         self.fixed_marks(g)

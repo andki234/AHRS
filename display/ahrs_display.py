@@ -16,6 +16,7 @@ import time
 from collections import deque
 from types import SimpleNamespace
 
+import classic_panel
 import heading_glass
 import pfd_full
 from ahrs_link import Att, Health, Mag, Reader, heading
@@ -37,7 +38,9 @@ from PySide6.QtWidgets import (
 )
 
 W, H = 640, 480
-DG_X, DG_Y, H_ALL = 320, 677, 874  # heading gyro below the horizon
+H_ALL = 874  # with the heading rose below the horizon
+CELL = 400  # classic style: four places, each this wide and high
+DG_X, DG_Y = 1.5 * CELL, 1.5 * CELL
 CX, CY = 319, 269  # aircraft symbol
 PX_PER_DEG = 6.15
 ARC_Y, ARC_R = 301, 205
@@ -50,7 +53,7 @@ MAX_DOUBT_DEG = 4.0  # the filter's own 1-sigma; it hides the horizon at 8
 MAX_HEADING_ERROR = 15.0  # degrees between the heading shown and the filter's own; its limit for a valid heading
 LEVEL_MAX = 15.0  # degrees; more is a mounting error, not something to correct here
 STANDARD_RATE = 3.0  # deg/s
-STYLES = {"full": "Full screen glass", "glass": "Glass heading gyro", "classic": "Classic heading gyro"}
+STYLES = {"full": "Full screen glass", "glass": "Glass heading gyro", "classic": "Classic instruments"}
 
 WHITE, YELLOW = QColor("#ffffff"), QColor("#ffff3c")
 AMBER, RED = QColor("#ffb400"), QColor("#ff2020")
@@ -339,6 +342,19 @@ class Display(QWidget):
         roll, pitch = self.state.level
         return self.message() or (f"LEVEL {roll:+.0f}°/{pitch:+.0f}°" if max(abs(roll), abs(pitch)) > 0.05 else "")
 
+    def sync_text(self):
+        return f"HDG SYNC {self.state.heading_sync:+.0f}°" if abs(self.state.heading_sync) > 0.05 else ""
+
+    def heading_note(self, hdg):
+        """Where the heading comes from and what is wrong with it."""
+        if hdg is None:
+            return "NO HEADING"
+        if self.state.gps:
+            return "HDG SIM"
+        if not self.state.mag_calibrated:
+            return "HDG NOT CALIBRATED"
+        return "HDG MAG" if self.state.heading_proved() else "HDG NOT PROVED"
+
     def sync_heading(self, direction):
         """The sensor points in this direction now; None removes the correction."""
         compass = self.state.compass()
@@ -367,9 +383,9 @@ class Display(QWidget):
     def show_style(self, style):
         """Change the style without remembering it."""
         self.gyro_style = style
-        self.logical = (pfd_full.W, pfd_full.H) if style == "full" else (W, H_ALL)
+        self.logical = {"full": (pfd_full.W, pfd_full.H), "glass": (W, H_ALL), "classic": (2 * CELL, 2 * CELL)}[style]
         if not (self.isFullScreen() or self.isMaximized()):
-            self.resize(*((1024, 768) if style == "full" else (600, 820)))
+            self.resize(*{"full": (1024, 768), "glass": (600, 820), "classic": (800, 800)}[style])
 
     def to_logical(self, pos):
         w, h = self.logical
@@ -436,8 +452,10 @@ class Display(QWidget):
         if self.gyro_style == "full":
             g.setClipRect(QRectF(0, 0, w, h))
             self.full_screen(g, status, att, hdg, speed, alt)
-        else:
+        elif self.gyro_style == "glass":
             self.panels(g, status, att, hdg, speed, alt)
+        else:
+            self.classic(g, status, att, hdg, speed, alt)
         self.warn(g, status, w)
         if self.brightness < 1.0:
             g.setClipping(False)
@@ -452,7 +470,8 @@ class Display(QWidget):
             QApplication.beep()
         self.warned = now
         g.setFont(font(15, True))
-        x, y = (pfd_full.CX, 316) if self.gyro_style == "full" else (width / 2, 310)  # just below the aircraft symbol
+        x, y = {"full": (pfd_full.CX, 316), "glass": (width / 2, 310),
+                "classic": (1.5 * CELL, CELL / 2 + 24)}[self.gyro_style]  # just below the aircraft symbol
         if len(alarms) > 3:
             alarms[2:] = [f"+ {len(alarms) - 2} MORE FAULTS"]
         for i, text in enumerate(alarms):
@@ -466,8 +485,8 @@ class Display(QWidget):
         notes = ["SIMULATION"] if demo else ["GPS SIMULATION"] if gps else []
         if self.level_text():
             notes.append(self.level_text())
-        if abs(self.state.heading_sync) > 0.05:
-            notes.append(f"HDG SYNC {self.state.heading_sync:+.0f}°")
+        if self.sync_text():
+            notes.append(self.sync_text())
         detail = {"ALIGN": "Keep the sensor still", "FAIL": "Sensor not answering"}.get(status, self.source.status)
         pfd_full.draw(g, SimpleNamespace(
             status=status, detail=detail, att=att, hdg=hdg,
@@ -477,7 +496,7 @@ class Display(QWidget):
             unusual=self.unusual(), gps=gps, demo=demo))
 
     def panels(self, g, status, att, hdg, speed, alt):
-        self.heading_gyro(g, att, hdg)
+        self.heading_rose(g, att, hdg)
         g.setClipRect(QRectF(0, 0, W, H))
         if att:
             self.horizon(g, att.roll, att.pitch)
@@ -501,28 +520,52 @@ class Display(QWidget):
             g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "SIMULATION")
         g.drawText(QRectF(70, 62, 240, 16), Qt.AlignmentFlag.AlignLeft, self.level_text())
 
-    def heading_gyro(self, g, att, hdg):
+    def heading_rose(self, g, att, hdg):
         shown = self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg)
-        if self.gyro_style == "glass":
-            back = QLinearGradient(0, H, 0, H_ALL)
-            back.setColorAt(0, QColor("#26354a"))
-            back.setColorAt(1, QColor("#0d131c"))
-            g.fillRect(QRectF(0, H, W, H_ALL - H), back)
-            g.save()
-            g.translate(DG_X, H + 222)
-            heading_glass.draw(g, shown, att.turn if att else 0.0, self.bug, self.gyro.free,
-                               source="GPS SIM" if self.state.gps else "MAG")
-            g.restore()
-            return
-        g.fillRect(QRectF(0, H, W, H_ALL - H), QColor("#1d1f21"))
+        back = QLinearGradient(0, H, 0, H_ALL)
+        back.setColorAt(0, QColor("#26354a"))
+        back.setColorAt(1, QColor("#0d131c"))
+        g.fillRect(QRectF(0, H, W, H_ALL - H), back)
         g.save()
-        g.translate(DG_X, DG_Y)
-        self.gyro.draw(g, shown)
+        g.translate(W / 2, H + 222)
+        heading_glass.draw(g, shown, att.turn if att else 0.0, self.bug, self.gyro.free,
+                           source="GPS SIM" if self.state.gps else "MAG")
         g.restore()
-        g.setFont(font(13, True))
-        g.setPen(AMBER if self.gyro.free else QColor("#b8b8b8"))
-        g.drawText(QRectF(520, 846, 112, 20), Qt.AlignmentFlag.AlignRight,
-                   "FREE GYRO" if self.gyro.free else "GPS SIM" if self.state.gps else "SLAVED")
+
+    def classic(self, g, status, att, hdg, speed, alt):
+        """Horizon above heading gyro, and needle and ball to the left, as in the usual six-instrument panel."""
+        g.fillRect(QRectF(0, 0, 2 * CELL, 2 * CELL), QColor("#1d1f21"))
+        shown = self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg)
+        title = "ATT FAIL" if status == "FAIL" else status
+        detail = {"ALIGN": "Keep the sensor still", "FAIL": "Sensor not answering"}.get(status, self.source.status)
+        for x, y, draw in ((1.5, 0.5, lambda: classic_panel.attitude(g, att, title, detail)),
+                           (0.5, 1.5, lambda: classic_panel.turn_and_slip(g, att)),
+                           (1.5, 1.5, lambda: self.gyro.draw(g, shown))):
+            g.save()
+            g.translate(x * CELL, y * CELL)
+            draw()
+            g.restore()
+        self.classic_text(g, att, hdg, speed, alt)
+
+    def classic_text(self, g, att, hdg, speed, alt):
+        for y, name, value in ((40, "GROUND SPEED  KT", speed), (150, "GPS ALTITUDE  FT", alt)):
+            g.setPen(QColor("#b8b8b8"))
+            g.setFont(font(15))
+            g.drawText(QRectF(60, y, 280, 22), CENTER, name)
+            g.setPen(QPen(QColor("#5e5e5e"), 2))
+            g.setBrush(QColor("#0b0b0b"))
+            g.drawRoundedRect(QRectF(100, y + 26, 200, 54), 6, 6)
+            g.setPen(AMBER if value is None else WHITE)
+            g.setFont(font(24 if value is None else 34, True))
+            g.drawText(QRectF(100, y + 26, 200, 54), CENTER, "NO GPS" if value is None else f"{value:.0f}")
+        notes = ["SIMULATION" if isinstance(self.source, Simulator) else
+                 "GPS SIMULATION: NOT REAL HEADING" if self.state.gps else
+                 "NO GPS: ATT DEGRADED IN TURNS" if att and speed is None else "",
+                 self.heading_note(hdg), self.sync_text(), self.level_text(), "FREE GYRO" if self.gyro.free else ""]
+        g.setPen(AMBER)
+        g.setFont(font(15, True))
+        for i, text in enumerate(n for n in notes if n):
+            g.drawText(QRectF(10, 268 + 22 * i, 380, 22), CENTER, text)
 
     def horizon(self, g, roll, pitch):
         g.save()
@@ -655,12 +698,8 @@ class Display(QWidget):
         g.setPen(AMBER)
         g.setFont(font(11, True))
         g.drawText(QRectF(370, 48, 200, 16), Qt.AlignmentFlag.AlignRight,
-                   "NO HEADING" if hdg is None else "HDG SIM" if self.state.gps else
-                   "HDG NOT CALIBRATED" if not self.state.mag_calibrated else
-                   "HDG MAG" if self.state.heading_proved() else "HDG NOT PROVED")
-        if abs(self.state.heading_sync) > 0.05:
-            g.drawText(QRectF(370, 62, 200, 16), Qt.AlignmentFlag.AlignRight,
-                       f"HDG SYNC {self.state.heading_sync:+.0f}°")
+                   self.heading_note(hdg))
+        g.drawText(QRectF(370, 62, 200, 16), Qt.AlignmentFlag.AlignRight, self.sync_text())
 
     def no_attitude(self, g, status):
         if status == "ALIGN":
