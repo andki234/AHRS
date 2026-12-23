@@ -2,18 +2,24 @@
 """AHRS display. Usage: .venv/Scripts/python display/ahrs_display.py [COM12] [--gyro] [--sim]
 
 Keys: P = pitch sync (present pitch becomes level), Shift+P = clear it, Up/Down = brightness, F = full screen,
-G = heading gyro FREE/SLAVED. In FREE, click PUSH to set it to the compass and use the mouse wheel to turn it.
+S or right click = settings (display style, brightness, pitch sync), H = heading bug to present heading,
+G = heading gyro FREE/SLAVED, C (or the classic PUSH knob) = set the free gyro to the compass.
+Mouse wheel: turns the card in FREE, otherwise moves the heading bug.
 The sensor's Y arrow points forward and its parts side points up."""
 import argparse
 import math
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QLabel, QPushButton, QSlider,
+                               QWidget)
 
+import heading_glass
+import pfd_full
 from ahrs_link import Att, Health, Mag, Reader, heading
 from heading_gyro import HeadingGyro
 
@@ -26,6 +32,7 @@ STALE_S = 0.2
 ALIGN, RUNNING = 0, 1
 PITCH_SYNC_MAX = 10.0
 STANDARD_RATE = 3.0  # deg/s
+STYLES = {"full": "Full screen glass", "glass": "Glass heading gyro", "classic": "Classic heading gyro"}
 
 WHITE, YELLOW = QColor("#ffffff"), QColor("#ffff3c")
 AMBER, RED = QColor("#ffb400"), QColor("#ff2020")
@@ -93,6 +100,36 @@ class State:
             return "OK", self.att, hdg, self.speed_kt, self.alt_ft
 
 
+class Settings(QDialog):
+    """Changes apply at once and are remembered."""
+
+    def __init__(self, display):
+        super().__init__(display)
+        self.d = display
+        self.setWindowTitle("AHRS settings")
+        self.style_box = QComboBox()
+        for key, name in STYLES.items():
+            self.style_box.addItem(name, key)
+        self.style_box.setCurrentIndex(self.style_box.findData(display.gyro_style))
+        self.style_box.currentIndexChanged.connect(lambda _: display.set_style(self.style_box.currentData()))
+        self.free = QCheckBox("Free gyro (no compass, drifts)", checked=display.gyro.free)
+        self.free.toggled.connect(lambda on: on != display.gyro.free and display.gyro.toggle(*display.gyro_input()))
+        self.light = QSlider(Qt.Orientation.Horizontal, minimum=20, maximum=100, value=round(display.brightness * 100))
+        self.light.valueChanged.connect(lambda v: display.set_brightness(v / 100))
+        self.sync = QLabel()
+        level, clear = QPushButton("Set present pitch as level"), QPushButton("Clear")
+        level.clicked.connect(lambda: (display.sync_pitch(), self.show_sync()))
+        clear.clicked.connect(lambda: (display.sync_pitch(clear=True), self.show_sync()))
+        form = QFormLayout(self)
+        for name, w in (("Display style", self.style_box), ("", self.free), ("Brightness", self.light),
+                        ("Pitch sync", self.sync), ("", level), ("", clear)):
+            form.addRow(name, w)
+        self.show_sync()
+
+    def show_sync(self):
+        self.sync.setText(f"{self.d.pitch_sync:+.1f}°")
+
+
 class Display(QWidget):
     def __init__(self, state, source):
         super().__init__()
@@ -102,24 +139,24 @@ class Display(QWidget):
         self.brightness = float(self.settings.value("brightness", 1.0))
         self.setWindowTitle("AHRS")
         self.gyro = HeadingGyro()
-        self.resize(600, 820)
+        style = self.settings.value("display_style", "full")
+        self.bug = float(self.settings.value("heading_bug", 360))
+        self.show_style(style if style in STYLES else "full")
         self.timer = QTimer(self, timeout=self.update)
         self.timer.start(16)
 
     def keyPressEvent(self, e):
         k = e.key()
         if k == Qt.Key.Key_P:
-            if e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-                self.pitch_sync = 0.0
-            else:
-                status, att, *_ = self.state.view()
-                if status == "OK" and abs(att.pitch) <= PITCH_SYNC_MAX:
-                    self.pitch_sync = att.pitch
-            self.settings.setValue("pitch_sync", self.pitch_sync)
+            self.sync_pitch(clear=bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier))
         elif k in (Qt.Key.Key_Up, Qt.Key.Key_Down):
-            step = 0.1 if k == Qt.Key.Key_Up else -0.1
-            self.brightness = min(1.0, max(0.2, self.brightness + step))
-            self.settings.setValue("brightness", self.brightness)
+            self.set_brightness(self.brightness + (0.1 if k == Qt.Key.Key_Up else -0.1))
+        elif k == Qt.Key.Key_S:
+            Settings(self).exec()
+        elif k == Qt.Key.Key_C:
+            self.gyro.align(*self.gyro_input())
+        elif k == Qt.Key.Key_H:
+            self.sync_bug()
         elif k == Qt.Key.Key_G:
             self.gyro.toggle(*self.gyro_input())
         elif k == Qt.Key.Key_F:
@@ -127,31 +164,109 @@ class Display(QWidget):
         elif k == Qt.Key.Key_Escape and self.isFullScreen():
             self.showNormal()
 
+    def sync_pitch(self, clear=False):
+        if clear:
+            self.pitch_sync = 0.0
+        else:
+            status, att, *_ = self.state.view()
+            if status == "OK" and abs(att.pitch) <= PITCH_SYNC_MAX:
+                self.pitch_sync = att.pitch
+        self.settings.setValue("pitch_sync", self.pitch_sync)
+
+    def set_brightness(self, v):
+        self.brightness = min(1.0, max(0.2, v))
+        self.settings.setValue("brightness", self.brightness)
+
+    def set_style(self, style):
+        self.show_style(style)
+        self.settings.setValue("display_style", style)
+
+    def show_style(self, style):
+        """Change the style without remembering it."""
+        self.gyro_style = style
+        self.logical = (pfd_full.W, pfd_full.H) if style == "full" else (W, H_ALL)
+        if not (self.isFullScreen() or self.isMaximized()):
+            self.resize(*((1024, 768) if style == "full" else (600, 820)))
+
+    def to_logical(self, pos):
+        w, h = self.logical
+        s = min(self.width() / w, self.height() / h)
+        return (pos.x() - (self.width() - w * s) / 2) / s, (pos.y() - (self.height() - h * s) / 2) / s
+
+    def sync_bug(self):
+        _, att, hdg, *_ = self.state.view()
+        shown = self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg)
+        if shown is not None:
+            self.bug = round(shown) % 360
+            self.settings.setValue("heading_bug", self.bug)
+
+    def soft_key(self, name):
+        {"HDG SYNC": self.sync_bug, "FREE": lambda: self.gyro.toggle(*self.gyro_input()),
+         "SET CMPS": lambda: self.gyro.align(*self.gyro_input()),
+         "DIM": lambda: self.set_brightness(self.brightness - 0.1),
+         "BRIGHT": lambda: self.set_brightness(self.brightness + 0.1),
+         "SETTINGS": lambda: Settings(self).exec()}[name]()
+
+    def contextMenuEvent(self, _):
+        Settings(self).exec()
+
     def gyro_input(self):
         _, att, hdg, *_ = self.state.view()
         return att.yaw if att else None, self.state.epoch, hdg
 
     def on_knob(self, pos):
-        s = min(self.width() / W, self.height() / H_ALL)
-        return self.gyro.on_knob((pos.x() - self.width() / 2) / s + W / 2 - DG_X,
-                                 (pos.y() - (self.height() - H_ALL * s) / 2) / s - DG_Y)
+        x, y = self.to_logical(pos)
+        return self.gyro.on_knob(x - DG_X, y - DG_Y)
 
     def mousePressEvent(self, e):
-        if self.on_knob(e.position()):
+        if e.button() != Qt.MouseButton.LeftButton:
+            return
+        if self.gyro_style == "full":
+            name = pfd_full.key_at(*self.to_logical(e.position()))
+            if name:
+                self.soft_key(name)
+        elif self.gyro_style == "classic" and self.on_knob(e.position()):
             self.gyro.align(*self.gyro_input())
 
     def wheelEvent(self, e):
+        steps = e.angleDelta().y() / 120
         if self.gyro.free:
-            self.gyro.turn(e.angleDelta().y() / 120)
+            self.gyro.turn(steps)
+        elif self.gyro_style != "classic":
+            self.bug = (self.bug + steps) % 360
+            self.settings.setValue("heading_bug", self.bug)
 
     def paintEvent(self, _):
         status, att, hdg, speed, alt = self.state.view()
         g = QPainter(self)
         g.setRenderHint(QPainter.RenderHint.Antialiasing)
         g.fillRect(self.rect(), Qt.GlobalColor.black)
-        s = min(self.width() / W, self.height() / H_ALL)
-        g.translate((self.width() - W * s) / 2, (self.height() - H_ALL * s) / 2)
+        w, h = self.logical
+        s = min(self.width() / w, self.height() / h)
+        g.translate((self.width() - w * s) / 2, (self.height() - h * s) / 2)
         g.scale(s, s)
+        if self.gyro_style == "full":
+            g.setClipRect(QRectF(0, 0, w, h))
+            self.full_screen(g, status, att, hdg, speed, alt)
+        else:
+            self.panels(g, status, att, hdg, speed, alt)
+        if self.brightness < 1.0:
+            g.setClipping(False)
+            g.fillRect(QRectF(0, 0, w, h), QColor(0, 0, 0, int(255 * (1 - self.brightness))))
+        g.end()
+
+    def full_screen(self, g, status, att, hdg, speed, alt):
+        notes = ["SIMULATION"] if isinstance(self.source, Simulator) else []
+        if abs(self.pitch_sync) > 0.05:
+            notes.append(f"PITCH SYNC {self.pitch_sync:+.1f}°")
+        detail = {"ALIGN": "Keep the sensor still", "FAIL": "Sensor not answering"}.get(status, self.source.status)
+        pfd_full.draw(g, SimpleNamespace(
+            status=status, detail=detail, att=att, pitch=att.pitch - self.pitch_sync if att else None, hdg=hdg,
+            shown=self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg), speed=speed, alt=alt,
+            bug=self.bug, free=self.gyro.free, notes=notes, clock=time.strftime("%H:%M:%S"),
+            calibrated=self.state.mag_calibrated))
+
+    def panels(self, g, status, att, hdg, speed, alt):
         self.heading_gyro(g, att, hdg)
         g.setClipRect(QRectF(0, 0, W, H))
         if att:
@@ -174,14 +289,20 @@ class Display(QWidget):
             g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "SIMULATION")
         if abs(self.pitch_sync) > 0.05:
             g.drawText(QRectF(70, 62, 240, 16), Qt.AlignmentFlag.AlignLeft, f"PITCH SYNC {self.pitch_sync:+.1f}°")
-        if self.brightness < 1.0:
-            g.setClipping(False)
-            g.fillRect(QRectF(0, 0, W, H_ALL), QColor(0, 0, 0, int(255 * (1 - self.brightness))))
-        g.end()
 
     def heading_gyro(self, g, att, hdg):
-        g.fillRect(QRectF(0, H, W, H_ALL - H), QColor("#1d1f21"))
         shown = self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg)
+        if self.gyro_style == "glass":
+            back = QLinearGradient(0, H, 0, H_ALL)
+            back.setColorAt(0, QColor("#26354a"))
+            back.setColorAt(1, QColor("#0d131c"))
+            g.fillRect(QRectF(0, H, W, H_ALL - H), back)
+            g.save()
+            g.translate(DG_X, H + 222)
+            heading_glass.draw(g, shown, att.turn if att else 0.0, self.bug, self.gyro.free)
+            g.restore()
+            return
+        g.fillRect(QRectF(0, H, W, H_ALL - H), QColor("#1d1f21"))
         g.save()
         g.translate(DG_X, DG_Y)
         self.gyro.draw(g, shown)
@@ -368,6 +489,7 @@ def main():
     a.add_argument("port", nargs="?", help="default: find the board")
     a.add_argument("--sim", action="store_true", help="simulated flight, no hardware")
     a.add_argument("--gyro", action="store_true", help="also open the live gyro window")
+    a.add_argument("--style", choices=tuple(STYLES), help="display style for this run only")
     a.add_argument("--shot", help="save a picture after 4 s and quit")
     args = a.parse_args()
     app = QApplication(sys.argv[:1])
@@ -387,6 +509,8 @@ def main():
         if args.gyro:
             windows.append(gyro_live.GyroWindow(store, source))
     windows.append(Display(state, source))
+    if args.style:
+        windows[-1].show_style(args.style)
     if args.sim:
         windows[-1].setWindowTitle("AHRS: SIMULATION")
     source.start()

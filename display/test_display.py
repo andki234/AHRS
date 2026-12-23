@@ -3,6 +3,7 @@
 import struct
 import unittest
 
+import pfd_full
 from ahrs_display import State
 from heading_gyro import HeadingGyro
 from ahrs_link import ATT, HEADER, MAG, RAW, Att, Decoder, Mag, Raw, crc16, heading
@@ -81,6 +82,12 @@ class Shown(unittest.TestCase):
         self.assertIsNone(d.heading(0, 1, 200))  # realigned: must be set again
         d.align(0, 1, 200)
         self.assertEqual(d.heading(0, 1, None), 200)
+
+    def test_soft_keys(self):
+        self.assertEqual(pfd_full.key_at(5, 750), "HDG SYNC")
+        self.assertEqual(pfd_full.key_at(1020, 750), "SETTINGS")
+        for x, y in ((5, 700), (400, 750), (-1, 750), (1024, 750)):  # above, empty key, outside
+            self.assertIsNone(pfd_full.key_at(x, y))
 
     def test_no_gps_values_without_gps(self):
         s = State()

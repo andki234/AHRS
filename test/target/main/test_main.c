@@ -239,6 +239,16 @@ static const ahrs_engine_t *s_engine;
 static speed_t s_speed;
 static volatile bool s_speed_done;
 
+// Engines rightly refuse data without any noise, so add some: about one part of amp
+static float noise(float amp)
+{
+    static uint32_t x = 2463534242u;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return amp * ((float)(x >> 16) / 32768.0f - 1.0f);
+}
+
 // Rest, take-off run and a long turn with GPS and compass: enough to visit the expensive paths
 static void speed_task(void *arg)
 {
@@ -249,6 +259,7 @@ static void speed_task(void *arg)
     uint32_t worst = 0;
     const float dt = 1.0f / 417.0f, g = 9.81f, turn = 3 * RAD;
     float v = 0, course = 0, bank = 0;
+    double north = 0, east = 0; // m
     CHECK(e->state_size <= sizeof(mem));
     e->init(mem);
     const int samples = 417 * 90;
@@ -261,21 +272,27 @@ static void speed_task(void *arg)
         bank += roll_rate * dt;
         const float w = v > 1 ? g * tanf(bank) / v : 0;
         course += w * dt;
+        north += (double)(v * cosf(course) * dt);
+        east += (double)(v * sinf(course) * dt);
         const ahrs_imu_t m = {.dt = dt,
-                              .gyro = {roll_rate + 0.01f, w * sinf(bank), w * cosf(bank)},
-                              .acc = {run_up ? 2.0f / g : 0, 1e-4f * (float)(i % 7), -1.0f / cosf(bank)},
+                              .gyro = {roll_rate + 0.01f + noise(2e-3f), w * sinf(bank) + noise(2e-3f),
+                                       w * cosf(bank) + noise(2e-3f)},
+                              .acc = {(run_up ? 2.0f / g : 0) + noise(5e-3f), noise(5e-3f),
+                                      -1.0f / cosf(bank) + noise(5e-3f)},
                               .temp_c = 25};
         const uint32_t c0 = esp_cpu_get_cycle_count();
         e->imu(mem, &m);
         if (i % 5 == 0) {
             const float n = 0.16f * cosf(course), x = -0.16f * sinf(course);
-            const ahrs_mag_t f = {{n, x * cosf(bank) + 0.47f * sinf(bank), -x * sinf(bank) + 0.47f * cosf(bank)}};
+            const ahrs_mag_t f = {{n + noise(3e-3f), x * cosf(bank) + 0.47f * sinf(bank) + noise(3e-3f),
+                                   -x * sinf(bank) + 0.47f * cosf(bank) + noise(3e-3f)}};
             e->mag(mem, &f);
         }
         if (i % 83 == 0) {
-            const ahrs_gnss_t p = {.valid = true, .lat_deg = 58, .lon_deg = 15, .alt_m = 100,
-                                   .vel_ned = {v * cosf(course), v * sinf(course), 0},
-                                   .pos_sigma_m = 200, .vel_sigma_mps = 0.1f, .age_s = 0.0f};
+            const ahrs_gnss_t p = {.valid = true, .lat_deg = 58 + north / 111320.0,
+                                   .lon_deg = 15 + east / (111320.0 * 0.52992), .alt_m = 100 + noise(1),
+                                   .vel_ned = {v * cosf(course), v * sinf(course), noise(0.05f)},
+                                   .pos_sigma_m = 2, .vel_sigma_mps = 0.1f, .age_s = 0.0f};
             e->gnss(mem, &p);
         }
         const uint32_t c = esp_cpu_get_cycle_count() - c0;
@@ -294,6 +311,7 @@ static void speed_task(void *arg)
                           o.q[0] * o.q[0] - o.q[1] * o.q[1] - o.q[2] * o.q[2] + o.q[3] * o.q[3]) / RAD;
     s_speed.true_roll = bank / RAD;
     s_speed.mode = (int)o.mode;
+    CHECK(o.mode != AHRS_ALIGN && o.mode != AHRS_FAIL); // otherwise the time means nothing
     s_speed.stack = 16384 - (unsigned)uxTaskGetStackHighWaterMark(NULL);
     s_speed_done = true;
     vTaskDelete(NULL);
