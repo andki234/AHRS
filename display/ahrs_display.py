@@ -96,7 +96,7 @@ class State:
     def simulate_gps(self, on, pitch_sync=0.0):
         with self.lock:
             att = self.att if self.att and self.att.mode == RUNNING else None
-            self.gps = GpsSim(att, pitch_sync) if on else None
+            self.gps = GpsSim(pitch_sync) if on else None
             self.shown = self.gps.step(att) if on and att else self.att
             self.speed_kt, self.alt_ft = (self.gps.speed_kt, self.gps.alt_ft) if on else (None, None)
             self.epoch += 1  # yaw has jumped

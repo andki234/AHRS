@@ -27,18 +27,15 @@ def distance_bearing(lat, lon, to_lat, to_lon):
 
 
 class GpsSim:
-    def __init__(self, att=None, pitch_sync=0.0):
-        """The sensor's present attitude becomes straight and level flight."""
+    def __init__(self, pitch_sync=0.0):
         self.lat, self.lon = ESSP[:2]
         self.speed_kt, self.alt_ft, self.track = SPEED_KT, ALT_FT, HEADING
         self.vs_fpm = self.turn = self.accel_kt_s = 0.0
         self.trail = deque([(self.lat, self.lon)], maxlen=1800)  # one point per second
         self.trail_age = 0.0
         self.last = None
-        self.level_roll = self.level_pitch = 0.0
+        self.level_roll = self.level_pitch = None
         self.pitch_sync = pitch_sync
-        if att and abs(att.roll) <= LEVEL_MAX and abs(att.pitch) <= LEVEL_MAX:
-            self.level_roll, self.level_pitch = att.roll, att.pitch - pitch_sync
 
     def restart(self):
         """The board's yaw starts again from zero; keep flying."""
@@ -46,6 +43,9 @@ class GpsSim:
 
     def step(self, att):
         """Move to the time of this attitude and return the attitude to show."""
+        if self.level_roll is None:  # the first attitude becomes straight and level flight
+            near = abs(att.roll) <= LEVEL_MAX and abs(att.pitch) <= LEVEL_MAX
+            self.level_roll, self.level_pitch = (att.roll, att.pitch - self.pitch_sync) if near else (0.0, 0.0)
         roll = wrap180(att.roll - self.level_roll)
         shown = att._replace(roll=roll, pitch=max(-90.0, min(90.0, att.pitch - self.level_pitch)))
         dt = att.t - self.last.t if self.last else 0.0

@@ -106,7 +106,7 @@ class SimulatedGps(unittest.TestCase):
     def fly(self, seconds, roll=0.0, pitch=0.0, yaw_rate=0.0, level=(0.0, 0.0)):
         """50 Hz; the first attitude (level) becomes straight and level."""
         att = Att(0, 1, level[0], level[1], 0, 0, 0)
-        s = GpsSim(att)
+        s = GpsSim()
         for i in range(seconds * 50 + 1):
             self.shown = s.step(att._replace(t=i / 50, roll=level[0] + roll, pitch=level[1] + pitch,
                                              yaw=yaw_rate * i / 50 % 360))
@@ -139,6 +139,10 @@ class SimulatedGps(unittest.TestCase):
         self.assertEqual(self.fly(900, pitch=-10).alt_ft, ESSP[2])
 
     def test_on_and_off(self):
+        early = State()
+        early.simulate_gps(True)  # before the sensor has answered
+        early.packet(Att(1, 1, 3, 1, 50, 0, 0), 1)
+        self.assertEqual((early.view(1)[1].roll, early.view(1)[1].pitch), (0, 0))
         s = State()
         att = Att(1, 1, 3, 1, 50, 0, 0)
         s.packet(att, 1)
