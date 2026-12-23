@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define LINK_VERSION 4
+#define LINK_VERSION 5
 #define LINK_MAX_PAYLOAD 200
 #define LINK_MAX_FRAME (LINK_MAX_PAYLOAD + 12 + 2 + 3)
 
@@ -33,6 +33,8 @@ typedef struct __attribute__((packed)) {
     float turn_dps;
     float slip;
     float tilt_sigma_deg; // the filter's own 1-sigma doubt about roll and pitch
+    uint8_t heading_valid; // the filter trusts the heading in yaw_deg
+    float heading_sigma_deg;
 } link_att_t;
 
 #define LINK_RAW_MAX 8

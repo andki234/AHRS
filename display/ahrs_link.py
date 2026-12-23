@@ -9,10 +9,11 @@ from collections import deque, namedtuple
 import serial
 from serial.tools import list_ports
 
-VERSION = 4
+VERSION = 5
 HEADER = struct.Struct("<BBHQ")
 ATT, RAW, HEALTH, MAG, CALIB, SET_CALIB = 1, 2, 3, 4, 5, 16
-Att = namedtuple("Att", "t mode roll pitch yaw turn slip tilt_sigma", defaults=(0.0,))
+Att = namedtuple("Att", "t mode roll pitch yaw turn slip tilt_sigma heading_valid heading_sigma",
+                 defaults=(0.0, 0, 180.0))
 Raw = namedtuple("Raw", "t first samples")
 Health = namedtuple(
     "Health",
@@ -21,7 +22,7 @@ Health = namedtuple(
 )
 Mag = namedtuple("Mag", "t ok raw_x raw_y raw_z calibrated x y z")
 Calib = namedtuple("Calib", "acc_ok mag_ok acc_offset acc_scale mag_offset mag_matrix")
-_ATT = struct.Struct("<B6f")
+_ATT = struct.Struct("<B6fBf")
 _HEALTH = struct.Struct("<BB4B6I2f3f2H3If")
 _MAG = struct.Struct("<B3fB3f")
 _CALIB = struct.Struct("<2B18f")

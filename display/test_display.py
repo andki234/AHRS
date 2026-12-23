@@ -17,7 +17,7 @@ def frame(kind, seq, body):
     return b"".join(bytes([len(b) + 1]) + b for b in p.split(b"\0")) + b"\0"
 
 
-ATT_BODY = struct.pack("<B6f", 1, 10, -5, 90, 3, 0.1, 2)
+ATT_BODY = struct.pack("<B6fBf", 1, 10, -5, 90, 3, 0.1, 2, 1, 4)
 
 
 class Link(unittest.TestCase):
@@ -29,6 +29,7 @@ class Link(unittest.TestCase):
             out += d.feed(data[i : i + 5])
         self.assertEqual([type(p) for p in out], [Att, Raw, Mag])
         self.assertEqual((out[0].roll, out[0].pitch, out[1].samples), (10, -5, [(1, 0, 3, 4, 5, -6)]))
+        self.assertEqual((out[0].tilt_sigma, out[0].heading_valid, out[0].heading_sigma), (2, 1, 4))
         self.assertEqual((d.bad, d.lost), (0, 0))
 
     def test_damage_is_dropped(self):
@@ -77,6 +78,39 @@ class Shown(unittest.TestCase):
         self.assertEqual(s.alarms(link_lost=0, now=22.1), ["USB DATA LOST"])
         s.packet(self.att(2), 40)
         self.assertEqual(s.alarms(now=40), [])
+
+    def test_doubtful_heading_warns(self):
+        east = Mag(0, 1, 0, 0, 0, 1, -0.16, 0, -0.49)
+        s = State()
+        s.packet(self.att(yaw=90), 10)
+        s.packet(east, 10)
+        self.assertEqual(s.alarms(now=10), [], "not proved yet is a status, not an alarm")
+        self.assertFalse(s.heading_proved())
+        s.packet(self.att(yaw=90, heading_valid=1), 11)
+        s.packet(east, 11)
+        self.assertEqual(s.alarms(now=11), [])
+        self.assertTrue(s.heading_proved())
+        s.packet(self.att(yaw=90, heading_valid=0), 12)
+        s.packet(east, 12)
+        self.assertEqual(s.alarms(now=12), ["HEADING UNCERTAIN"], "the filter gave its heading up")
+        self.assertFalse(s.heading_proved())
+
+    def test_disturbed_compass_warns(self):
+        s = State()
+        for i in range(400):  # the filter holds 90 degrees while a magnet turns the compass to north
+            s.packet(self.att(yaw=90, heading_valid=1), 10 + i / 80)
+            s.packet(Mag(0, 1, 0, 0, 0, 1, *((-0.16, 0) if i < 80 else (0, 0.16)), -0.49), 10 + i / 80)
+            if i == 79:
+                self.assertEqual(s.alarms(now=11), [])
+        self.assertEqual(s.alarms(now=15), ["HEADING UNCERTAIN"])
+        self.assertFalse(s.heading_proved())
+
+    def test_uncalibrated_compass_has_its_own_text(self):
+        s = State()
+        for valid in (1, 0):
+            s.packet(self.att(yaw=0, heading_valid=valid), 10)
+            s.packet(Mag(0, 1, 0, 0, 0, 0, -0.16, 0, -0.49), 10)
+        self.assertEqual(s.alarms(now=10), [])
 
     def test_never_shows_old_or_invalid_attitude(self):
         s = State()

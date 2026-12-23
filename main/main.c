@@ -87,6 +87,8 @@ static void send_att(void)
         p.turn_dps = s_turn / RAD;
         p.slip = s_slip;
         p.tilt_sigma_deg = o.tilt_sigma_deg;
+        p.heading_valid = o.heading_valid;
+        p.heading_sigma_deg = o.heading_sigma_deg;
     }
     send(LINK_ATT, &p, sizeof(p));
 }

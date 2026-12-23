@@ -98,7 +98,11 @@ same data and warnings. The first picture on this page shows `full`.
 | `SENSOR DATA LOST`, `SENSOR RESTARTED` | Samples were missed, or the sensor was restarted after a fault |
 | `SENSOR OVERLOAD` | A movement was larger than the sensor can measure |
 | `COMPASS LOST` | No compass data for 2 seconds |
+| `HEADING UNCERTAIN` | The filter no longer trusts the heading, or the heading shown is more than 15° from the filter's own |
 | `USB DATA LOST` | Packets were lost on the way to the PC |
+
+`NOT PROVED` beside the heading means that the filter has not yet seen enough turns to check the compass. It is normal
+after each start. The heading may be right, but compare it with another source.
 
 ## Known limits
 
@@ -110,8 +114,8 @@ Without GPS, these can give a wrong horizon **without a warning** (found in the 
 
 Also:
 
-- A strong magnetic field near the sensor can turn the heading far off. The display does not get the filter's own
-  heading uncertainty, so it cannot warn about this.
+- A strong magnetic field near the sensor can turn the heading far off. `HEADING UNCERTAIN` catches many such cases but
+  not all: the filter can be misled too, and before the heading is proved there is no alarm.
 - After a landing without GPS the horizon can be up to about 2.5° off for some minutes.
 - GPS velocity that arrives 0.5 s late gives a wrong horizon. This must be measured when GPS is connected.
 

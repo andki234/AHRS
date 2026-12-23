@@ -47,6 +47,7 @@ VALID = (RUNNING, 3, 4)  # without GPS, with GPS, GPS just lost
 ALARM_S = 10  # how long a passing fault stays on the screen
 MAX_VIBRATION_G = 0.3  # RMS per axis; in the simulator 0.25 is harmless, at 0.5 the horizon can go wrong unnoticed
 MAX_DOUBT_DEG = 4.0  # the filter's own 1-sigma; it hides the horizon at 8
+MAX_HEADING_ERROR = 15.0  # degrees between the heading shown and the filter's own; its limit for a valid heading
 LEVEL_MAX = 15.0  # degrees; more is a mounting error, not something to correct here
 STANDARD_RATE = 3.0  # deg/s
 STYLES = {"full": "Full screen glass", "glass": "Glass heading gyro", "classic": "Classic heading gyro"}
@@ -99,6 +100,7 @@ class State:
         self.gps = None  # GpsSim while the simulator is on
         self.shown = None  # attitude to show
         self.valid_since = None
+        self.heading_known = False  # the filter has trusted its heading since the last start
         self.faults = {}  # text: when it last happened
         self.link_lost = 0
 
@@ -112,12 +114,14 @@ class State:
                     self.valid_since = now
                 if p.mode not in VALID or (self.att and p.t < self.att.t):
                     self.offset = None
+                    self.heading_known = False
                     self.epoch += 1
                     if self.gps:
                         self.gps.restart()
                     self.recent.clear()
                 self.att, self.att_time, self.shown = p, now, level_attitude(p, self.level)
                 self.recent.append((p.t, p.roll, p.pitch))
+                self.heading_known = self.heading_known or bool(p.heading_valid)
                 while p.t - self.recent[0][0] > 1.0:
                     self.recent.popleft()
                 if self.gps and p.mode in VALID:
@@ -146,6 +150,14 @@ class State:
             if happened:
                 self.faults[text] = now
 
+    def _heading_agrees(self):
+        return self.offset is not None and abs(wrap180(self.offset)) <= MAX_HEADING_ERROR
+
+    def heading_proved(self):
+        """The filter trusts its heading, and the compass heading on the screen agrees with it."""
+        with self.lock:
+            return bool(self.att and self.att.heading_valid) and self._heading_agrees()
+
     def alarms(self, link_lost=0, now=None):
         """Texts to warn with. link_lost: packets lost or damaged on the way from the board so far."""
         now = time.monotonic() if now is None else now
@@ -153,6 +165,10 @@ class State:
             if link_lost > self.link_lost:
                 self.faults["USB DATA LOST"] = now
             self.link_lost = link_lost
+            # Before the filter has seen some turns it cannot know: that is a status text, not an alarm
+            if self.heading_known and self.mag_calibrated and self.offset is not None and \
+                    not (self.att.heading_valid and self._heading_agrees()):
+                self.faults["HEADING UNCERTAIN"] = now
             out = [text for text, t in self.faults.items() if now - t < ALARM_S]
             if self.att is None or self.att.mode not in VALID or now - self.att_time > STALE_S:
                 return out  # the horizon itself shows that it is gone
@@ -457,7 +473,8 @@ class Display(QWidget):
             status=status, detail=detail, att=att, hdg=hdg,
             shown=self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg), speed=speed, alt=alt,
             bug=self.bug, free=self.gyro.free, notes=notes, clock=time.strftime("%H:%M:%S"),
-            calibrated=self.state.mag_calibrated, unusual=self.unusual(), gps=gps, demo=demo))
+            calibrated=self.state.mag_calibrated, proved=self.state.heading_proved(),
+            unusual=self.unusual(), gps=gps, demo=demo))
 
     def panels(self, g, status, att, hdg, speed, alt):
         self.heading_gyro(g, att, hdg)
@@ -639,7 +656,8 @@ class Display(QWidget):
         g.setFont(font(11, True))
         g.drawText(QRectF(370, 48, 200, 16), Qt.AlignmentFlag.AlignRight,
                    "NO HEADING" if hdg is None else "HDG SIM" if self.state.gps else
-                   "HDG MAG" if self.state.mag_calibrated else "HDG NOT CALIBRATED")
+                   "HDG NOT CALIBRATED" if not self.state.mag_calibrated else
+                   "HDG MAG" if self.state.heading_proved() else "HDG NOT PROVED")
         if abs(self.state.heading_sync) > 0.05:
             g.drawText(QRectF(370, 62, 200, 16), Qt.AlignmentFlag.AlignRight,
                        f"HDG SYNC {self.state.heading_sync:+.0f}°")

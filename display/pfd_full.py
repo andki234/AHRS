@@ -57,7 +57,7 @@ def poly(g, *points):
 
 def draw(g, v):
     """v: status, detail, att, hdg (compass), shown (heading gyro), speed, alt, bug, free, notes, clock,
-    calibrated, unusual, gps (simulator or None), demo."""
+    calibrated, proved, unusual, gps (simulator or None), demo."""
     if v.att:
         _horizon(g, v.att.roll, v.att.pitch)
         _roll(g, v.att.roll, v.att.slip)
@@ -305,7 +305,8 @@ def _top(g, v):
     g.fillRect(QRectF(0, TOP - 1, W, 1.5), QColor(255, 255, 255, 190))
     att = {"OK": ("ATT OK", GREEN) if v.demo else ("ATT DEGRADED", AMBER)}.get(
         v.status, (v.status, AMBER if v.status == "ALIGN" else RED))
-    hdg = ("NO COMPASS", AMBER) if v.hdg is None else ("MAG OK", GREEN) if v.calibrated else ("MAG NOT CAL", AMBER)
+    hdg = ("NO COMPASS", AMBER) if v.hdg is None else ("MAG NOT CAL", AMBER) if not v.calibrated else \
+        ("MAG OK", GREEN) if v.proved else ("NOT PROVED", AMBER)
     if v.gps:
         hdg = ("SIMULATED", AMBER)
     gps = ("SIMULATED", AMBER) if v.gps else ("NO GPS", AMBER) if v.speed is None else ("GPS", GREEN)
