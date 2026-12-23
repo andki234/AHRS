@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Full-screen glass cockpit: attitude over the whole screen with everything else on top of it.
 
-The arrangement takes ideas from the Garmin G1000 (NXi pilot's guide 190-02177-00, section 2). Values without a source are shown as missing."""
+The arrangement takes ideas from the Garmin G1000 (NXi pilot's guide 190-02177-00, section 2).
+Values without a source are shown as missing."""
 import math
-
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPen, QPolygonF
 
 import heading_glass
 from gps_sim import ESSP, distance_bearing
 from heading_glass import AMBER, CENTER, CYAN, MAGENTA, RED, WHITE, font, three_digits
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QLinearGradient, QPen, QPolygonF
 
 W, H = 1024, 768
 CX, CY = 460, 268      # aircraft symbol

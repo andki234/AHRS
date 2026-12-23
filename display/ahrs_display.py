@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """AHRS display. Usage: .venv/Scripts/python display/ahrs_display.py [COM12] [--gyro] [--gps-sim] [--sim]
 
-Keys: P or LEVEL = present roll and pitch become zero (sensor still, on the table), Shift+P = clear, Up/Down = brightness, F = full screen,
+Keys: P or LEVEL = present roll and pitch become zero (sensor still, on the table), Shift+P = clear,
+Up/Down = brightness, F = full screen,
 S or right click = settings (display style, brightness, level, heading sync), H = heading bug to present heading,
 M = GPS simulator on/off (starts over ESSP, steered by tilting the sensor),
 G = heading gyro FREE/SLAVED, C (or the classic PUSH knob) = set the free gyro to the compass.
@@ -15,16 +16,25 @@ import time
 from collections import deque
 from types import SimpleNamespace
 
-from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QLabel, QPushButton, QSlider,
-                               QSpinBox, QWidget)
-
 import heading_glass
 import pfd_full
-from gps_sim import GpsSim
 from ahrs_link import Att, Health, Mag, Reader, heading
+from gps_sim import GpsSim
 from heading_gyro import HeadingGyro
+from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFormLayout,
+    QLabel,
+    QPushButton,
+    QSlider,
+    QSpinBox,
+    QWidget,
+)
 
 W, H = 640, 480
 DG_X, DG_Y, H_ALL = 320, 677, 874  # heading gyro below the horizon
@@ -160,7 +170,7 @@ class State:
         with self.lock:
             if self.att is None or self.att.mode not in VALID or now - self.att_time > STALE_S:
                 return "LEVEL: NO ATTITUDE"
-            _, rolls, pitches = zip(*self.recent)
+            _, rolls, pitches = zip(*self.recent, strict=True)
             if self.recent[-1][0] - self.recent[0][0] < 0.8 or max(rolls) - min(rolls) > 0.5 or \
                     max(pitches) - min(pitches) > 0.5:
                 return "LEVEL: HOLD STILL"
@@ -245,8 +255,8 @@ class Settings(QDialog):
         here.clicked.connect(lambda: (display.sync_heading(self.points.value()), self.show_sync()))
         hclear.clicked.connect(lambda: (display.sync_heading(None), self.show_sync()))
         form = QFormLayout(self)
-        for name, w in (("Display style", self.style_box), ("", self.free), ("GPS", self.gps), ("Brightness", self.light),
-                        ("Level", self.sync), ("", level), ("", clear),
+        for name, w in (("Display style", self.style_box), ("", self.free), ("GPS", self.gps),
+                        ("Brightness", self.light), ("Level", self.sync), ("", level), ("", clear),
                         ("Heading sync", self.hsync), ("Direction", self.points), ("", here), ("", hclear)):
             form.addRow(name, w)
         self.show_sync()
@@ -362,7 +372,8 @@ class Display(QWidget):
             self.settings.setValue("heading_bug", self.bug)
 
     def soft_key(self, name):
-        {"BUG SYNC": self.sync_bug, "GPS SIM": lambda: self.set_gps_sim(not self.state.gps), "FREE": lambda: self.gyro.toggle(*self.gyro_input()),
+        {"BUG SYNC": self.sync_bug, "GPS SIM": lambda: self.set_gps_sim(not self.state.gps),
+         "FREE": lambda: self.gyro.toggle(*self.gyro_input()),
          "LEVEL": self.set_level, "SET CMPS": lambda: self.gyro.align(*self.gyro_input()),
          "DIM": lambda: self.set_brightness(self.brightness - 0.1),
          "BRIGHT": lambda: self.set_brightness(self.brightness + 0.1),
@@ -493,7 +504,8 @@ class Display(QWidget):
         g.restore()
         g.setFont(font(13, True))
         g.setPen(AMBER if self.gyro.free else QColor("#b8b8b8"))
-        g.drawText(QRectF(520, 846, 112, 20), Qt.AlignmentFlag.AlignRight, "FREE GYRO" if self.gyro.free else "GPS SIM" if self.state.gps else "SLAVED")
+        g.drawText(QRectF(520, 846, 112, 20), Qt.AlignmentFlag.AlignRight,
+                   "FREE GYRO" if self.gyro.free else "GPS SIM" if self.state.gps else "SLAVED")
 
     def horizon(self, g, roll, pitch):
         g.save()
@@ -626,9 +638,11 @@ class Display(QWidget):
         g.setPen(AMBER)
         g.setFont(font(11, True))
         g.drawText(QRectF(370, 48, 200, 16), Qt.AlignmentFlag.AlignRight,
-                   "NO HEADING" if hdg is None else "HDG SIM" if self.state.gps else "HDG MAG" if self.state.mag_calibrated else "HDG NOT CALIBRATED")
+                   "NO HEADING" if hdg is None else "HDG SIM" if self.state.gps else
+                   "HDG MAG" if self.state.mag_calibrated else "HDG NOT CALIBRATED")
         if abs(self.state.heading_sync) > 0.05:
-            g.drawText(QRectF(370, 62, 200, 16), Qt.AlignmentFlag.AlignRight, f"HDG SYNC {self.state.heading_sync:+.0f}°")
+            g.drawText(QRectF(370, 62, 200, 16), Qt.AlignmentFlag.AlignRight,
+                       f"HDG SYNC {self.state.heading_sync:+.0f}°")
 
     def no_attitude(self, g, status):
         if status == "ALIGN":

@@ -63,6 +63,7 @@ Run what the change affects, and report failures and skipped steps with the outp
 | `nav_core` | `sim/run.py`, `sim/attack/regress.py`, then the board tests |
 | Other firmware | Build without warnings, then the board tests |
 | Any C code | `tools/lint.py` (clang-tidy, rules in `.clang-tidy`); it must report 0 findings |
+| Any Python code | `tools/lint.py --py` (ruff, rules in `ruff.toml`); it must report 0 findings |
 | `display/` | `display/test_display.py`, `display/test_calibrate.py`, and look at a picture (`--shot`) |
 
 - Board tests: `python test\target\run.py COM12` in the ESP-IDF environment. They replace the firmware: **flash the main project again afterwards.**

@@ -7,11 +7,10 @@ import threading
 import time
 from collections import deque
 
+from ahrs_link import ACC_G, GYRO_DPS, Health, Mag, Raw, Reader, heading
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QApplication, QWidget
-
-from ahrs_link import ACC_G, GYRO_DPS, Health, Mag, Raw, Reader, heading
 
 SPAN_S = 10.0
 SCALES = (5, 10, 25, 50, 100, 250, 500)
@@ -38,13 +37,13 @@ class Store:
                     self.points.clear()  # the board restarted
                 for i, s in enumerate(p.samples):
                     self.points.append((p.first + i, *(v * GYRO_DPS for v in s[:3])))
-                    self.acc = tuple(a + 0.02 * (v * ACC_G - a) for a, v in zip(self.acc, s[3:]))
+                    self.acc = tuple(a + 0.02 * (v * ACC_G - a) for a, v in zip(self.acc, s[3:], strict=True))
                 self.last_raw = time.monotonic()
             elif isinstance(p, Mag):
                 if p.ok:
                     new = (p.x, p.y, p.z)
                     self.mag_calibrated = bool(p.calibrated)
-                    self.mag = tuple(m + 0.1 * (v - m) for m, v in zip(self.mag, new)) if self.mag else new
+                    self.mag = tuple(m + 0.1 * (v - m) for m, v in zip(self.mag, new, strict=True)) if self.mag else new
                     self.last_mag = time.monotonic()
                 else:
                     self.mag = None
@@ -187,11 +186,13 @@ class GyroWindow(QWidget):
         g.setPen(MUTED)
         lines = ["Compass, magnetic" + ("" if self.store.mag_calibrated else ", not calibrated")]
         if mag:
-            lines += [f"X {mag[0]:+.3f}  Y {mag[1]:+.3f}  Z {mag[2]:+.3f} gauss", f"Field strength {math.hypot(*mag):.3f} gauss"]
+            lines += [f"X {mag[0]:+.3f}  Y {mag[1]:+.3f}  Z {mag[2]:+.3f} gauss",
+                      f"Field strength {math.hypot(*mag):.3f} gauss"]
         else:
             lines += ["⚠ No compass data"]
         for i, t in enumerate(lines):
-            g.drawText(QRectF(r.left() - 30, r.bottom() + 14 + 20 * i, r.width() + 60, 20), Qt.AlignmentFlag.AlignCenter, t)
+            g.drawText(QRectF(r.left() - 30, r.bottom() + 14 + 20 * i, r.width() + 60, 20),
+                       Qt.AlignmentFlag.AlignCenter, t)
 
 
 def main():

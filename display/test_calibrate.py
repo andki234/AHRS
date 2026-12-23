@@ -19,11 +19,11 @@ def unit(rng):
 
 
 def raw_acc(true):
-    return [t / s + o for t, s, o in zip(true, ACC_S, ACC_O)]
+    return [t / s + o for t, s, o in zip(true, ACC_S, ACC_O, strict=True)]
 
 
 def raw_mag(true):
-    return [sum(m * t for m, t in zip(row, true)) + o for row, o in zip(MAG_M, MAG_O)]
+    return [sum(m * t for m, t in zip(row, true, strict=True)) + o for row, o in zip(MAG_M, MAG_O, strict=True)]
 
 
 def rest(session, true, rng):
@@ -48,7 +48,7 @@ LEAN = [tilted(1, 0.2, 1), tilted(-0.3, -1, 1)]
 class Calibration(unittest.TestCase):
     def test_accel_fit_is_exact_when_not_upright(self):
         o, s = cm.fit_accel([raw_acc(p) for p in SIX])
-        for a, b in zip(o + s, ACC_O + ACC_S):
+        for a, b in zip(o + s, ACC_O + ACC_S, strict=True):
             self.assertAlmostEqual(a, b, places=4)
 
     def test_mag_fit(self):
@@ -60,7 +60,8 @@ class Calibration(unittest.TestCase):
         for _ in range(200):
             u = unit(rng)
             c = cm.apply_mag(o, m, raw_mag([0.5 * x for x in u]))
-            worst = max(worst, math.degrees(math.acos(min(1, sum(a * b for a, b in zip(u, c)) / math.hypot(*c)))))
+            dot = sum(a * b for a, b in zip(u, c, strict=True))
+            worst = max(worst, math.degrees(math.acos(min(1, dot / math.hypot(*c)))))
         self.assertLess(worst, 1.0)
 
     def test_whole_session(self):
@@ -82,7 +83,7 @@ class Calibration(unittest.TestCase):
 
     def test_held_in_a_shaky_hand(self):
         rng, s = random.Random(6), Session()
-        for k, p in enumerate(SIX + LEAN):
+        for p in SIX + LEAN:
             for n in range(260):
                 shake = 0.012 * math.sin(n / 4)
                 a = raw_acc([v + shake for v in p])
@@ -92,7 +93,7 @@ class Calibration(unittest.TestCase):
         self.assertLess(s.accel_error, 0.01)
 
     def test_moving_is_never_captured(self):
-        rng, s = random.Random(3), Session()
+        s = Session()
         for n in range(600):
             t = n / 100
             a = raw_acc(tilted(math.sin(t), 0.1, math.cos(t)))

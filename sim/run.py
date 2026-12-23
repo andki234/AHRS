@@ -56,7 +56,7 @@ def main():
         print(f"WARNING: left out because they do not build: {sorted(set(engines) - set(good))}", file=sys.stderr)
         if not build(exe, good):
             sys.exit("build failed")
-    sys.exit(subprocess.run([str(exe), "--out", str(out), *rest]).returncode)
+    sys.exit(subprocess.run([str(exe), "--out", str(out), *rest], check=False).returncode)
 
 
 if __name__ == "__main__":

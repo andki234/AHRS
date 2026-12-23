@@ -36,12 +36,14 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     core = ROOT / "components/nav_core"
     exe = str(out / "attack.exe")
-    if hostcc.build(exe, [str(ROOT / "sim/attack/attack.c"), str(core / "engine_eskf.c"), str(core / "engine_robust.c")]):
+    if hostcc.build(exe, [str(ROOT / "sim/attack/attack.c"), str(core / "engine_eskf.c"),
+                           str(core / "engine_robust.c")]):
         sys.exit("build failed")
 
     def run(job):
         case, seed = job
-        text = subprocess.run([exe, "run", f"seed={seed}", *case.split()], capture_output=True, text=True).stdout
+        text = subprocess.run([exe, "run", f"seed={seed}", *case.split()], capture_output=True, text=True,
+                              check=False).stdout  # a missing result is reported below
         return {m[1]: float(m[2]) for m in re.finditer(r"^\s*(eskf|robust) .*?HAZ ([\d.]+)s", text, re.M)}
 
     failed = False
@@ -49,7 +51,7 @@ def main():
         for text, case, *limits in CASES:
             rows = list(pool.map(run, [(case, first + i) for i in range(N)]))
             line = f"{text:36}"
-            for engine, limit in zip(("eskf", "robust"), limits):
+            for engine, limit in zip(("eskf", "robust"), limits, strict=True):
                 if any(engine not in r for r in rows):
                     sys.exit(f"no result: {case}")
                 n, secs = sum(r[engine] > 0 for r in rows), sum(r[engine] for r in rows)

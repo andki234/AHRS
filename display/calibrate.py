@@ -7,11 +7,10 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
-
 import calib_math as cm
 from ahrs_link import ACC_G, GYRO_DPS, SET_CALIB, Calib, Mag, Raw, Reader, encode, pack_calib, unpack_calib
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
 CHUNK = 125         # samples, 0.3 s
 CHUNKS = 5          # 1.5 s of holding still
@@ -68,7 +67,7 @@ class Session:
 
     def position(self, chunk):
         """Follow the sensor's position, and capture it when it has been held still long enough."""
-        columns = list(zip(*chunk))
+        columns = list(zip(*chunk, strict=True))
         a = [sum(c) / len(c) * ACC_G for c in columns[3:]]
         turn = max(max(c) - min(c) for c in columns[:3]) * GYRO_DPS
         shake = max(max(c) - min(c) for c in columns[3:]) * ACC_G
@@ -89,7 +88,7 @@ class Session:
         self.live = f"Hold still. Now: {where}"
         if len(self.held) < CHUNKS:
             return
-        a = [sum(c) / len(c) for c in zip(*self.held)]
+        a = [sum(c) / len(c) for c in zip(*self.held, strict=True)]
         self.held, self.hold = [], 0.0
         before = len(self.sides) + len(self.checks)
         self.capture(a, side, upright)
@@ -123,7 +122,8 @@ class Session:
             if self.accel_error > MAX_CHECK_G:
                 error = self.accel_error
                 self.restart()
-                self.message = f"The check was {error * 1000:.0f} mg off. Please do the six sides again, keeping it very still."
+                self.message = (f"The check was {error * 1000:.0f} mg off. "
+                                "Please do the six sides again, keeping it very still.")
             else:
                 self.step = "mag"
 
@@ -235,7 +235,8 @@ class Window(QWidget):
         if step == "accel":
             left = [text for key, text in SIDES if key not in sides]
             self.what.setText(left[0] if left else "")
-            self.detail.setText("Holding it in your hand is fine. Keep each side still until it beeps, about 2 seconds. Any order.\n\n"
+            self.detail.setText("Holding it in your hand is fine. Keep each side still until it beeps, "
+                                "about 2 seconds. Any order.\n\n"
                                 + "\n".join(("✓  " if k in sides else "○  ") + t for k, t in SIDES))
             self.bar.setRange(0, 6)
             self.bar.setValue(len(sides))
@@ -296,7 +297,8 @@ def main():
     w = Window(session, reader)
     w.show()
     if args.shot:
-        QTimer.singleShot(5000, lambda: (w.grab().save(args.shot), print(session.step, session.board, reader.status), app.quit()))
+        QTimer.singleShot(5000, lambda: (w.grab().save(args.shot), print(session.step, session.board, reader.status),
+                                         app.quit()))
     sys.exit(app.exec())
 
 

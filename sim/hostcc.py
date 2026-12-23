@@ -13,7 +13,7 @@ def build(out, args):
     return subprocess.run([sys.executable, "-m", "ziglang", "cc", "-target", "x86_64-windows-gnu", "-std=c17", "-O2",
                            "-Wall", "-Wextra", "-Werror", "-Wdouble-promotion", "-fno-sanitize=undefined",
                            "-I", str(ROOT / "components/nav_core/include"), "-I", str(ROOT / "sim"),
-                           *args, "-o", str(out), "-lm"]).returncode
+                           *args, "-o", str(out), "-lm"], check=False).returncode
 
 
 if __name__ == "__main__":

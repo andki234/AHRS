@@ -5,10 +5,10 @@ import struct
 import unittest
 
 import pfd_full
-from gps_sim import ESSP, GpsSim, distance_bearing
 from ahrs_display import State, level_attitude
-from heading_gyro import HeadingGyro
 from ahrs_link import ATT, HEADER, MAG, RAW, VERSION, Att, Decoder, Health, Mag, Raw, crc16, heading
+from gps_sim import ESSP, GpsSim, distance_bearing
+from heading_gyro import HeadingGyro
 
 
 def frame(kind, seq, body):

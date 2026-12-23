@@ -6,7 +6,7 @@ import math
 def solve(a, b):
     """Solve a x = b with pivoting. Raises ValueError when the data does not determine x."""
     n = len(b)
-    m = [list(r) + [v] for r, v in zip(a, b)]
+    m = [list(r) + [v] for r, v in zip(a, b, strict=True)]
     size = max(abs(v) for r in a for v in r)
     for i in range(n):
         p = max(range(i, n), key=lambda r: abs(m[r][i]))
@@ -16,18 +16,18 @@ def solve(a, b):
         for r in range(n):
             if r != i:
                 f = m[r][i] / m[i][i]
-                m[r] = [x - f * y for x, y in zip(m[r], m[i])]
+                m[r] = [x - f * y for x, y in zip(m[r], m[i], strict=True)]
     return [m[i][n] / m[i][i] for i in range(n)]
 
 
 def least_squares(rows, values):
     n = len(rows[0])
     ata = [[sum(r[i] * r[j] for r in rows) for j in range(n)] for i in range(n)]
-    return solve(ata, [sum(r[i] * v for r, v in zip(rows, values)) for i in range(n)])
+    return solve(ata, [sum(r[i] * v for r, v in zip(rows, values, strict=True)) for i in range(n)])
 
 
 def apply_accel(offset, scale, p):
-    return [(v - o) * s for v, o, s in zip(p, offset, scale)]
+    return [(v - o) * s for v, o, s in zip(p, offset, scale, strict=True)]
 
 
 def fit_accel(points):
@@ -42,8 +42,8 @@ def fit_accel(points):
             rows.append([-c[i] * s[i] / n for i in range(3)] + [c[i] * (p[i] - o[i]) / n for i in range(3)])
             res.append(1 - n)
         d = least_squares(rows, res)
-        o = [a + b for a, b in zip(o, d[:3])]
-        s = [a + b for a, b in zip(s, d[3:])]
+        o = [a + b for a, b in zip(o, d[:3], strict=True)]
+        s = [a + b for a, b in zip(s, d[3:], strict=True)]
         if max(map(abs, d)) < 1e-9:
             return o, s
     raise ValueError("no stable answer")
@@ -70,7 +70,7 @@ def eigen3(a):
 
 
 def apply_mag(offset, matrix, p):
-    d = [v - o for v, o in zip(p, offset)]
+    d = [v - o for v, o in zip(p, offset, strict=True)]
     return [sum(matrix[3 * i + j] * d[j] for j in range(3)) for i in range(3)]
 
 
@@ -91,7 +91,8 @@ def fit_mag(points):
     if min(val) <= 0 or max(val) / min(val) > 1.6**2:
         raise ValueError("the sensor has not been turned enough")
     keep = sum(1 / math.sqrt(v) for v in val) / 3  # keep the average field strength
-    matrix = [keep * sum(vec[i][n] * math.sqrt(val[n]) * vec[j][n] for n in range(3)) for i in range(3) for j in range(3)]
+    matrix = [keep * sum(vec[i][n] * math.sqrt(val[n]) * vec[j][n] for n in range(3))
+              for i in range(3) for j in range(3)]
     offset = [mid[i] + size * centre[i] for i in range(3)]
     strength = [math.hypot(*apply_mag(offset, matrix, p)) for p in points]
     mean = sum(strength) / len(strength)

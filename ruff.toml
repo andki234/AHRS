@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Rules for the Python code. Run with tools/lint.py --py
+line-length = 120
+extend-exclude = ["build", "managed_components", "sim/bench"]  # generated, or other projects' code
+
+[lint]
+# E, W: PEP 8. F: errors such as unused or unknown names. B: likely bugs. I: import order.
+# PLW1510: say whether a failed program matters.
+select = ["E", "W", "F", "B", "I", "PLW1510"]
+
+[lint.per-file-ignores]
+"sim/attack/dbg.py" = ["E501"]  # long lines are pieces of C code that must match the source exactly

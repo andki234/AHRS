@@ -15,7 +15,8 @@ def packet(p):
     last[k] = p
     if k == "Health":
         print(f"t={p.t:.0f} imu_ok={p.imu_ok} who=0x{p.who:02x} found={[hex(a) for a in p[3:7]]} samples={p.samples} "
-              f"rate={p.rate_hz:.1f} T={p.temp_c:.1f} i2c_err={p.i2c_errors} overruns={p.overruns} pair_err={p.pair_errors}")
+              f"rate={p.rate_hz:.1f} T={p.temp_c:.1f} i2c_err={p.i2c_errors} overruns={p.overruns} "
+              f"pair_err={p.pair_errors}")
 
 
 r = Reader(sys.argv[1] if len(sys.argv) > 1 else None, packet)
