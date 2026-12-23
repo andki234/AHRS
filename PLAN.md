@@ -1,6 +1,6 @@
 # AHRS / INS on ESP32-S3: plan
 
-Status: draft for approval, 2026-12-23. No code written yet.
+This is the original plan from 2026-12-23. Some details have changed since; the present state is in [README.md](README.md).
 
 An ESP32-S3 board reads an IMU and a GPS receiver, estimates attitude, heading, velocity and position, and sends them over USB to a Python instrument display on a PC.
 

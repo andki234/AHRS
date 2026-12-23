@@ -1,0 +1,146 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+# ahs: attitude, heading and navigation for an experimental aircraft
+
+An ESP32-S3 board reads a gyro, an accelerometer and a compass, calculates the attitude with a Kalman filter, and sends
+it over USB to an instrument display on a PC.
+
+> **Never use this as a primary flight reference.** It is experimental, not certified, and has not been tested in a
+> car or in flight. Known cases where it can show a wrong horizon are listed under [Known limits](#known-limits).
+
+![The display, flying the built-in simulation](docs/images/display_full.png)
+
+*The display with a simulated flight. Speed and altitude need GPS, which is not connected yet.*
+
+## Status
+
+| Part | State |
+|---|---|
+| Horizon from gyro and accelerometer | Works on the board, tested on the bench |
+| Heading from gyro and compass | Works on the board, needs calibration where it is mounted |
+| Display, alarms, calibration tool | Work |
+| GPS (u-blox EVK-F10N) | **Not built yet.** The filter handles GPS in the simulator only; `GPS SIM` in the display is invented data |
+| Speed, altitude, position | Need GPS |
+| Test in a car or an aircraft | Not done |
+
+## Hardware
+
+- ESP32-S3 DevKit with 32 MB octal flash
+- Adafruit LSM6DSOX + LIS3MDL board (gyro, accelerometer, compass)
+- Windows PC with USB
+
+| Sensor board | ESP32-S3 |
+|---|---|
+| VIN | 3V3 |
+| GND | GND |
+| SDA | GPIO8 |
+| SCL | GPIO9 |
+
+Mount the sensor with the **Y arrow forward, the X arrow to the right and the parts side up**. Connect the PC to the
+board's native USB port. The planned GPS wiring is in [PLAN.md](PLAN.md).
+
+## Get started
+
+**1. PC programs** (PowerShell, in the project folder):
+
+```
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+**2. Try the display without hardware:**
+
+```
+.venv\Scripts\python display\ahrs_display.py --sim
+```
+
+**3. Build and flash the board** with ESP-IDF v6.1.1. Replace `COM12` with your port:
+
+```
+. C:\Espressif\tools\Microsoft.v6.1.1.PowerShell_profile.ps1
+python "$env:IDF_PATH\tools\idf.py" -p COM12 flash
+```
+
+**4. Calibrate**, then **5. start the display.** Only one program can use the port at a time.
+
+```
+.venv\Scripts\python display\calibrate.py COM12
+.venv\Scripts\python display\ahrs_display.py COM12
+```
+
+Keep the sensor still for some seconds after start. The display shows `ALIGN` until the horizon is ready.
+
+**6. Check the directions before you trust anything.** Lift the front edge: the nose must go up. Lift the left side: the
+display must show a right bank. Point the Y arrow in a known direction and compare the heading.
+
+## Use the display
+
+| Key | Does |
+|---|---|
+| `P` or LEVEL | Present roll and pitch become zero (sensor still, aircraft level). `Shift+P` clears it |
+| `S` or right click | Settings: display style, brightness, level, heading sync |
+| `H` | Heading bug to the present heading |
+| `G`, `C` | Heading gyro free or slaved; set the free gyro to the compass |
+| `M` | GPS simulator on or off |
+| Up, Down, `F` | Brightness, full screen |
+
+| Warning | Means |
+|---|---|
+| Red cross, `NO DATA` or `FAIL` | No attitude. Do not use the horizon |
+| `HORIZON UNCERTAIN` | The filter doubts its own horizon by more than 4° |
+| `HIGH VIBRATION` | More than 0.3 g RMS. The horizon can go wrong. Improve the mounting |
+| `SENSOR DATA LOST`, `SENSOR RESTARTED` | Samples were missed, or the sensor was restarted after a fault |
+| `SENSOR OVERLOAD` | A movement was larger than the sensor can measure |
+| `COMPASS LOST` | No compass data for 2 seconds |
+| `USB DATA LOST` | Packets were lost on the way to the PC |
+
+## Known limits
+
+Without GPS, these can give a wrong horizon **without a warning** (found in the simulator):
+
+- very strong vibration or turbulence
+- starting the system during the take-off run
+- a sudden step in the gyro's zero point
+
+Also:
+
+- A strong magnetic field near the sensor can turn the heading far off. The display does not get the filter's own
+  heading uncertainty, so it cannot warn about this.
+- After a landing without GPS the horizon can be up to about 2.5° off for some minutes.
+- GPS velocity that arrives 0.5 s late gives a wrong horizon. This must be measured when GPS is connected.
+
+## Test
+
+| Command (`.venv\Scripts\python ...`) | Checks |
+|---|---|
+| `display\test_display.py`, `display\test_calibrate.py` | Display logic and calibration |
+| `sim\run.py --quick` | The filters on simulated flights, some seconds |
+| `sim\attack\regress.py` | Failures found earlier |
+| `tools\lint.py` | C and Python lint; build the firmware first. `--py` checks only Python |
+
+Tests on the board, in the ESP-IDF environment: `python test\target\run.py COM12`. They replace the firmware, so flash
+the main project again afterwards.
+
+## Find your way in the code
+
+| Folder | Contents |
+|---|---|
+| `main/` | Start-up, sensor loop, fault handling |
+| `components/nav_core/` | The filters, in plain C. `engine_eskf.c` is the one the board runs |
+| `components/imu_lsm6dsox/`, `mag_lis3mdl/` | Sensor drivers |
+| `components/calib/`, `link/` | Calibration storage, USB packets |
+| `display/` | PC display, calibration tool, packet decoder |
+| `sim/` | Flight simulator, attack tests, comparison with PX4, ArduPilot and VQF |
+| `test/target/` | Tests that run on the board |
+
+## Documents
+
+- [Technical description, Word](docs/AHRS_Technical_Description.docx) and [PDF](docs/AHRS_Technical_Description.pdf): how
+  it works, test results and limits
+- [PLAN.md](PLAN.md): the original plan, GPS wiring and milestones
+- [sim/README.md](sim/README.md): the simulator and how to read its results
+- [CLAUDE.md](CLAUDE.md): coding rules
+
+## Licence
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). Code from other projects in `sim/bench/third_party/` keeps its own licence, see
+[SOURCES.md](sim/bench/third_party/SOURCES.md). It is not part of the firmware.
