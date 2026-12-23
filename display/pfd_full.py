@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Full-screen glass cockpit: attitude over the whole screen with everything else on top of it.
 
-The arrangement takes ideas from the Garmin G1000. Values without a source are shown as missing."""
+The arrangement takes ideas from the Garmin G1000 (NXi pilot's guide 190-02177-00, section 2). Values without a source are shown as missing."""
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPen, QPolygonF
 
@@ -31,13 +31,27 @@ def key_at(x, y):
     return None
 
 
+def unusual(roll, pitch):
+    """Extreme attitude: show only what is needed to recover."""
+    return pitch > 30 or pitch < -20 or abs(roll) > 65
+
+
+def pitch_mark(d):
+    """Half length of the ladder mark at d degrees; 0 = no mark."""
+    if d % 10 == 0:
+        return 52
+    if d % 5 == 0:
+        return 28 if -25 <= d <= 45 else 0
+    return 13 if abs(d) < 20 else 0
+
+
 def poly(g, *points):
     g.drawPolygon(QPolygonF([QPointF(*p) for p in points]))
 
 
 def draw(g, v):
     """v: status, detail, att, pitch, hdg (compass), shown (heading gyro), speed, alt, bug, free, notes, clock,
-    calibrated."""
+    calibrated, unusual."""
     if v.att:
         _horizon(g, v.att.roll, v.pitch)
         _roll(g, v.att.roll, v.att.slip)
@@ -45,15 +59,16 @@ def draw(g, v):
     else:
         g.fillRect(QRectF(0, 0, W, H), QColor("#0c0e11"))
         _no_attitude(g, v.status, v.detail)
-    _tape(g, QRectF(118, 108, 84, 300), v.speed, 10, 5, "GS", "KT", right=False)
+    _tape(g, QRectF(118, 108, 84, 300), v.speed, 10, 2, "GS", "KT", right=False)
     _tape(g, QRectF(718, 108, 96, 300), v.alt, 100, 5, "GPS ALT", "FT", right=True)
     g.save()
     g.translate(CX, ROSE_Y)
     g.scale(ROSE_SCALE, ROSE_SCALE)
-    heading_glass.draw(g, v.shown, v.att.turn if v.att else 0.0, v.bug, v.free, alpha=165)
+    heading_glass.draw(g, v.shown, v.att.turn if v.att else 0.0, v.bug, v.free, alpha=165, boxes=not v.unusual)
     g.restore()
     _top(g, v)
-    _keys(g, v.free)
+    if not v.unusual:
+        _keys(g, v.free)
 
 
 def _horizon(g, roll, pitch):
@@ -75,9 +90,9 @@ def _horizon(g, roll, pitch):
     for half_deg in range(-180, 181, 5):  # every 2.5 degrees
         d = half_deg / 2
         y = y0 - d * PX_PER_DEG
-        if d == 0 or abs(y) > LADDER:
+        half = pitch_mark(d)
+        if d == 0 or not half or abs(y) > LADDER:
             continue
-        half = 52 if d % 10 == 0 else 28 if d % 5 == 0 else 13
         g.setPen(QPen(WHITE, 2.4 if d % 5 == 0 else 1.6))
         g.drawLine(QPointF(-half, y), QPointF(half, y))
         if d % 10 == 0:
@@ -85,7 +100,7 @@ def _horizon(g, roll, pitch):
             g.drawText(QRectF(half + 6, y - 12, 32, 24), LEFT, f"{abs(d):.0f}")
     # Red chevrons point to the horizon in unusual attitudes
     g.setPen(QPen(RED, 9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, Qt.PenJoinStyle.MiterJoin))
-    for d in (-80, -65, -50, -35, 50, 65, 80):
+    for d in (-75, -60, -45, -30, 50, 65, 80):
         y, s = y0 - d * PX_PER_DEG, 1 if d > 0 else -1
         if abs(y) < LADDER:
             g.drawPolyline(QPolygonF([QPointF(-34, y - 17 * s), QPointF(0, y + 17 * s), QPointF(34, y - 17 * s)]))
@@ -146,7 +161,7 @@ def _tape(g, r, value, step, minor, name, unit, right):
         return
     g.save()
     g.setClipRect(r)
-    px = 54 / step
+    px = 50 / step  # six steps on the tape
     edge, inward = (r.left(), 1) if right else (r.right(), -1)
     g.setFont(font(18))
     g.setPen(QPen(WHITE, 1.8))
@@ -188,9 +203,10 @@ def _top(g, v):
     g.setPen(AMBER)
     g.setFont(font(14, True))
     g.drawText(QRectF(582, 0, 320, TOP), LEFT, "   ".join(v.notes))
-    g.setPen(WHITE)
-    g.setFont(font(16, True))
-    g.drawText(QRectF(904, 0, 110, TOP), RIGHT, v.clock)
+    if not v.unusual:
+        g.setPen(WHITE)
+        g.setFont(font(16, True))
+        g.drawText(QRectF(904, 0, 110, TOP), RIGHT, v.clock)
 
 
 def _keys(g, free):

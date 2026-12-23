@@ -193,6 +193,10 @@ class Display(QWidget):
         s = min(self.width() / w, self.height() / h)
         return (pos.x() - (self.width() - w * s) / 2) / s, (pos.y() - (self.height() - h * s) / 2) / s
 
+    def unusual(self):
+        att = self.state.view()[1]
+        return bool(att) and pfd_full.unusual(att.roll, att.pitch - self.pitch_sync)
+
     def sync_bug(self):
         _, att, hdg, *_ = self.state.view()
         shown = self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg)
@@ -222,7 +226,7 @@ class Display(QWidget):
         if e.button() != Qt.MouseButton.LeftButton:
             return
         if self.gyro_style == "full":
-            name = pfd_full.key_at(*self.to_logical(e.position()))
+            name = None if self.unusual() else pfd_full.key_at(*self.to_logical(e.position()))
             if name:
                 self.soft_key(name)
         elif self.gyro_style == "classic" and self.on_knob(e.position()):
@@ -264,7 +268,7 @@ class Display(QWidget):
             status=status, detail=detail, att=att, pitch=att.pitch - self.pitch_sync if att else None, hdg=hdg,
             shown=self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg), speed=speed, alt=alt,
             bug=self.bug, free=self.gyro.free, notes=notes, clock=time.strftime("%H:%M:%S"),
-            calibrated=self.state.mag_calibrated))
+            calibrated=self.state.mag_calibrated, unusual=self.unusual()))
 
     def panels(self, g, status, att, hdg, speed, alt):
         self.heading_gyro(g, att, hdg)

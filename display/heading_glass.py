@@ -24,7 +24,7 @@ def three_digits(deg):
     return f"{(round(deg) - 1) % 360 + 1:03d}"
 
 
-def draw(g, hdg, turn, bug, free, alpha=235):
+def draw(g, hdg, turn, bug, free, alpha=235, boxes=True):
     """Draw around the painter's origin. hdg None: not trustworthy, so no rose."""
     g.save()
     g.setPen(QPen(QColor(255, 255, 255, 45), 1.5))
@@ -37,7 +37,7 @@ def draw(g, hdg, turn, bug, free, alpha=235):
         _bug(g, bug - hdg)
         _trend(g, turn)
     _aircraft(g)
-    _boxes(g, hdg, bug, free)
+    _boxes(g, hdg, bug, free, boxes)
     g.restore()
 
 
@@ -103,7 +103,7 @@ def _aircraft(g):
     g.drawPath(path)
 
 
-def _boxes(g, hdg, bug, free):
+def _boxes(g, hdg, bug, free, sides):
     g.setPen(Qt.PenStyle.NoPen)
     g.setBrush(WHITE)
     g.drawPolygon(QPolygonF([QPointF(0, -R + 1), QPointF(-8, -R - 15), QPointF(8, -R - 15)]))
@@ -114,6 +114,8 @@ def _boxes(g, hdg, bug, free):
     g.setPen(WHITE if hdg is not None else AMBER)
     g.setFont(font(25, True))
     g.drawText(box, CENTER, three_digits(hdg) + "°" if hdg is not None else "---")
+    if not sides:
+        return
     for x, title, text, c in ((-300, "HDG BUG", three_digits(bug) + "°", CYAN),
                               (190, "SOURCE", "FREE GYRO" if free else "MAG", AMBER if free else WHITE)):
         g.setPen(Qt.PenStyle.NoPen)

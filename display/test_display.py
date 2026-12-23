@@ -89,6 +89,12 @@ class Shown(unittest.TestCase):
         for x, y in ((5, 700), (400, 750), (-1, 750), (1024, 750)):  # above, empty key, outside
             self.assertIsNone(pfd_full.key_at(x, y))
 
+    def test_unusual_attitude(self):
+        for roll, pitch in ((0, 31), (0, -21), (66, 0), (-66, 0)):
+            self.assertTrue(pfd_full.unusual(roll, pitch))
+        self.assertFalse(pfd_full.unusual(-65, 30))
+        self.assertFalse(pfd_full.unusual(65, -20))
+
     def test_no_gps_values_without_gps(self):
         s = State()
         s.packet(self.att(), 1)
