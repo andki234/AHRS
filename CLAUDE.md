@@ -38,7 +38,7 @@ Hardware: ESP32-S3 DevKit, Adafruit LSM6DSOX + LIS3MDL board, display program on
 - Functions that can fail return `esp_err_t`, or `bool`/an enum in portable code. Never ignore a return value; if it really does not matter, write `(void)` and why.
 - `ESP_ERROR_CHECK` only where failure should restart the board, normally at start-up. Log with `ESP_LOGx(TAG, ...)`, not `printf`.
 - Keep functions short. Comment *why*, not *what*. Do not reformat unrelated code.
-- Warnings are errors: `-Wall -Wextra -Werror`. Do not silence a warning without a comment that explains it.
+- Warnings are errors: `-Wall -Wextra -Werror`. Do not silence a warning, or a lint finding (`// NOLINT(rule): reason`), without a comment that explains it.
 
 ## Python coding style
 
@@ -62,6 +62,7 @@ Run what the change affects, and report failures and skipped steps with the outp
 |---|---|
 | `nav_core` | `sim/run.py`, `sim/attack/regress.py`, then the board tests |
 | Other firmware | Build without warnings, then the board tests |
+| Any C code | `tools/lint.py` (clang-tidy, rules in `.clang-tidy`); it must report 0 findings |
 | `display/` | `display/test_display.py`, `display/test_calibrate.py`, and look at a picture (`--shot`) |
 
 - Board tests: `python test\target\run.py COM12` in the ESP-IDF environment. They replace the firmware: **flash the main project again afterwards.**

@@ -1275,7 +1275,7 @@ static void robust_gnss(void *p, const ahrs_gnss_t *m)
     }
     // Frozen receiver: an old value repeated
     if (m->lat_deg == s->fix.lat_deg && m->lon_deg == s->fix.lon_deg && gps_speed(s) > 0.5f &&
-        memcmp(m->vel_ned, s->fix.vel_ned, sizeof(m->vel_ned)) == 0) {
+        memcmp(m->vel_ned, s->fix.vel_ned, sizeof(m->vel_ned)) == 0) { // NOLINT(bugprone-suspicious-memory-comparison): same bits = frozen
         return;
     }
     check_position(s, m, s->fix_age);

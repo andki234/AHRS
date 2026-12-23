@@ -85,7 +85,7 @@ int main(int argc, char **argv)
     for (int e = 0; e < 2; e++) {
         int bad_shown = 0, stuck = 0, wrong = 0, overrun = 0;
         for (unsigned n = first; n < first + count; n++) {
-            g_s = n * 7919u;
+            g_s = (uint64_t)n * 7919u;
             unsigned char *m = malloc(E[e]->state_size + CANARY);
             memset(m, 0xA5, E[e]->state_size + CANARY);
             E[e]->init(m);

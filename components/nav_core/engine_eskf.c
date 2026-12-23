@@ -1662,7 +1662,7 @@ static void gnss(void *ctx, const ahrs_gnss_t *m)
         fault(s);
     }
     const bool same = m->lat_deg == s->gps.lat_deg && m->lon_deg == s->gps.lon_deg &&
-                      memcmp(m->vel_ned, s->gps.vel_ned, sizeof(m->vel_ned)) == 0;
+                      memcmp(m->vel_ned, s->gps.vel_ned, sizeof(m->vel_ned)) == 0; // NOLINT(bugprone-suspicious-memory-comparison): same bits = frozen
     s->gps_same = same ? s->gps_same + (s->gps_same < 1000) : 0;
     if (s->gps_same >= 1 && norm3(m->vel_ned) > 0.5f) {
         return; // frozen receiver: an old value repeated
@@ -1926,7 +1926,7 @@ static void mag(void *ctx, const ahrs_mag_t *m)
     if (++s->unseen > 150) {
         fault(s);
     }
-    s->m_same = memcmp(m->field, s->m_last, sizeof(m->field)) == 0 ? s->m_same + (s->m_same < 60000) : 0;
+    s->m_same = memcmp(m->field, s->m_last, sizeof(m->field)) == 0 ? s->m_same + (s->m_same < 60000) : 0; // NOLINT(bugprone-suspicious-memory-comparison): same bits = frozen
     memcpy(s->m_last, m->field, sizeof(s->m_last));
     if (s->m_same > 20) { // frozen
         return;

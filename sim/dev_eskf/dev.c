@@ -448,7 +448,7 @@ static int test_extra(void)
 {
     for (int sc = 0; sc < sim_scenario_count(); sc++) {
         const char *n = sim_scenario_name(sc);
-        if (strcmp(n, "turn") && strcmp(n, "climb") && strcmp(n, "turb") && strcmp(n, "drop_turn")) {
+        if (strcmp(n, "turn") != 0 && strcmp(n, "climb") != 0 && strcmp(n, "turb") != 0 && strcmp(n, "drop_turn") != 0) {
             continue;
         }
         for (unsigned seed = 1; seed <= 4; seed++) {
