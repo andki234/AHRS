@@ -188,7 +188,7 @@ class Settings(QDialog):
             self.style_box.addItem(name, key)
         self.style_box.setCurrentIndex(self.style_box.findData(display.gyro_style))
         self.style_box.currentIndexChanged.connect(lambda _: display.set_style(self.style_box.currentData()))
-        self.free = QCheckBox("Free gyro (no compass, drifts)", checked=display.gyro.free)
+        self.free = QCheckBox("Free gyro (set by hand, not to the compass)", checked=display.gyro.free)
         self.free.toggled.connect(lambda on: on != display.gyro.free and display.gyro.toggle(*display.gyro_input()))
         self.gps = QCheckBox("Simulate GPS (starts over ESSP, tilt the sensor to fly)", checked=bool(display.state.gps))
         self.gps.setEnabled(not isinstance(display.source, Simulator))

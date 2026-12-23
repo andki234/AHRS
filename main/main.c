@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "att.h"
 #include "calib.h"
 #include "driver/i2c_master.h"
 #include "driver/usb_serial_jtag.h"
+#include "engine_eskf.h"
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_task_wdt.h"
@@ -26,11 +26,16 @@ static const char *TAG = "main";
 #define ATT_DIVIDER 8 // 416 Hz / 8 = 52 Hz to the display
 #define RAD (3.14159265f / 180.0f)
 #define IMU_LOST_US 100000
+#define DISPLAY_TAU_S 0.3f // smoothing of slip and turn rate
 
 static i2c_master_bus_handle_t s_bus;
 static imu_t s_imu;
 static i2c_master_dev_handle_t s_mag;
-static att_t s_att;
+static const ahrs_engine_t *const s_engine = &ahrs_engine_eskf;
+static uint8_t s_state[8192] __attribute__((aligned(16)));
+static bool s_imu_fail = true;
+static float s_slip, s_turn; // ball position (+ right), turn rate about the vertical in rad/s (+ right)
+static float s_temp = NAN;   // not known until the first reading
 static link_health_t s_health;
 static calib_t s_calib;
 static uint16_t s_seq;
@@ -45,17 +50,33 @@ static void send(link_type_t type, const void *payload, size_t len)
     }
 }
 
+static void engine_reset(void)
+{
+    s_engine->init(s_state);
+    s_slip = s_turn = 0.0f;
+}
+
+static ahrs_mode_t engine_mode(ahrs_output_t *o)
+{
+    s_engine->get(s_state, o);
+    return s_imu_fail ? AHRS_FAIL : o->mode;
+}
+
 static void send_att(void)
 {
-    link_att_t p = {.mode = (uint8_t)s_att.mode};
-    if (s_att.mode == ATT_DEGRADED) {
-        float r, pt, y;
-        att_euler(&s_att, &r, &pt, &y);
-        p.roll_deg = r / RAD;
-        p.pitch_deg = pt / RAD;
-        p.yaw_deg = y / RAD;
-        p.turn_dps = s_att.turn / RAD;
-        p.slip = s_att.slip;
+    ahrs_output_t o;
+    const ahrs_mode_t mode = engine_mode(&o);
+    link_att_t p = {.mode = (uint8_t)mode};
+    if (mode != AHRS_ALIGN && mode != AHRS_FAIL) {
+        const float *q = o.q;
+        const float down_z = q[0] * q[0] - q[1] * q[1] - q[2] * q[2] + q[3] * q[3];
+        const float ahead_n = q[0] * q[0] + q[1] * q[1] - q[2] * q[2] - q[3] * q[3];
+        const float yaw = atan2f(2.0f * (q[1] * q[2] + q[0] * q[3]), ahead_n) / RAD;
+        p.roll_deg = atan2f(2.0f * (q[2] * q[3] + q[0] * q[1]), down_z) / RAD;
+        p.pitch_deg = asinf(fminf(1.0f, fmaxf(-1.0f, 2.0f * (q[0] * q[2] - q[1] * q[3])))) / RAD;
+        p.yaw_deg = yaw < 0.0f ? yaw + 360.0f : yaw;
+        p.turn_dps = s_turn / RAD;
+        p.slip = s_slip;
     }
     send(LINK_ATT, &p, sizeof(p));
 }
@@ -83,13 +104,38 @@ static void feed_filter(const imu_sample_t *s)
     const float g[3] = {s->gyro[1] * kg, s->gyro[0] * kg, -s->gyro[2] * kg};
     float c[3] = {s->acc[0] * ka, s->acc[1] * ka, s->acc[2] * ka};
     calib_acc(&s_calib, c);
-    const float a[3] = {c[1], c[0], -c[2]};
+    const ahrs_imu_t m = {
+        .dt = 1.0f / s_imu.rate_hz,
+        .gyro = {g[0], g[1], g[2]},
+        .acc = {c[1], c[0], -c[2]},
+        .temp_c = s_temp,
+        .acc_calibrated = s_calib.acc_ok,
+    };
     const int64_t t = esp_timer_get_time();
-    att_update(&s_att, g, a, 1.0f / s_imu.rate_hz);
+    s_engine->imu(s_state, &m);
     const uint16_t us = (uint16_t)(esp_timer_get_time() - t);
     if (us > s_health.filter_max_us) {
         s_health.filter_max_us = us;
     }
+
+    ahrs_output_t o;
+    s_engine->get(s_state, &o);
+    if (o.mode == AHRS_ALIGN || o.mode == AHRS_FAIL) {
+        return;
+    }
+    const float *q = o.q;
+    const float d[3] = {
+        2.0f * (q[1] * q[3] - q[0] * q[2]),
+        2.0f * (q[2] * q[3] + q[0] * q[1]),
+        q[0] * q[0] - q[1] * q[1] - q[2] * q[2] + q[3] * q[3],
+    };
+    float turn = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        turn += (g[i] - o.gyro_bias[i]) * d[i];
+    }
+    const float lp = m.dt / (DISPLAY_TAU_S + m.dt);
+    s_slip += lp * (-m.acc[1] / fmaxf(0.3f, fabsf(m.acc[2])) - s_slip);
+    s_turn += lp * (turn - s_turn);
 }
 
 static void scan_bus(void)
@@ -114,8 +160,8 @@ static bool try_start(void)
         s_health.i2c_found[0] = IMU_ADDR;
     }
     s_health.who_am_i = s_imu.who_am_i;
-    att_reset(&s_att);
-    s_att.mode = ok ? ATT_ALIGN : ATT_FAIL;
+    engine_reset();
+    s_imu_fail = !ok;
     return ok;
 }
 
@@ -126,12 +172,14 @@ static void send_health(int64_t busy_us, int64_t span_us, bool ok)
     s_health.pair_errors = s_imu.pair_errors;
     s_health.rate_hz = s_imu.rate_hz;
     s_health.busy_permille = (uint16_t)(busy_us * 1000 / span_us);
+    ahrs_output_t o;
+    s_engine->get(s_state, &o);
     for (int i = 0; i < 3; i++) {
-        s_health.bias_dps[i] = s_att.bias[i] / RAD;
+        s_health.bias_dps[i] = o.gyro_bias[i] / RAD;
     }
     float t;
     if (ok && imu_temperature(&s_imu, &t) == ESP_OK) {
-        s_health.temp_c = t;
+        s_health.temp_c = s_temp = t;
     }
     send(LINK_HEALTH, &s_health, sizeof(s_health));
     s_health.filter_max_us = 0;
@@ -168,6 +216,10 @@ static void poll_mag(int64_t now)
         calib_mag(&s_calib, f);
         memcpy(p.field, f, sizeof(f));
         send(LINK_MAG, &p, sizeof(p));
+        if (s_calib.mag_ok && !s_imu_fail) { // uncalibrated it would pull the heading wrong
+            const ahrs_mag_t m_body = {{f[1], f[0], -f[2]}};
+            s_engine->mag(s_state, &m_body);
+        }
     } else if (now - last_data > IMU_LOST_US) {
         ok = false;
     }
@@ -197,9 +249,7 @@ static void poll_commands(void)
         memcpy(&c, p, sizeof(c));
         if (calib_valid(&c) && calib_save(&c)) {
             s_calib = c;
-            if (s_att.mode != ATT_FAIL) {
-                att_reset(&s_att);
-            }
+            engine_reset();
         }
         send(LINK_CALIB, &s_calib, sizeof(s_calib)); // the PC compares this with what it sent
     }
@@ -237,10 +287,11 @@ static void imu_task(void *arg)
                     }
                 }
             }
-            if (t0 - last_data > IMU_LOST_US || s_att.mode == ATT_FAIL) {
+            // Other faults are left to the engine: it recovers without a new alignment when it can
+            if (t0 - last_data > IMU_LOST_US) {
                 ESP_LOGE(TAG, "IMU lost");
                 ok = false;
-                s_att.mode = ATT_FAIL;
+                s_imu_fail = true;
             }
         }
         if (++tick % 2 == 0) {
@@ -265,6 +316,10 @@ static void imu_task(void *arg)
 
 void app_main(void)
 {
+    if (s_engine->state_size > sizeof(s_state)) {
+        abort();
+    }
+    engine_reset();
     calib_load(&s_calib);
     usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 8192, .rx_buffer_size = 256};
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
@@ -286,7 +341,7 @@ void app_main(void)
     };
     ESP_ERROR_CHECK(i2c_master_bus_add_device(s_bus, &mag, &s_mag));
 
-    if (xTaskCreatePinnedToCore(imu_task, "imu", 6144, NULL, 20, NULL, 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(imu_task, "imu", 12288, NULL, 20, NULL, 1) != pdPASS) {
         abort();
     }
 }
