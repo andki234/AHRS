@@ -107,6 +107,7 @@ class SimulatedGps(unittest.TestCase):
         """50 Hz; the first attitude (level) becomes straight and level."""
         att = Att(0, 1, level[0], level[1], 0, 0, 0)
         s = GpsSim()
+        s.step(att._replace(t=-0.02))
         for i in range(seconds * 50 + 1):
             self.shown = s.step(att._replace(t=i / 50, roll=level[0] + roll, pitch=level[1] + pitch,
                                              yaw=yaw_rate * i / 50 % 360))
