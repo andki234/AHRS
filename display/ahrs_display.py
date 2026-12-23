@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""AHRS display. Usage: .venv/Scripts/python display/ahrs_display.py [COM12] [--gyro] [--sim]
+"""AHRS display. Usage: .venv/Scripts/python display/ahrs_display.py [COM12] [--gyro] [--gps-sim] [--sim]
 
 Keys: P = pitch sync (present pitch becomes level), Shift+P = clear it, Up/Down = brightness, F = full screen,
 S or right click = settings (display style, brightness, pitch sync), H = heading bug to present heading,
+M = GPS simulator on/off (starts over ESSP, steered by tilting the sensor),
 G = heading gyro FREE/SLAVED, C (or the classic PUSH knob) = set the free gyro to the compass.
 Mouse wheel: turns the card in FREE, otherwise moves the heading bug.
 The sensor's Y arrow points forward and its parts side points up."""
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFor
 
 import heading_glass
 import pfd_full
+from gps_sim import GpsSim
 from ahrs_link import Att, Health, Mag, Reader, heading
 from heading_gyro import HeadingGyro
 
@@ -63,6 +65,8 @@ class State:
         self.epoch = 0  # changes whenever gyro yaw starts again
         self.offset = None  # magnetic heading minus gyro yaw
         self.speed_kt = self.alt_ft = None  # filled by GPS later
+        self.gps = None  # GpsSim while the simulator is on
+        self.shown = None  # attitude to show
 
     def packet(self, p, now=None):
         now = time.monotonic() if now is None else now
@@ -71,7 +75,12 @@ class State:
                 if p.mode != RUNNING or (self.att and p.t < self.att.t):
                     self.offset = None
                     self.epoch += 1
-                self.att, self.att_time = p, now
+                    if self.gps:
+                        self.gps.restart()
+                self.att, self.att_time, self.shown = p, now, p
+                if self.gps and p.mode == RUNNING:
+                    self.shown = self.gps.step(p)
+                    self.speed_kt, self.alt_ft = self.gps.speed_kt, self.gps.alt_ft
             elif isinstance(p, Health):
                 self.health = p
             elif isinstance(p, Mag) and p.ok and self.att and self.att.mode == RUNNING:
@@ -84,6 +93,14 @@ class State:
                     self.offset = diff if self.offset is None else self.offset + wrap180(diff - self.offset) / 160
                     self.mag_time, self.mag_calibrated = now, bool(p.calibrated)
 
+    def simulate_gps(self, on, pitch_sync=0.0):
+        with self.lock:
+            att = self.att if self.att and self.att.mode == RUNNING else None
+            self.gps = GpsSim(att, pitch_sync) if on else None
+            self.shown = self.gps.step(att) if on and att else self.att
+            self.speed_kt, self.alt_ft = (self.gps.speed_kt, self.gps.alt_ft) if on else (None, None)
+            self.epoch += 1  # yaw has jumped
+
     def view(self, now=None):
         """(status, attitude, heading, speed, altitude); status is OK, ALIGN, FAIL or NO DATA."""
         now = time.monotonic() if now is None else now
@@ -94,6 +111,8 @@ class State:
                 return "ALIGN", None, None, self.speed_kt, self.alt_ft
             if self.att.mode != RUNNING:
                 return "FAIL", None, None, self.speed_kt, self.alt_ft
+            if self.gps:
+                return "OK", self.shown, self.shown.yaw, self.speed_kt, self.alt_ft
             hdg = None
             if self.offset is not None and now - self.mag_time < 1.0:
                 hdg = (self.att.yaw + self.offset) % 360
@@ -114,6 +133,9 @@ class Settings(QDialog):
         self.style_box.currentIndexChanged.connect(lambda _: display.set_style(self.style_box.currentData()))
         self.free = QCheckBox("Free gyro (no compass, drifts)", checked=display.gyro.free)
         self.free.toggled.connect(lambda on: on != display.gyro.free and display.gyro.toggle(*display.gyro_input()))
+        self.gps = QCheckBox("Simulate GPS (starts over ESSP, tilt the sensor to fly)", checked=bool(display.state.gps))
+        self.gps.setEnabled(not isinstance(display.source, Simulator))
+        self.gps.toggled.connect(display.set_gps_sim)
         self.light = QSlider(Qt.Orientation.Horizontal, minimum=20, maximum=100, value=round(display.brightness * 100))
         self.light.valueChanged.connect(lambda v: display.set_brightness(v / 100))
         self.sync = QLabel()
@@ -121,7 +143,7 @@ class Settings(QDialog):
         level.clicked.connect(lambda: (display.sync_pitch(), self.show_sync()))
         clear.clicked.connect(lambda: (display.sync_pitch(clear=True), self.show_sync()))
         form = QFormLayout(self)
-        for name, w in (("Display style", self.style_box), ("", self.free), ("Brightness", self.light),
+        for name, w in (("Display style", self.style_box), ("", self.free), ("GPS", self.gps), ("Brightness", self.light),
                         ("Pitch sync", self.sync), ("", level), ("", clear)):
             form.addRow(name, w)
         self.show_sync()
@@ -157,6 +179,8 @@ class Display(QWidget):
             self.gyro.align(*self.gyro_input())
         elif k == Qt.Key.Key_H:
             self.sync_bug()
+        elif k == Qt.Key.Key_M:
+            self.set_gps_sim(not self.state.gps)
         elif k == Qt.Key.Key_G:
             self.gyro.toggle(*self.gyro_input())
         elif k == Qt.Key.Key_F:
@@ -172,6 +196,15 @@ class Display(QWidget):
             if status == "OK" and abs(att.pitch) <= PITCH_SYNC_MAX:
                 self.pitch_sync = att.pitch
         self.settings.setValue("pitch_sync", self.pitch_sync)
+        if self.state.gps:
+            self.state.gps.pitch_sync = self.pitch_sync
+
+    def set_gps_sim(self, on):
+        """Not remembered: the display always starts without made-up data."""
+        if isinstance(self.source, Simulator) or on == bool(self.state.gps):
+            return
+        self.state.simulate_gps(on, self.pitch_sync)
+        self.gyro.align(*self.gyro_input())
 
     def set_brightness(self, v):
         self.brightness = min(1.0, max(0.2, v))
@@ -205,7 +238,7 @@ class Display(QWidget):
             self.settings.setValue("heading_bug", self.bug)
 
     def soft_key(self, name):
-        {"HDG SYNC": self.sync_bug, "FREE": lambda: self.gyro.toggle(*self.gyro_input()),
+        {"HDG SYNC": self.sync_bug, "GPS SIM": lambda: self.set_gps_sim(not self.state.gps), "FREE": lambda: self.gyro.toggle(*self.gyro_input()),
          "SET CMPS": lambda: self.gyro.align(*self.gyro_input()),
          "DIM": lambda: self.set_brightness(self.brightness - 0.1),
          "BRIGHT": lambda: self.set_brightness(self.brightness + 0.1),
@@ -260,7 +293,8 @@ class Display(QWidget):
         g.end()
 
     def full_screen(self, g, status, att, hdg, speed, alt):
-        notes = ["SIMULATION"] if isinstance(self.source, Simulator) else []
+        demo, gps = isinstance(self.source, Simulator), self.state.gps
+        notes = ["SIMULATION"] if demo else ["GPS SIMULATION"] if gps else []
         if abs(self.pitch_sync) > 0.05:
             notes.append(f"PITCH SYNC {self.pitch_sync:+.1f}°")
         detail = {"ALIGN": "Keep the sensor still", "FAIL": "Sensor not answering"}.get(status, self.source.status)
@@ -268,7 +302,7 @@ class Display(QWidget):
             status=status, detail=detail, att=att, pitch=att.pitch - self.pitch_sync if att else None, hdg=hdg,
             shown=self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg), speed=speed, alt=alt,
             bug=self.bug, free=self.gyro.free, notes=notes, clock=time.strftime("%H:%M:%S"),
-            calibrated=self.state.mag_calibrated, unusual=self.unusual()))
+            calibrated=self.state.mag_calibrated, unusual=self.unusual(), gps=gps, demo=demo))
 
     def panels(self, g, status, att, hdg, speed, alt):
         self.heading_gyro(g, att, hdg)
@@ -287,7 +321,9 @@ class Display(QWidget):
         self.heading_tape(g, hdg)
         g.setFont(font(11, True))
         g.setPen(AMBER)
-        if att and not gps:
+        if self.state.gps:
+            g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "GPS SIMULATION: NOT REAL HEADING")
+        elif att and not gps:
             g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "NO GPS: ATT DEGRADED IN TURNS")
         if isinstance(self.source, Simulator):
             g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "SIMULATION")
@@ -303,7 +339,8 @@ class Display(QWidget):
             g.fillRect(QRectF(0, H, W, H_ALL - H), back)
             g.save()
             g.translate(DG_X, H + 222)
-            heading_glass.draw(g, shown, att.turn if att else 0.0, self.bug, self.gyro.free)
+            heading_glass.draw(g, shown, att.turn if att else 0.0, self.bug, self.gyro.free,
+                               source="GPS SIM" if self.state.gps else "MAG")
             g.restore()
             return
         g.fillRect(QRectF(0, H, W, H_ALL - H), QColor("#1d1f21"))
@@ -313,7 +350,7 @@ class Display(QWidget):
         g.restore()
         g.setFont(font(13, True))
         g.setPen(AMBER if self.gyro.free else QColor("#b8b8b8"))
-        g.drawText(QRectF(520, 846, 112, 20), Qt.AlignmentFlag.AlignRight, "FREE GYRO" if self.gyro.free else "SLAVED")
+        g.drawText(QRectF(520, 846, 112, 20), Qt.AlignmentFlag.AlignRight, "FREE GYRO" if self.gyro.free else "GPS SIM" if self.state.gps else "SLAVED")
 
     def horizon(self, g, roll, pitch):
         g.save()
@@ -446,7 +483,7 @@ class Display(QWidget):
         g.setPen(AMBER)
         g.setFont(font(11, True))
         g.drawText(QRectF(370, 48, 200, 16), Qt.AlignmentFlag.AlignRight,
-                   "NO HEADING" if hdg is None else "HDG MAG" if self.state.mag_calibrated else "HDG NOT CALIBRATED")
+                   "NO HEADING" if hdg is None else "HDG SIM" if self.state.gps else "HDG MAG" if self.state.mag_calibrated else "HDG NOT CALIBRATED")
 
     def no_attitude(self, g, status):
         if status == "ALIGN":
@@ -492,6 +529,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("port", nargs="?", help="default: find the board")
     a.add_argument("--sim", action="store_true", help="simulated flight, no hardware")
+    a.add_argument("--gps-sim", action="store_true", help="start with the GPS simulator on")
     a.add_argument("--gyro", action="store_true", help="also open the live gyro window")
     a.add_argument("--style", choices=tuple(STYLES), help="display style for this run only")
     a.add_argument("--shot", help="save a picture after 4 s and quit")
@@ -517,6 +555,8 @@ def main():
         windows[-1].show_style(args.style)
     if args.sim:
         windows[-1].setWindowTitle("AHRS: SIMULATION")
+    if args.gps_sim:
+        windows[-1].set_gps_sim(True)
     source.start()
     for w in windows:
         w.show()

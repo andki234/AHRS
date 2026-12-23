@@ -2,11 +2,14 @@
 """Full-screen glass cockpit: attitude over the whole screen with everything else on top of it.
 
 The arrangement takes ideas from the Garmin G1000 (NXi pilot's guide 190-02177-00, section 2). Values without a source are shown as missing."""
+import math
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPen, QPolygonF
 
 import heading_glass
-from heading_glass import AMBER, CENTER, RED, WHITE, font
+from gps_sim import ESSP, distance_bearing
+from heading_glass import AMBER, CENTER, CYAN, MAGENTA, RED, WHITE, font, three_digits
 
 W, H = 1024, 768
 CX, CY = 460, 268      # aircraft symbol
@@ -19,9 +22,12 @@ SLIP_PX = 232          # per g; one mark width is about 6.5 degrees, like one ba
 YELLOW, GREEN, GREY = QColor("#ffff3c"), QColor("#40f060"), QColor("#9aa3b0")
 BOX = QColor(0, 0, 0, 235)
 TAPE = QColor(10, 14, 20, 120)
+TREND_S = 6
+MAP = QRectF(14, 462, 264, 264)
+RANGES = (2, 5, 10, 20, 50, 100, 200)  # nautical miles from the aircraft to the ring
 LEFT = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
 RIGHT = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight
-KEYS = ("HDG SYNC", "FREE", "SET CMPS", "", "", "", "DIM", "BRIGHT", "", "SETTINGS")
+KEYS = ("HDG SYNC", "FREE", "SET CMPS", "GPS SIM", "", "", "DIM", "BRIGHT", "", "SETTINGS")
 
 
 def key_at(x, y):
@@ -51,7 +57,7 @@ def poly(g, *points):
 
 def draw(g, v):
     """v: status, detail, att, pitch, hdg (compass), shown (heading gyro), speed, alt, bug, free, notes, clock,
-    calibrated, unusual."""
+    calibrated, unusual, gps (simulator or None), demo."""
     if v.att:
         _horizon(g, v.att.roll, v.pitch)
         _roll(g, v.att.roll, v.att.slip)
@@ -61,14 +67,22 @@ def draw(g, v):
         _no_attitude(g, v.status, v.detail)
     _tape(g, QRectF(118, 108, 84, 300), v.speed, 10, 2, "GS", "KT", right=False)
     _tape(g, QRectF(718, 108, 96, 300), v.alt, 100, 5, "GPS ALT", "FT", right=True)
+    if v.gps and v.att:
+        _tape_trend(g, 202, v.gps.accel_kt_s * TREND_S * 5)
+        _tape_trend(g, 718, v.gps.vs_fpm / 60 * TREND_S * 0.5)
+        _vertical_speed(g, v.gps.vs_fpm)
+        if not v.unusual:
+            _map(g, v.gps)
+            _position(g, v.gps)
     g.save()
     g.translate(CX, ROSE_Y)
     g.scale(ROSE_SCALE, ROSE_SCALE)
-    heading_glass.draw(g, v.shown, v.att.turn if v.att else 0.0, v.bug, v.free, alpha=165, boxes=not v.unusual)
+    heading_glass.draw(g, v.shown, v.att.turn if v.att else 0.0, v.bug, v.free, alpha=165, boxes=not v.unusual,
+                       source="GPS SIM" if v.gps else "MAG", track=v.gps.track if v.gps and v.att else None)
     g.restore()
     _top(g, v)
     if not v.unusual:
-        _keys(g, v.free)
+        _keys(g, {"FREE": v.free, "GPS SIM": bool(v.gps)})
 
 
 def _horizon(g, roll, pitch):
@@ -184,13 +198,117 @@ def _tape(g, r, value, step, minor, name, unit, right):
     g.drawText(QRectF(min(a, b), CY - 19, abs(a - b), 38), CENTER, f"{value:.0f}")
 
 
+def _tape_trend(g, x, pixels):
+    """Where the value will be in six seconds."""
+    pixels = max(-CY + 108.0, min(408.0 - CY, -pixels))
+    if abs(pixels) >= 2:
+        g.fillRect(QRectF(x - 2, min(CY, CY + pixels), 5, abs(pixels)), MAGENTA)
+
+
+def _vertical_speed(g, fpm):
+    x, px = 814, 60  # pixels per 1000 ft/min
+    g.setPen(QPen(QColor(255, 255, 255, 170), 1.4))
+    g.setBrush(TAPE)
+    g.drawRect(QRectF(x, CY - 135, 42, 270))
+    g.setFont(font(15))
+    g.setPen(QPen(WHITE, 1.8))
+    for k in range(-4, 5):
+        y = CY - k * px / 2
+        g.drawLine(QPointF(x, y), QPointF(x + (14 if k % 2 == 0 else 8), y))
+        if k % 2 == 0 and k:
+            g.drawText(QRectF(x + 18, y - 10, 20, 20), LEFT, str(abs(k) // 2))
+    y = CY - max(-2.15, min(2.15, fpm / 1000)) * px
+    g.setPen(QPen(WHITE, 1.2))
+    g.setBrush(QColor("#000000"))
+    poly(g, (x, y), (x + 12, y - 12), (x + 72, y - 12), (x + 72, y + 12), (x + 12, y + 12))
+    g.setFont(font(16, True))
+    text = round(fpm / 50) * 50
+    g.drawText(QRectF(x + 12, y - 12, 57, 24), RIGHT, str(text) if abs(text) >= 100 else "0")
+
+
+def _map(g, gps):
+    """Track up, the aircraft in the middle. No terrain or airspace, only the start airport and the path flown."""
+    miles, bearing = distance_bearing(gps.lat, gps.lon, *ESSP[:2])
+    reach = next((r for r in RANGES if miles < r * 1.1), RANGES[-1])
+    radius = 104
+    g.save()
+    g.setClipRect(MAP, Qt.ClipOperation.IntersectClip)
+    g.fillRect(MAP, QColor("#05080c"))
+    g.translate(MAP.center())
+    g.setBrush(Qt.BrushStyle.NoBrush)
+    g.setPen(QPen(QColor(255, 255, 255, 120), 1.2))
+    g.drawEllipse(QPointF(0, 0), radius, radius)
+
+    def place(distance, direction):
+        a = math.radians(direction - gps.track)
+        return QPointF(distance * math.sin(a) * radius / reach, -distance * math.cos(a) * radius / reach)
+
+    g.setFont(font(14, True))
+    for d, name in ((0, "N"), (90, "E"), (180, "S"), (270, "W")):
+        p = place(reach, d)
+        g.setPen(WHITE)
+        g.drawText(QRectF(p.x() * 1.13 - 10, p.y() * 1.13 - 10, 20, 20), CENTER, name)
+    g.setPen(QPen(CYAN, 2))
+    path = [place(*distance_bearing(gps.lat, gps.lon, *point)) for point in list(gps.trail)]
+    g.drawPolyline(QPolygonF(path + [QPointF(0, 0)]))
+    p = place(miles, bearing)
+    g.setPen(QPen(MAGENTA, 2))
+    g.drawEllipse(p, 6, 6)
+    g.drawLine(QPointF(p.x() - 10, p.y()), QPointF(p.x() + 10, p.y()))
+    g.drawText(QRectF(p.x() + 10, p.y() + 4, 50, 18), LEFT, "ESSP")
+    g.setPen(Qt.PenStyle.NoPen)
+    g.setBrush(WHITE)
+    poly(g, (0, -11), (8, 9), (0, 4), (-8, 9))
+    g.restore()
+    g.setPen(QPen(QColor(255, 255, 255, 170), 1.4))
+    g.setBrush(Qt.BrushStyle.NoBrush)
+    g.drawRect(MAP)
+    for box, text, color in ((QRectF(MAP.right() - 82, MAP.top(), 82, 20), "TRACK UP", WHITE),
+                             (QRectF(MAP.right() - 58, MAP.bottom() - 20, 58, 20), f"{reach} NM", CYAN),
+                             (QRectF(MAP.left(), MAP.bottom() - 20, 76, 20), "SIMULATED", AMBER)):
+        g.setPen(QPen(QColor(255, 255, 255, 170), 1))
+        g.setBrush(BOX)
+        g.drawRect(box)
+        g.setPen(color)
+        g.setFont(font(12, True))
+        g.drawText(box, CENTER, text)
+
+
+def angle(value, digits, signs):
+    """58.5863 -> N58°35.18'"""
+    minutes = round(abs(value) * 6000)  # hundredths
+    return f"{signs[value < 0]}{minutes // 6000:0{digits}d}°{minutes % 6000 / 100:05.2f}'"
+
+
+def _position(g, gps):
+    miles, bearing = distance_bearing(gps.lat, gps.lon, *ESSP[:2])
+    r = QRectF(746, 570, 264, 156)
+    g.setPen(QPen(QColor(255, 255, 255, 170), 1.4))
+    g.setBrush(QColor(0, 0, 0, 190))
+    g.drawRect(r)
+    rows = (("GPS", "SIMULATED", AMBER),
+            ("POS", angle(gps.lat, 2, "NS"), WHITE), ("", angle(gps.lon, 3, "EW"), WHITE),
+            ("TRK", three_digits(gps.track) + "°", MAGENTA),
+            ("ESSP", f"{miles:.1f} NM   " + (three_digits(bearing) + "°" if miles >= 0.05 else "---"), MAGENTA))
+    for i, (name, text, color) in enumerate(rows):
+        y = r.top() + 6 + i * 29
+        g.setPen(GREY)
+        g.setFont(font(13))
+        g.drawText(QRectF(r.left() + 12, y, 50, 28), LEFT, name)
+        g.setPen(color)
+        g.setFont(font(17, True))
+        g.drawText(QRectF(r.left() + 66, y, 190, 28), LEFT, text)
+
+
 def _top(g, v):
     g.fillRect(QRectF(0, 0, W, TOP), QColor("#000000"))
     g.fillRect(QRectF(0, TOP - 1, W, 1.5), QColor(255, 255, 255, 190))
-    att = {"OK": ("ATT OK", GREEN) if v.speed is not None else ("ATT DEGRADED", AMBER)}.get(
+    att = {"OK": ("ATT OK", GREEN) if v.demo else ("ATT DEGRADED", AMBER)}.get(
         v.status, (v.status, AMBER if v.status == "ALIGN" else RED))
     hdg = ("NO COMPASS", AMBER) if v.hdg is None else ("MAG OK", GREEN) if v.calibrated else ("MAG NOT CAL", AMBER)
-    gps = ("NO GPS", AMBER) if v.speed is None else ("GPS", GREEN)
+    if v.gps:
+        hdg = ("SIMULATED", AMBER)
+    gps = ("SIMULATED", AMBER) if v.gps else ("NO GPS", AMBER) if v.speed is None else ("GPS", GREEN)
     for i, (name, (text, color)) in enumerate((("ATT", att), ("HDG", hdg), ("GPS", gps))):
         x = i * 190
         g.setPen(GREY)
@@ -209,13 +327,13 @@ def _top(g, v):
         g.drawText(QRectF(904, 0, 110, TOP), RIGHT, v.clock)
 
 
-def _keys(g, free):
+def _keys(g, active):
     g.fillRect(QRectF(0, KEYS_Y, W, H - KEYS_Y), QColor("#000000"))
     w = W / len(KEYS)
     g.setFont(font(14, True))
     for i, name in enumerate(KEYS):
         r = QRectF(i * w, KEYS_Y, w, H - KEYS_Y)
-        on = name == "FREE" and free
+        on = active.get(name, False)
         if on:
             g.fillRect(r, QColor("#c8ccd2"))
         g.setPen(QPen(QColor(255, 255, 255, 120), 1))

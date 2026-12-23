@@ -4,6 +4,7 @@ import struct
 import unittest
 
 import pfd_full
+from gps_sim import ESSP, GpsSim, distance_bearing
 from ahrs_display import State
 from heading_gyro import HeadingGyro
 from ahrs_link import ATT, HEADER, MAG, RAW, Att, Decoder, Mag, Raw, crc16, heading
@@ -86,7 +87,7 @@ class Shown(unittest.TestCase):
     def test_soft_keys(self):
         self.assertEqual(pfd_full.key_at(5, 750), "HDG SYNC")
         self.assertEqual(pfd_full.key_at(1020, 750), "SETTINGS")
-        for x, y in ((5, 700), (400, 750), (-1, 750), (1024, 750)):  # above, empty key, outside
+        for x, y in ((5, 700), (600, 750), (-1, 750), (1024, 750)):  # above, empty key, outside
             self.assertIsNone(pfd_full.key_at(x, y))
 
     def test_unusual_attitude(self):
@@ -99,6 +100,62 @@ class Shown(unittest.TestCase):
         s = State()
         s.packet(self.att(), 1)
         self.assertEqual(s.view(1)[3:], (None, None))
+
+
+class SimulatedGps(unittest.TestCase):
+    def fly(self, seconds, roll=0.0, pitch=0.0, yaw_rate=0.0, level=(0.0, 0.0)):
+        """50 Hz; the first attitude (level) becomes straight and level."""
+        att = Att(0, 1, level[0], level[1], 0, 0, 0)
+        s = GpsSim(att)
+        for i in range(seconds * 50 + 1):
+            self.shown = s.step(att._replace(t=i / 50, roll=level[0] + roll, pitch=level[1] + pitch,
+                                             yaw=yaw_rate * i / 50 % 360))
+        return s
+
+    def test_level_flight(self):
+        s = self.fly(600, level=(-4, 2))  # a skew bench sensor still flies straight
+        self.assertAlmostEqual(s.track, 270)
+        self.assertAlmostEqual(s.alt_ft, 3000)
+        self.assertAlmostEqual(s.speed_kt, 110)
+        miles, back = distance_bearing(s.lat, s.lon, *ESSP[:2])
+        self.assertAlmostEqual(miles, 110 / 6, delta=0.05)
+        self.assertAlmostEqual(back, 90, delta=0.2)
+        self.assertEqual((self.shown.roll, self.shown.pitch), (0, 0))
+
+    def test_turns(self):
+        right = self.fly(10, roll=16.8)  # standard rate at 110 kt
+        self.assertAlmostEqual(right.track, 300, delta=0.5)
+        self.assertAlmostEqual(self.shown.turn, 3, delta=0.05)
+        self.assertAlmostEqual(self.fly(10, roll=-16.8).track, 240, delta=0.5)
+        self.assertAlmostEqual(self.fly(100, yaw_rate=9).track, 90, delta=0.01)  # turned by hand
+
+    def test_climb_descent_and_ground(self):
+        up = self.fly(60, pitch=5)
+        self.assertGreater(up.alt_ft, 3500)
+        self.assertLess(up.speed_kt, 100)
+        down = self.fly(30, pitch=-5)
+        self.assertLess(down.alt_ft, 2600)
+        self.assertGreater(down.speed_kt, 115)
+        self.assertEqual(self.fly(900, pitch=-10).alt_ft, ESSP[2])
+
+    def test_on_and_off(self):
+        s = State()
+        att = Att(1, 1, 3, 1, 50, 0, 0)
+        s.packet(att, 1)
+        s.simulate_gps(True)
+        s.packet(att._replace(t=1.02), 1.02)
+        status, shown, hdg, speed, alt = s.view(1.02)
+        self.assertEqual((status, shown.roll, hdg, speed, alt), ("OK", 0, 270, 110, 3000))
+        self.assertEqual(s.view(1.5)[:2], ("NO DATA", None))  # simulator never hides a dead sensor
+        s.packet(att._replace(t=1.04, mode=2), 1.04)
+        self.assertEqual(s.view(1.04)[:3], ("FAIL", None, None))
+        s.packet(att._replace(t=1.06), 1.06)
+        s.simulate_gps(False)
+        self.assertEqual(s.view(1.06)[1:], (att._replace(t=1.06), None, None, None))
+
+    def test_position_text(self):
+        self.assertEqual(pfd_full.angle(58.5863, 2, "NS"), "N58°35.18'")
+        self.assertEqual(pfd_full.angle(-0.99999, 3, "EW"), "W001°00.00'")
 
 
 if __name__ == "__main__":

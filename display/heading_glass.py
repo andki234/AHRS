@@ -24,7 +24,7 @@ def three_digits(deg):
     return f"{(round(deg) - 1) % 360 + 1:03d}"
 
 
-def draw(g, hdg, turn, bug, free, alpha=235, boxes=True):
+def draw(g, hdg, turn, bug, free, alpha=235, boxes=True, source="MAG", track=None):
     """Draw around the painter's origin. hdg None: not trustworthy, so no rose."""
     g.save()
     g.setPen(QPen(QColor(255, 255, 255, 45), 1.5))
@@ -35,9 +35,11 @@ def draw(g, hdg, turn, bug, free, alpha=235, boxes=True):
     else:
         _rose(g, hdg)
         _bug(g, bug - hdg)
+        if track is not None:
+            _track(g, track - hdg)
         _trend(g, turn)
     _aircraft(g)
-    _boxes(g, hdg, bug, free, boxes)
+    _boxes(g, hdg, bug, free, boxes, source)
     g.restore()
 
 
@@ -64,6 +66,16 @@ def _bug(g, relative):
     g.setBrush(CYAN)
     g.drawPolygon(QPolygonF([QPointF(x, -R + y) for x, y in
                              ((-13, 0), (13, 0), (13, 11), (7, 11), (0, 3), (-7, 11), (-13, 11))]))
+    g.restore()
+
+
+def _track(g, relative):
+    """Diamond: direction of travel over the ground."""
+    g.save()
+    g.rotate(relative)
+    g.setPen(QPen(QColor("#000000"), 1))
+    g.setBrush(MAGENTA)
+    g.drawPolygon(QPolygonF([QPointF(0, -R - 1), QPointF(6, -R + 8), QPointF(0, -R + 17), QPointF(-6, -R + 8)]))
     g.restore()
 
 
@@ -103,7 +115,7 @@ def _aircraft(g):
     g.drawPath(path)
 
 
-def _boxes(g, hdg, bug, free, sides):
+def _boxes(g, hdg, bug, free, sides, source):
     g.setPen(Qt.PenStyle.NoPen)
     g.setBrush(WHITE)
     g.drawPolygon(QPolygonF([QPointF(0, -R + 1), QPointF(-8, -R - 15), QPointF(8, -R - 15)]))
@@ -117,7 +129,8 @@ def _boxes(g, hdg, bug, free, sides):
     if not sides:
         return
     for x, title, text, c in ((-300, "HDG BUG", three_digits(bug) + "°", CYAN),
-                              (190, "SOURCE", "FREE GYRO" if free else "MAG", AMBER if free else WHITE)):
+                              (190, "SOURCE", "FREE GYRO" if free else source,
+                               WHITE if source == "MAG" and not free else AMBER)):
         g.setPen(Qt.PenStyle.NoPen)
         g.setBrush(QColor(8, 12, 18, 235))
         g.drawRoundedRect(QRectF(x, -R - 40, 110, 48), 5, 5)
