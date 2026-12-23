@@ -8,16 +8,16 @@ import pfd_full
 from gps_sim import ESSP, GpsSim, distance_bearing
 from ahrs_display import State, level_attitude
 from heading_gyro import HeadingGyro
-from ahrs_link import ATT, HEADER, MAG, RAW, Att, Decoder, Mag, Raw, crc16, heading
+from ahrs_link import ATT, HEADER, MAG, RAW, VERSION, Att, Decoder, Health, Mag, Raw, crc16, heading
 
 
 def frame(kind, seq, body):
-    p = HEADER.pack(2, kind, seq, 5_000_000) + body
+    p = HEADER.pack(VERSION, kind, seq, 5_000_000) + body
     p += crc16(p).to_bytes(2, "little")
     return b"".join(bytes([len(b) + 1]) + b for b in p.split(b"\0")) + b"\0"
 
 
-ATT_BODY = struct.pack("<B5f", 1, 10, -5, 90, 3, 0.1)
+ATT_BODY = struct.pack("<B6f", 1, 10, -5, 90, 3, 0.1, 2)
 
 
 class Link(unittest.TestCase):
@@ -47,6 +47,36 @@ class Link(unittest.TestCase):
 class Shown(unittest.TestCase):
     def att(self, mode=1, **k):
         return Att(**{**dict(t=0, mode=mode, roll=0, pitch=0, yaw=0, turn=0, slip=0), **k})
+
+    def test_gps_modes_are_valid(self):
+        for mode in (1, 3, 4):
+            s = State()
+            s.packet(self.att(mode), 10)
+            self.assertEqual(s.view(10)[0], "OK")
+
+    def test_alarms(self):
+        def health(t, **k):
+            return Health(t, **{**dict.fromkeys(Health._fields[1:], 0), **k})
+        mag = Mag(0, 1, 0, 0, 0, 1, 0, 0.2, -0.4)
+        s = State()
+        self.assertEqual(s.alarms(now=0), [])
+        s.packet(self.att(), 10)
+        s.packet(mag, 10)
+        s.packet(health(1, i2c_errors=7), 10)
+        self.assertEqual(s.alarms(now=10), [], "faults from before the start are not news")
+        s.packet(health(2, i2c_errors=7, gaps=1, restarts=1), 11)
+        s.packet(self.att(tilt_sigma=5), 11)
+        self.assertEqual(s.alarms(now=11), ["SENSOR DATA LOST", "SENSOR RESTARTED", "HORIZON UNCERTAIN"])
+        s.packet(health(3, i2c_errors=7, gaps=1, restarts=1, vibration_g=0.5), 22)
+        s.packet(self.att(), 22)
+        self.assertEqual(s.alarms(now=22), ["COMPASS LOST", "HIGH VIBRATION"])
+        s.packet(health(0.5), 22)  # the board has restarted and counts from zero
+        s.packet(mag, 22)
+        self.assertEqual(s.alarms(now=22), [])
+        self.assertEqual(s.alarms(link_lost=3, now=22.1), ["USB DATA LOST"])
+        self.assertEqual(s.alarms(link_lost=0, now=22.1), ["USB DATA LOST"])
+        s.packet(self.att(2), 40)
+        self.assertEqual(s.alarms(now=40), [])
 
     def test_never_shows_old_or_invalid_attitude(self):
         s = State()

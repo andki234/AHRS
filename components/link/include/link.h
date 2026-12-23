@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define LINK_VERSION 2
+#define LINK_VERSION 3
 #define LINK_MAX_PAYLOAD 200
 #define LINK_MAX_FRAME (LINK_MAX_PAYLOAD + 12 + 2 + 3)
 
@@ -28,10 +28,11 @@ typedef struct __attribute__((packed)) {
 } link_header_t;
 
 typedef struct __attribute__((packed)) {
-    uint8_t mode; // att_mode_t
+    uint8_t mode; // ahrs_mode_t
     float roll_deg, pitch_deg, yaw_deg;
     float turn_dps;
     float slip;
+    float tilt_sigma_deg; // the filter's own 1-sigma doubt about roll and pitch
 } link_att_t;
 
 #define LINK_RAW_MAX 8
@@ -51,6 +52,9 @@ typedef struct __attribute__((packed)) {
     float bias_dps[3];
     uint16_t busy_permille;  // sensor task, including I2C waiting
     uint16_t filter_max_us;  // slowest filter step in the last second
+    uint32_t gaps, lost_ms;  // times that gyro samples went missing, and how much in all
+    uint32_t restarts;       // sensor restarts after a fault
+    float vibration_g;       // RMS per axis above some Hz
 } link_health_t;
 
 typedef struct __attribute__((packed)) {

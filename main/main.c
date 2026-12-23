@@ -27,6 +27,11 @@ static const char *TAG = "main";
 #define RAD (3.14159265f / 180.0f)
 #define IMU_LOST_US 100000
 #define DISPLAY_TAU_S 0.3f // smoothing of slip and turn rate
+#define GYRO_START_MS 80   // the gyro needs 70 ms after power-on
+#define LOST_S 0.012f      // more missing time than poll jitter can explain
+#define RETRY_US 100000    // the engine bridges 1.2 s, so a lost sensor must be back quickly
+#define SCAN_US 2000000    // look for other addresses only when it has been gone this long
+#define STUCK_N 80         // equal values in a row on one axis; at rest the noise allows about 4
 
 static i2c_master_bus_handle_t s_bus;
 static imu_t s_imu;
@@ -36,6 +41,10 @@ static uint8_t s_state[8192] __attribute__((aligned(16)));
 static bool s_imu_fail = true;
 static float s_slip, s_turn; // ball position (+ right), turn rate about the vertical in rad/s (+ right)
 static float s_temp = NAN;   // not known until the first reading
+static float s_owed;         // s that passed without samples and that the engine does not know of yet
+static imu_sample_t s_prev;
+static int s_same[6];        // equal values in a row, per axis
+static float s_acc_slow[3], s_vib_var; // vibration: what is left above the slow part, g and g^2
 static link_health_t s_health;
 static calib_t s_calib;
 static uint16_t s_seq;
@@ -77,6 +86,7 @@ static void send_att(void)
         p.yaw_deg = yaw < 0.0f ? yaw + 360.0f : yaw;
         p.turn_dps = s_turn / RAD;
         p.slip = s_slip;
+        p.tilt_sigma_deg = o.tilt_sigma_deg;
     }
     send(LINK_ATT, &p, sizeof(p));
 }
@@ -91,7 +101,33 @@ static void send_raw(const imu_sample_t *s, int n)
     }
 }
 
-static void feed_filter(const imu_sample_t *s)
+// A sensor that repeats one value has stopped measuring, and only a restart cures it.
+static bool sensor_stuck(const imu_sample_t *s)
+{
+    bool stuck = false;
+    for (int i = 0; i < 6; i++) {
+        const int16_t now = i < 3 ? s->gyro[i] : s->acc[i - 3];
+        const int16_t before = i < 3 ? s_prev.gyro[i] : s_prev.acc[i - 3];
+        s_same[i] = now == before && abs(now) <= 32000 ? s_same[i] + 1 : 0; // at full scale it is only overloaded
+        stuck = stuck || s_same[i] >= STUCK_N;
+    }
+    s_prev = *s;
+    return stuck;
+}
+
+static void measure_vibration(const float a[3], float dt)
+{
+    float v = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        s_acc_slow[i] += dt / (0.05f + dt) * (a[i] - s_acc_slow[i]);
+        const float d = a[i] - s_acc_slow[i];
+        v += d * d / 3.0f;
+    }
+    s_vib_var += dt / (1.0f + dt) * (v - s_vib_var);
+}
+
+// lost_s: time without samples just before this one
+static void feed_filter(const imu_sample_t *s, float lost_s)
 {
     for (int i = 0; i < 3; i++) {
         if (abs(s->gyro[i]) > 32000 || abs(s->acc[i]) > 32000) {
@@ -105,12 +141,13 @@ static void feed_filter(const imu_sample_t *s)
     float c[3] = {s->acc[0] * ka, s->acc[1] * ka, s->acc[2] * ka};
     calib_acc(&s_calib, c);
     const ahrs_imu_t m = {
-        .dt = 1.0f / s_imu.rate_hz,
+        .dt = 1.0f / s_imu.rate_hz + lost_s,
         .gyro = {g[0], g[1], g[2]},
         .acc = {c[1], c[0], -c[2]},
         .temp_c = s_temp,
         .acc_calibrated = s_calib.acc_ok,
     };
+    measure_vibration(m.acc, 1.0f / s_imu.rate_hz);
     const int64_t t = esp_timer_get_time();
     s_engine->imu(s_state, &m);
     const uint16_t us = (uint16_t)(esp_timer_get_time() - t);
@@ -150,17 +187,28 @@ static void scan_bus(void)
     }
 }
 
-static bool try_start(void)
+static bool try_start(bool scan)
 {
     (void)i2c_master_bus_reset(s_bus); // frees a bus held low by a half-finished read
     const bool ok = imu_start(&s_imu) == ESP_OK;
-    if (!ok) {
+    if (!ok && scan) {
         scan_bus();
-    } else {
+    } else if (ok) {
         s_health.i2c_found[0] = IMU_ADDR;
     }
     s_health.who_am_i = s_imu.who_am_i;
-    engine_reset();
+    if (ok) { // the engine goes on where it was: in flight without GPS it could not align again
+        vTaskDelay(pdMS_TO_TICKS(GYRO_START_MS));
+        imu_sample_t drop[IMU_BATCH_MAX];
+        int n = 1;
+        for (int i = 0; i < 8 && n > 0; i++) { // not settled yet
+            if (imu_read(&s_imu, drop, &n) != ESP_OK) {
+                break;
+            }
+        }
+        memset(s_same, 0, sizeof(s_same));
+        s_health.restarts += s_health.samples > 0;
+    }
     s_imu_fail = !ok;
     return ok;
 }
@@ -171,6 +219,7 @@ static void send_health(int64_t busy_us, int64_t span_us, bool ok)
     s_health.overruns = s_imu.overruns;
     s_health.pair_errors = s_imu.pair_errors;
     s_health.rate_hz = s_imu.rate_hz;
+    s_health.vibration_g = sqrtf(s_vib_var);
     s_health.busy_permille = (uint16_t)(busy_us * 1000 / span_us);
     ahrs_output_t o;
     s_engine->get(s_state, &o);
@@ -255,6 +304,22 @@ static void poll_commands(void)
     }
 }
 
+// Time that passed since the last sample and that no sample covers. The engine must know, or a turn goes unseen.
+static float missing_time(int n)
+{
+    s_owed -= (float)n / s_imu.rate_hz;
+    if (n >= IMU_BATCH_MAX / 2 || s_owed <= LOST_S) { // a full batch: more samples are waiting
+        return 0.0f;
+    }
+    const float lost = s_owed;
+    s_owed = 0.0f;
+    if (s_health.samples > 0) {
+        s_health.gaps++;
+        s_health.lost_ms += (uint32_t)(lost * 1e3f);
+    }
+    return lost;
+}
+
 static void imu_task(void *arg)
 {
     (void)arg;
@@ -264,32 +329,40 @@ static void imu_task(void *arg)
     TickType_t wake = xTaskGetTickCount();
     imu_sample_t s[IMU_BATCH_MAX];
     uint32_t tick = 0;
+    int64_t last_poll = esp_timer_get_time();
 
     while (true) {
         ESP_ERROR_CHECK(esp_task_wdt_reset());
         const int64_t t0 = esp_timer_get_time();
-        if (!ok && t0 - last_try > 500000) {
-            ok = try_start();
-            last_try = last_data = esp_timer_get_time();
+        if (!ok && t0 - last_try > RETRY_US) {
+            ok = try_start(t0 - last_data > SCAN_US);
+            last_try = esp_timer_get_time();
+            last_data = ok ? last_try : last_data;
         }
+        s_owed += (float)(t0 - last_poll) * 1e-6f;
+        last_poll = t0;
         if (ok) {
             int n = 0;
+            bool stuck = false;
             if (imu_read(&s_imu, s, &n) != ESP_OK) {
                 s_health.i2c_errors++;
             }
             if (n > 0) {
                 last_data = t0;
+                const float lost = missing_time(n);
                 send_raw(s, n);
                 for (int i = 0; i < n; i++) {
-                    feed_filter(&s[i]);
+                    stuck = sensor_stuck(&s[i]) || stuck;
+                    feed_filter(&s[i], i == 0 ? lost : 0.0f);
                     if (++s_health.samples % ATT_DIVIDER == 0) {
                         send_att();
                     }
                 }
             }
             // Other faults are left to the engine: it recovers without a new alignment when it can
-            if (t0 - last_data > IMU_LOST_US) {
-                ESP_LOGE(TAG, "IMU lost");
+            s_owed -= 0.002f * s_owed; // rate error and jitter must not add up
+            if (t0 - last_data > IMU_LOST_US || stuck) {
+                ESP_LOGE(TAG, "IMU %s", stuck ? "stuck" : "lost");
                 ok = false;
                 s_imu_fail = true;
             }

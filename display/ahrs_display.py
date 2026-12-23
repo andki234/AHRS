@@ -33,6 +33,10 @@ PX_PER_DEG = 6.15
 ARC_Y, ARC_R = 301, 205
 STALE_S = 0.2
 ALIGN, RUNNING = 0, 1
+VALID = (RUNNING, 3, 4)  # without GPS, with GPS, GPS just lost
+ALARM_S = 10  # how long a passing fault stays on the screen
+MAX_VIBRATION_G = 0.3  # RMS per axis; in the simulator 0.25 is harmless, at 0.5 the horizon can go wrong unnoticed
+MAX_DOUBT_DEG = 4.0  # the filter's own 1-sigma; it hides the horizon at 8
 LEVEL_MAX = 15.0  # degrees; more is a mounting error, not something to correct here
 STANDARD_RATE = 3.0  # deg/s
 STYLES = {"full": "Full screen glass", "glass": "Glass heading gyro", "classic": "Classic heading gyro"}
@@ -84,12 +88,19 @@ class State:
         self.speed_kt = self.alt_ft = None  # filled by GPS later
         self.gps = None  # GpsSim while the simulator is on
         self.shown = None  # attitude to show
+        self.valid_since = None
+        self.faults = {}  # text: when it last happened
+        self.link_lost = 0
 
     def packet(self, p, now=None):
         now = time.monotonic() if now is None else now
         with self.lock:
             if isinstance(p, Att):
-                if p.mode != RUNNING or (self.att and p.t < self.att.t):
+                if p.mode not in VALID:
+                    self.valid_since = None
+                elif self.valid_since is None:
+                    self.valid_since = now
+                if p.mode not in VALID or (self.att and p.t < self.att.t):
                     self.offset = None
                     self.epoch += 1
                     if self.gps:
@@ -99,12 +110,14 @@ class State:
                 self.recent.append((p.t, p.roll, p.pitch))
                 while p.t - self.recent[0][0] > 1.0:
                     self.recent.popleft()
-                if self.gps and p.mode == RUNNING:
+                if self.gps and p.mode in VALID:
                     self.shown = self.gps.step(self.shown)
                     self.speed_kt, self.alt_ft = self.gps.speed_kt, self.gps.alt_ft
             elif isinstance(p, Health):
+                if self.health and p.t > self.health.t:
+                    self._compare(self.health, p, now)
                 self.health = p
-            elif isinstance(p, Mag) and p.ok and self.att and self.att.mode == RUNNING:
+            elif isinstance(p, Mag) and p.ok and self.att and self.att.mode in VALID:
                 r, t = math.radians(self.att.roll), math.radians(self.att.pitch)
                 up = (-math.sin(r) * math.cos(t), math.sin(t), math.cos(r) * math.cos(t))  # sensor axes
                 h = heading(up, (p.x, p.y, p.z))
@@ -114,11 +127,38 @@ class State:
                     self.offset = diff if self.offset is None else self.offset + wrap180(diff - self.offset) / 160
                     self.mag_time, self.mag_calibrated = now, bool(p.calibrated)
 
+    def _compare(self, old, new, now):
+        """The board counts faults; a count that rises is a new fault."""
+        def rose(*names):
+            return any(getattr(new, n) > getattr(old, n) for n in names)
+        for text, happened in (("SENSOR DATA LOST", rose("gaps", "overruns", "i2c_errors", "pair_errors")),
+                               ("SENSOR RESTARTED", rose("restarts")), ("SENSOR OVERLOAD", rose("saturated"))):
+            if happened:
+                self.faults[text] = now
+
+    def alarms(self, link_lost=0, now=None):
+        """Texts to warn with. link_lost: packets lost or damaged on the way from the board so far."""
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            if link_lost > self.link_lost:
+                self.faults["USB DATA LOST"] = now
+            self.link_lost = link_lost
+            out = [text for text, t in self.faults.items() if now - t < ALARM_S]
+            if self.att is None or self.att.mode not in VALID or now - self.att_time > STALE_S:
+                return out  # the horizon itself shows that it is gone
+            if now - max(self.mag_time, self.valid_since) > 2.0:
+                out.append("COMPASS LOST")
+            if self.att.tilt_sigma > MAX_DOUBT_DEG:
+                out.append("HORIZON UNCERTAIN")
+            if self.health and self.health.vibration_g > MAX_VIBRATION_G:
+                out.append("HIGH VIBRATION")
+            return out
+
     def set_level(self, now=None):
         """Present attitude becomes zero. Returns why not, or None when done."""
         now = time.monotonic() if now is None else now
         with self.lock:
-            if self.att is None or self.att.mode != RUNNING or now - self.att_time > STALE_S:
+            if self.att is None or self.att.mode not in VALID or now - self.att_time > STALE_S:
                 return "LEVEL: NO ATTITUDE"
             _, rolls, pitches = zip(*self.recent)
             if self.recent[-1][0] - self.recent[0][0] < 0.8 or max(rolls) - min(rolls) > 0.5 or \
@@ -142,7 +182,7 @@ class State:
             self.gps.relevel()
 
     def _compass(self, now):
-        fresh = self.att and self.att.mode == RUNNING and now - self.att_time <= STALE_S and now - self.mag_time < 1.0
+        fresh = self.att and self.att.mode in VALID and now - self.att_time <= STALE_S and now - self.mag_time < 1.0
         return (self.att.yaw + self.offset) % 360 if fresh and self.offset is not None else None
 
     def compass(self, now=None):
@@ -154,7 +194,7 @@ class State:
         with self.lock:
             att = level_attitude(self.att, self.level) if self.att else None
             self.gps = GpsSim() if on else None
-            self.shown = self.gps.step(att) if on and att and att.mode == RUNNING else att
+            self.shown = self.gps.step(att) if on and att and att.mode in VALID else att
             self.speed_kt, self.alt_ft = (self.gps.speed_kt, self.gps.alt_ft) if on else (None, None)
             self.epoch += 1  # yaw has jumped
 
@@ -166,7 +206,7 @@ class State:
                 return "NO DATA", None, None, None, None
             if self.att.mode == ALIGN:
                 return "ALIGN", None, None, self.speed_kt, self.alt_ft
-            if self.att.mode != RUNNING:
+            if self.att.mode not in VALID:
                 return "FAIL", None, None, self.speed_kt, self.alt_ft
             if self.gps:
                 return "OK", self.shown, self.shown.yaw, self.speed_kt, self.alt_ft
@@ -226,6 +266,7 @@ class Display(QWidget):
         self.settings = QSettings("ahs", "display")
         state.level = (float(self.settings.value("level_roll", 0.0)), float(self.settings.value("level_pitch", 0.0)))
         self.note, self.note_time = "", -1e9
+        self.warned = set()
         self.brightness = float(self.settings.value("brightness", 1.0))
         state.heading_sync = float(self.settings.value("heading_sync", 0.0))
         self.setWindowTitle("AHRS")
@@ -370,10 +411,28 @@ class Display(QWidget):
             self.full_screen(g, status, att, hdg, speed, alt)
         else:
             self.panels(g, status, att, hdg, speed, alt)
+        self.warn(g, status, w)
         if self.brightness < 1.0:
             g.setClipping(False)
             g.fillRect(QRectF(0, 0, w, h), QColor(0, 0, 0, int(255 * (1 - self.brightness))))
         g.end()
+
+    def warn(self, g, status, width):
+        decoder = getattr(self.source, "decoder", None)
+        alarms = self.state.alarms(decoder.lost + decoder.bad if decoder else 0)
+        now = {*alarms, *({status} if status in ("FAIL", "NO DATA") else ())}
+        if now - self.warned:
+            QApplication.beep()
+        self.warned = now
+        g.setFont(font(15, True))
+        x, y = (pfd_full.CX, 316) if self.gyro_style == "full" else (width / 2, 310)  # just below the aircraft symbol
+        if len(alarms) > 3:
+            alarms[2:] = [f"+ {len(alarms) - 2} MORE FAULTS"]
+        for i, text in enumerate(alarms):
+            box = QRectF(x - 110, y + 27 * i, 220, 25)
+            g.fillRect(box, AMBER)
+            g.setPen(Qt.GlobalColor.black)
+            g.drawText(box, CENTER, text)
 
     def full_screen(self, g, status, att, hdg, speed, alt):
         demo, gps = isinstance(self.source, Simulator), self.state.gps
