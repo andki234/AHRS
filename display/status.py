@@ -24,9 +24,10 @@ time.sleep(6)
 r.running = False
 print(r.status, dict(count), "bad", r.decoder.bad, "lost", r.decoder.lost)
 print(last.get("Att"))
+print(last.get("Calib"))
 if "Raw" in last:
     s = last["Raw"].samples[-1]
     acc = [v * ACC_G for v in s[3:]]
     print("gyro dps", [round(v * GYRO_DPS, 2) for v in s[:3]], "accel g", [round(v, 3) for v in acc])
     if "Mag" in last and last["Mag"].ok:
-        print("mag gauss", [round(v, 3) for v in last["Mag"][2:]], "heading", heading(acc, last["Mag"][2:]))
+        print("mag gauss", [round(v, 3) for v in last["Mag"][6:]], "heading", heading(acc, last["Mag"][6:]))

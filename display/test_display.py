@@ -8,7 +8,7 @@ from ahrs_link import ATT, HEADER, MAG, RAW, Att, Decoder, Mag, Raw, crc16, head
 
 
 def frame(kind, seq, body):
-    p = HEADER.pack(1, kind, seq, 5_000_000) + body
+    p = HEADER.pack(2, kind, seq, 5_000_000) + body
     p += crc16(p).to_bytes(2, "little")
     return b"".join(bytes([len(b) + 1]) + b for b in p.split(b"\0")) + b"\0"
 
@@ -19,7 +19,7 @@ ATT_BODY = struct.pack("<B5f", 1, 10, -5, 90, 3, 0.1)
 class Link(unittest.TestCase):
     def test_packets_in_any_chunks(self):
         data = (frame(ATT, 1, ATT_BODY) + frame(RAW, 2, struct.pack("<IB6h", 7, 1, 1, 0, 3, 4, 5, -6))
-                + frame(MAG, 3, struct.pack("<B3f", 1, 0.1, 0, -0.4)))
+                + frame(MAG, 3, struct.pack("<B3fB3f", 1, 0.1, 0, -0.4, 0, 0.1, 0, -0.4)))
         d, out = Decoder(), []
         for i in range(0, len(data), 5):
             out += d.feed(data[i : i + 5])
@@ -61,7 +61,7 @@ class Shown(unittest.TestCase):
     def test_heading_follows_gyro_and_expires(self):
         s = State()
         s.packet(self.att(yaw=20), 1)
-        s.packet(Mag(0, 1, -0.16, 0, -0.49), 1)
+        s.packet(Mag(0, 1, 0, 0, 0, 1, -0.16, 0, -0.49), 1)
         self.assertAlmostEqual(s.view(1)[2], 90)
         s.packet(self.att(yaw=30), 1.1)
         self.assertAlmostEqual(s.view(1.1)[2], 100)

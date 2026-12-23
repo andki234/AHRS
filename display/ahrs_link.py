@@ -4,14 +4,14 @@ import math
 import struct
 import threading
 import time
-from collections import namedtuple
+from collections import deque, namedtuple
 
 import serial
 from serial.tools import list_ports
 
-VERSION = 1
+VERSION = 2
 HEADER = struct.Struct("<BBHQ")
-ATT, RAW, HEALTH, MAG = 1, 2, 3, 4
+ATT, RAW, HEALTH, MAG, CALIB, SET_CALIB = 1, 2, 3, 4, 5, 16
 Att = namedtuple("Att", "t mode roll pitch yaw turn slip")
 Raw = namedtuple("Raw", "t first samples")
 Health = namedtuple(
@@ -19,10 +19,12 @@ Health = namedtuple(
     "t imu_ok who found0 found1 found2 found3 samples overruns i2c_errors pair_errors saturated tx_dropped "
     "rate_hz temp_c bias_x bias_y bias_z busy_permille filter_max_us",
 )
-Mag = namedtuple("Mag", "t ok x y z")
+Mag = namedtuple("Mag", "t ok raw_x raw_y raw_z calibrated x y z")
+Calib = namedtuple("Calib", "acc_ok mag_ok acc_offset acc_scale mag_offset mag_matrix")
 _ATT = struct.Struct("<B5f")
 _HEALTH = struct.Struct("<BB4B6I2f3f2H")
-_MAG = struct.Struct("<B3f")
+_MAG = struct.Struct("<B3fB3f")
+_CALIB = struct.Struct("<2B18f")
 _RAW = struct.Struct("<IB")
 _SAMPLE = struct.Struct("<6h")
 GYRO_DPS = 0.0175
@@ -36,6 +38,22 @@ def crc16(data):
         for _ in range(8):
             crc = (crc << 1 ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xFFFF
     return crc
+
+
+def pack_calib(c):
+    return _CALIB.pack(c.acc_ok, c.mag_ok, *c.acc_offset, *c.acc_scale, *c.mag_offset, *c.mag_matrix)
+
+
+def unpack_calib(body):
+    v = _CALIB.unpack(body)
+    return Calib(v[0], v[1], v[2:5], v[5:8], v[8:11], v[11:20])
+
+
+def encode(kind, body):
+    """One complete frame for the board."""
+    p = HEADER.pack(VERSION, kind, 0, 0) + body
+    p += crc16(p).to_bytes(2, "little")
+    return b"".join(bytes([len(b) + 1]) + b for b in p.split(b"\0")) + b"\0"
 
 
 def cobs_decode(block):
@@ -84,6 +102,8 @@ class Decoder:
             return Att(t, *_ATT.unpack(body))
         if kind == HEALTH:
             return Health(t, *_HEALTH.unpack(body))
+        if kind == CALIB:
+            return unpack_calib(body)
         if kind == MAG:
             return Mag(t, *_MAG.unpack(body))
         if kind == RAW:
@@ -124,6 +144,7 @@ class Reader(threading.Thread):
         self.decoder = Decoder()
         self.status = "connecting"
         self.running = True
+        self.outbox = deque()  # frames to send
 
     def run(self):
         while self.running:
@@ -142,6 +163,8 @@ class Reader(threading.Thread):
                         if settled and time.monotonic() > settled:
                             self.decoder.bad = self.decoder.lost = 0
                             settled = None
+                        while self.outbox:
+                            s.write(self.outbox.popleft())
                         for p in self.decoder.feed(s.read(s.in_waiting or 1)):
                             self.on_packet(p)
             except (serial.SerialException, OSError) as e:

@@ -49,6 +49,7 @@ class State:
         self.lock = threading.Lock()
         self.att = self.health = None
         self.att_time = self.mag_time = -1e9
+        self.mag_calibrated = False
         self.offset = None  # magnetic heading minus gyro yaw
         self.speed_kt = self.alt_ft = None  # filled by GPS later
 
@@ -64,12 +65,12 @@ class State:
             elif isinstance(p, Mag) and p.ok and self.att and self.att.mode == RUNNING:
                 r, t = math.radians(self.att.roll), math.radians(self.att.pitch)
                 up = (-math.sin(r) * math.cos(t), math.sin(t), math.cos(r) * math.cos(t))  # sensor axes
-                h = heading(up, p[2:])
+                h = heading(up, (p.x, p.y, p.z))
                 if h is not None:
                     # The gyro gives fast motion, the compass pulls slowly (2 s at 80 Hz)
                     diff = h - self.att.yaw
                     self.offset = diff if self.offset is None else self.offset + wrap180(diff - self.offset) / 160
-                    self.mag_time = now
+                    self.mag_time, self.mag_calibrated = now, bool(p.calibrated)
 
     def view(self, now=None):
         """(status, attitude, heading, speed, altitude); status is OK, ALIGN, FAIL or NO DATA."""
@@ -282,7 +283,7 @@ class Display(QWidget):
         g.setPen(AMBER)
         g.setFont(font(11, True))
         g.drawText(QRectF(370, 48, 200, 16), Qt.AlignmentFlag.AlignRight,
-                   "HDG NOT CALIBRATED" if hdg is not None else "NO HEADING")
+                   "NO HEADING" if hdg is None else "HDG MAG" if self.state.mag_calibrated else "HDG NOT CALIBRATED")
 
     def no_attitude(self, g, status):
         if status == "ALIGN":

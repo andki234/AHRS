@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Packet format to the PC. Plain C, no ESP-IDF includes.
+// Packet format to and from the PC. Plain C, no ESP-IDF includes.
 // Frame: COBS(header, payload, CRC-16/CCITT-FALSE little endian) + 0x00.
 // display/ahrs_link.py decodes these structs; change both together.
 #pragma once
@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define LINK_VERSION 1
+#define LINK_VERSION 2
 #define LINK_MAX_PAYLOAD 200
 #define LINK_MAX_FRAME (LINK_MAX_PAYLOAD + 12 + 2 + 3)
 
@@ -16,6 +16,8 @@ typedef enum {
     LINK_RAW = 2,
     LINK_HEALTH = 3,
     LINK_MAG = 4,
+    LINK_CALIB = 5,      // calib_t in use, once a second and after a change
+    LINK_SET_CALIB = 16, // from the PC: calib_t to use and store
 } link_type_t;
 
 typedef struct __attribute__((packed)) {
@@ -53,7 +55,9 @@ typedef struct __attribute__((packed)) {
 
 typedef struct __attribute__((packed)) {
     uint8_t ok; // 0: compass not answering, values are not valid
-    float gauss[3]; // sensor axes, uncalibrated
+    float raw[3];   // gauss, sensor axes
+    uint8_t calibrated;
+    float field[3]; // gauss, after calibration; same as raw without one
 } link_mag_t;
 
 uint16_t link_crc16(const uint8_t *data, size_t len);
@@ -61,3 +65,7 @@ uint16_t link_crc16(const uint8_t *data, size_t len);
 /** Build a complete frame. Returns its length, or 0 if it does not fit. */
 size_t link_frame(uint8_t *out, size_t cap, link_type_t type, uint16_t seq, uint64_t t_us, const void *payload,
                   size_t len);
+
+/** Check and decode one frame without its final 0x00, in place.
+ * Returns the payload length, or -1 if it is damaged. header and payload point into frame. */
+int link_unframe(uint8_t *frame, size_t len, const link_header_t **header, const uint8_t **payload);

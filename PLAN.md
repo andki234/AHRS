@@ -142,7 +142,29 @@ M8 needs its own plan first: mounting, power, interference with aircraft systems
 - Dropouts are tested by hiding GPS data from the filter during replay and comparing with the real GPS track.
 - Python tests cover packet decoding, corrupted packets, and lost connections.
 
-## 9. Approvals and open points
+## 9. Choosing the AHRS engine
+
+Goal: get as close as possible to the limit set by this hardware, and measure how close that is.
+
+1. **Competition.** The Kalman and robust engines run on identical simulated flights, then once on held-out flights (`sim/run.py --final`) after both are frozen.
+2. **Proven engines.** Compare with ArduPilot EKF3, PX4 EKF2 and VQF on the same flights. Check each licence before any code is copied. If a port is not faithful to the original, say so with the result.
+3. **Theoretical limit.** Compare with an ideal filter that knows the simulator's true sensor error statistics.
+4. **Attack.** A reviewer who wrote none of the engines looks for bugs and for flights where a wrong horizon is shown as good.
+5. **Improve and repeat** steps 1 to 4 with new held-out flights each round, since used ones no longer count as unseen.
+6. **On the board.** Speed, stack use and long-run stability on the ESP32-S3, then calibration of the real sensor.
+7. **Real recordings.** Car first, then an aircraft beside a trusted instrument.
+
+Order of importance: never show a wrong horizon as good, then availability, then accuracy.
+
+Algorithm work stops when all of these hold on held-out flights:
+- no hazard time: tilt error above 5° is never shown as trustworthy
+- error is above 3 times the stated sigma less than 1 % of the time
+- no proven engine is better on the total, and any single flight type where one is better is explained
+- tilt error is within about 20 % of the ideal filter, or the remaining gap is explained
+
+After that, better sensors give more than better maths. Airspeed comes first, because it is what is missing in long turns without GPS.
+
+## 10. Approvals and open points
 
 1. **Python packages:** OK to use PySide6-Essentials and pyserial?
 2. **Licence:** same as `aprsgw` (GPL-3.0)?

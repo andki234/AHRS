@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "att.h"
+#include "calib.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -176,6 +177,54 @@ static void test_frame(void)
     CHECK(link_frame(f, 20, LINK_ATT, 0, 0, in, 50) == 0);
 }
 
+static void test_unframe(void)
+{
+    uint8_t in[80], f[LINK_MAX_FRAME], g[LINK_MAX_FRAME];
+    const link_header_t *h;
+    const uint8_t *p;
+    for (size_t i = 0; i < sizeof(in); i++) {
+        in[i] = (uint8_t)(i % 7);
+    }
+    const size_t n = link_frame(f, sizeof(f), LINK_SET_CALIB, 3, 0, in, sizeof(in));
+    memcpy(g, f, n);
+    CHECK(link_unframe(g, n - 1, &h, &p) == (int)sizeof(in));
+    CHECK(h->type == LINK_SET_CALIB && memcmp(p, in, sizeof(in)) == 0);
+    int accepted = 0;
+    for (size_t i = 0; i < n - 1; i++) { // any damaged or shortened frame is refused
+        memcpy(g, f, n);
+        g[i] ^= 0x15;
+        accepted += link_unframe(g, n - 1, &h, &p) >= 0;
+        memcpy(g, f, n);
+        accepted += link_unframe(g, i, &h, &p) >= 0;
+    }
+    CHECK(accepted == 0);
+}
+
+static void test_calib(void)
+{
+    calib_t c = {0};
+    float a[3] = {0.1f, 0.2f, 1.0f};
+    CHECK(calib_valid(&c));
+    calib_acc(&c, a);
+    calib_mag(&c, a);
+    CHECK(a[0] == 0.1f && a[2] == 1.0f); // not calibrated: untouched
+    c = (calib_t){1, 1, {0.02f, 0, 0}, {1.01f, 1, 1}, {0.4f, 0, 0}, {1, 0.1f, 0, 0.1f, 1, 0, 0, 0, 1}};
+    CHECK(calib_valid(&c));
+    calib_acc(&c, a);
+    NEAR(a[0], 0.0808f, 1e-5f);
+    float m[3] = {0.5f, 0.2f, -0.4f};
+    calib_mag(&c, m);
+    NEAR(m[0], 0.12f, 1e-5f);
+    NEAR(m[1], 0.21f, 1e-5f);
+    c.acc_offset[1] = NAN;
+    CHECK(!calib_valid(&c));
+    c.acc_offset[1] = 0.5f;
+    CHECK(!calib_valid(&c));
+    c.acc_offset[1] = 0;
+    c.mag_matrix[4] = 0;
+    CHECK(!calib_valid(&c));
+}
+
 void app_main(void)
 {
     test_align_angles();
@@ -187,6 +236,8 @@ void app_main(void)
     test_slip_and_turn();
     test_bad_data_fails();
     test_frame();
+    test_unframe();
+    test_calib();
 
     att_t s;
     float a[3];

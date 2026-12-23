@@ -27,6 +27,7 @@ class Store:
         self.acc = (0.0, 0.0, 0.0)
         self.mag = None  # smoothed, gauss
         self.last_mag = 0.0
+        self.mag_calibrated = False
         self.health = None
         self.last_raw = 0.0
 
@@ -41,7 +42,8 @@ class Store:
                 self.last_raw = time.monotonic()
             elif isinstance(p, Mag):
                 if p.ok:
-                    new = p[2:]
+                    new = (p.x, p.y, p.z)
+                    self.mag_calibrated = bool(p.calibrated)
                     self.mag = tuple(m + 0.1 * (v - m) for m, v in zip(self.mag, new)) if self.mag else new
                     self.last_mag = time.monotonic()
                 else:
@@ -183,7 +185,7 @@ class GyroWindow(QWidget):
         g.drawText(r, Qt.AlignmentFlag.AlignCenter, f"{round(hdg) % 360:03d}°" if hdg is not None else "---")
         g.setFont(QFont("Segoe UI", 10))
         g.setPen(MUTED)
-        lines = ["Compass, magnetic, not calibrated"]
+        lines = ["Compass, magnetic" + ("" if self.store.mag_calibrated else ", not calibrated")]
         if mag:
             lines += [f"X {mag[0]:+.3f}  Y {mag[1]:+.3f}  Z {mag[2]:+.3f} gauss", f"Field strength {math.hypot(*mag):.3f} gauss"]
         else:

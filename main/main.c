@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "att.h"
+#include "calib.h"
 #include "driver/i2c_master.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_check.h"
@@ -31,6 +32,7 @@ static imu_t s_imu;
 static i2c_master_dev_handle_t s_mag;
 static att_t s_att;
 static link_health_t s_health;
+static calib_t s_calib;
 static uint16_t s_seq;
 
 static void send(link_type_t type, const void *payload, size_t len)
@@ -79,7 +81,9 @@ static void feed_filter(const imu_sample_t *s)
     // Sensor board: X right, Y forward, Z up. Aircraft: X forward, Y right, Z down.
     const float kg = IMU_GYRO_DPS_PER_LSB * RAD, ka = IMU_ACC_G_PER_LSB;
     const float g[3] = {s->gyro[1] * kg, s->gyro[0] * kg, -s->gyro[2] * kg};
-    const float a[3] = {s->acc[1] * ka, s->acc[0] * ka, -s->acc[2] * ka};
+    float c[3] = {s->acc[0] * ka, s->acc[1] * ka, s->acc[2] * ka};
+    calib_acc(&s_calib, c);
+    const float a[3] = {c[1], c[0], -c[2]};
     const int64_t t = esp_timer_get_time();
     att_update(&s_att, g, a, 1.0f / s_imu.rate_hz);
     const uint16_t us = (uint16_t)(esp_timer_get_time() - t);
@@ -155,13 +159,49 @@ static void poll_mag(int64_t now)
     bool fresh;
     if (mag_read(s_mag, m, &fresh) == ESP_OK && fresh) {
         last_data = now;
-        link_mag_t p = {.ok = 1};
+        link_mag_t p = {.ok = 1, .calibrated = s_calib.mag_ok};
+        float f[3];
         for (int i = 0; i < 3; i++) {
-            p.gauss[i] = m[i] * MAG_GAUSS_PER_LSB;
+            f[i] = m[i] * MAG_GAUSS_PER_LSB;
         }
+        memcpy(p.raw, f, sizeof(f));
+        calib_mag(&s_calib, f);
+        memcpy(p.field, f, sizeof(f));
         send(LINK_MAG, &p, sizeof(p));
     } else if (now - last_data > IMU_LOST_US) {
         ok = false;
+    }
+}
+
+// Storing takes a few ms and restarts alignment, so this is for use on the ground only.
+static void poll_commands(void)
+{
+    static uint8_t buf[LINK_MAX_FRAME];
+    static size_t n;
+    uint8_t b[64];
+    const int got = usb_serial_jtag_read_bytes(b, sizeof(b), 0);
+    for (int i = 0; i < got; i++) {
+        if (b[i] != 0) {
+            n = n < sizeof(buf) ? n + 1 : n; // an overlong frame fails its CRC
+            buf[n - 1] = b[i];
+            continue;
+        }
+        const link_header_t *h;
+        const uint8_t *p;
+        const int len = link_unframe(buf, n, &h, &p);
+        n = 0;
+        if (len != (int)sizeof(calib_t) || h->type != LINK_SET_CALIB) {
+            continue;
+        }
+        calib_t c;
+        memcpy(&c, p, sizeof(c));
+        if (calib_valid(&c) && calib_save(&c)) {
+            s_calib = c;
+            if (s_att.mode != ATT_FAIL) {
+                att_reset(&s_att);
+            }
+        }
+        send(LINK_CALIB, &s_calib, sizeof(s_calib)); // the PC compares this with what it sent
     }
 }
 
@@ -205,6 +245,7 @@ static void imu_task(void *arg)
         }
         if (++tick % 2 == 0) {
             poll_mag(t0);
+            poll_commands();
         }
         if (!ok && t0 - last_fail_att > 50000) {
             send_att();
@@ -214,6 +255,7 @@ static void imu_task(void *arg)
         busy += t1 - t0;
         if (t1 - last_health >= 1000000) {
             send_health(busy, t1 - last_health, ok);
+            send(LINK_CALIB, &s_calib, sizeof(s_calib));
             last_health = t1;
             busy = 0;
         }
@@ -223,6 +265,7 @@ static void imu_task(void *arg)
 
 void app_main(void)
 {
+    calib_load(&s_calib);
     usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 8192, .rx_buffer_size = 256};
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
 

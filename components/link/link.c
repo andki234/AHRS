@@ -44,3 +44,26 @@ size_t link_frame(uint8_t *out, size_t cap, link_type_t type, uint16_t seq, uint
     out[w++] = 0;
     return w;
 }
+
+int link_unframe(uint8_t *f, size_t len, const link_header_t **header, const uint8_t **payload)
+{
+    size_t r = 0, w = 0;
+    while (r < len) {
+        const uint8_t code = f[r++];
+        if (code == 0 || r + code - 1 > len) {
+            return -1;
+        }
+        for (int i = 1; i < code; i++) {
+            f[w++] = f[r++]; // w never passes r
+        }
+        if (r < len && code < 0xFF) {
+            f[w++] = 0;
+        }
+    }
+    if (w < sizeof(link_header_t) + 2 || link_crc16(f, w - 2) != (f[w - 2] | f[w - 1] << 8)) {
+        return -1;
+    }
+    *header = (const link_header_t *)f;
+    *payload = f + sizeof(link_header_t);
+    return (*header)->version == LINK_VERSION ? (int)(w - 2 - sizeof(link_header_t)) : -1;
+}
