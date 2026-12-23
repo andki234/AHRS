@@ -27,7 +27,7 @@ MAP = QRectF(14, 462, 264, 264)
 RANGES = (2, 5, 10, 20, 50, 100, 200)  # nautical miles from the aircraft to the ring
 LEFT = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
 RIGHT = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight
-KEYS = ("HDG SYNC", "FREE", "SET CMPS", "GPS SIM", "", "", "DIM", "BRIGHT", "", "SETTINGS")
+KEYS = ("BUG SYNC", "FREE", "SET CMPS", "GPS SIM", "LEVEL", "", "DIM", "BRIGHT", "", "SETTINGS")
 
 
 def key_at(x, y):
@@ -56,10 +56,10 @@ def poly(g, *points):
 
 
 def draw(g, v):
-    """v: status, detail, att, pitch, hdg (compass), shown (heading gyro), speed, alt, bug, free, notes, clock,
+    """v: status, detail, att, hdg (compass), shown (heading gyro), speed, alt, bug, free, notes, clock,
     calibrated, unusual, gps (simulator or None), demo."""
     if v.att:
-        _horizon(g, v.att.roll, v.pitch)
+        _horizon(g, v.att.roll, v.att.pitch)
         _roll(g, v.att.roll, v.att.slip)
         _aircraft(g)
     else:

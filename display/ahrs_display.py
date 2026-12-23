@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """AHRS display. Usage: .venv/Scripts/python display/ahrs_display.py [COM12] [--gyro] [--gps-sim] [--sim]
 
-Keys: P = pitch sync (present pitch becomes level), Shift+P = clear it, Up/Down = brightness, F = full screen,
-S or right click = settings (display style, brightness, pitch sync), H = heading bug to present heading,
+Keys: P or LEVEL = present roll and pitch become zero (sensor still, on the table), Shift+P = clear, Up/Down = brightness, F = full screen,
+S or right click = settings (display style, brightness, level, heading sync), H = heading bug to present heading,
 M = GPS simulator on/off (starts over ESSP, steered by tilting the sensor),
 G = heading gyro FREE/SLAVED, C (or the classic PUSH knob) = set the free gyro to the compass.
 Mouse wheel: turns the card in FREE, otherwise moves the heading bug.
@@ -12,6 +12,7 @@ import math
 import sys
 import threading
 import time
+from collections import deque
 from types import SimpleNamespace
 
 from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer
@@ -32,7 +33,7 @@ PX_PER_DEG = 6.15
 ARC_Y, ARC_R = 301, 205
 STALE_S = 0.2
 ALIGN, RUNNING = 0, 1
-PITCH_SYNC_MAX = 10.0
+LEVEL_MAX = 15.0  # degrees; more is a mounting error, not something to correct here
 STANDARD_RATE = 3.0  # deg/s
 STYLES = {"full": "Full screen glass", "glass": "Glass heading gyro", "classic": "Classic heading gyro"}
 
@@ -54,6 +55,19 @@ def wrap180(a):
     return (a + 180) % 360 - 180
 
 
+def level_attitude(att, level):
+    """Attitude of the aircraft when the sensor shows `level` = (roll, pitch) with the aircraft level."""
+    if level == (0.0, 0.0):
+        return att
+    r, p, r0, p0 = (math.radians(x) for x in (att.roll, att.pitch, *level))
+    down = (-math.sin(p), math.cos(p) * math.sin(r), math.cos(p) * math.cos(r))  # seen from the sensor
+    x = math.cos(p0) * down[0] + math.sin(p0) * (math.sin(r0) * down[1] + math.cos(r0) * down[2])
+    y = math.cos(r0) * down[1] - math.sin(r0) * down[2]
+    z = -math.sin(p0) * down[0] + math.cos(p0) * (math.sin(r0) * down[1] + math.cos(r0) * down[2])
+    return att._replace(roll=math.degrees(math.atan2(y, z)), pitch=math.degrees(-math.asin(max(-1.0, min(1.0, x)))),
+                        slip=att.slip - math.sin(r0) * math.cos(p0))
+
+
 class State:
     """Latest values. Everything is None or invalid until real data has arrived."""
 
@@ -64,6 +78,8 @@ class State:
         self.mag_calibrated = False
         self.epoch = 0  # changes whenever gyro yaw starts again
         self.offset = None  # magnetic heading minus gyro yaw
+        self.level = (0.0, 0.0)  # roll and pitch the sensor shows when the aircraft is level
+        self.recent = deque()  # (t, roll, pitch) of the last second
         self.heading_sync = 0.0  # set by the user: true direction minus compass, degrees
         self.speed_kt = self.alt_ft = None  # filled by GPS later
         self.gps = None  # GpsSim while the simulator is on
@@ -78,9 +94,13 @@ class State:
                     self.epoch += 1
                     if self.gps:
                         self.gps.restart()
-                self.att, self.att_time, self.shown = p, now, p
+                    self.recent.clear()
+                self.att, self.att_time, self.shown = p, now, level_attitude(p, self.level)
+                self.recent.append((p.t, p.roll, p.pitch))
+                while p.t - self.recent[0][0] > 1.0:
+                    self.recent.popleft()
                 if self.gps and p.mode == RUNNING:
-                    self.shown = self.gps.step(p)
+                    self.shown = self.gps.step(self.shown)
                     self.speed_kt, self.alt_ft = self.gps.speed_kt, self.gps.alt_ft
             elif isinstance(p, Health):
                 self.health = p
@@ -94,6 +114,33 @@ class State:
                     self.offset = diff if self.offset is None else self.offset + wrap180(diff - self.offset) / 160
                     self.mag_time, self.mag_calibrated = now, bool(p.calibrated)
 
+    def set_level(self, now=None):
+        """Present attitude becomes zero. Returns why not, or None when done."""
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            if self.att is None or self.att.mode != RUNNING or now - self.att_time > STALE_S:
+                return "LEVEL: NO ATTITUDE"
+            _, rolls, pitches = zip(*self.recent)
+            if self.recent[-1][0] - self.recent[0][0] < 0.8 or max(rolls) - min(rolls) > 0.5 or \
+                    max(pitches) - min(pitches) > 0.5:
+                return "LEVEL: HOLD STILL"
+            roll, pitch = sum(rolls) / len(rolls), sum(pitches) / len(pitches)
+            if abs(roll) > LEVEL_MAX or abs(pitch) > LEVEL_MAX:
+                return f"LEVEL: MORE THAN {LEVEL_MAX:.0f}°"
+            self._use_level((roll, pitch))
+            return None
+
+    def clear_level(self):
+        with self.lock:
+            self._use_level((0.0, 0.0))
+
+    def _use_level(self, level):
+        self.level = level
+        if self.att:
+            self.shown = level_attitude(self.att, level)
+        if self.gps:
+            self.gps.relevel()
+
     def _compass(self, now):
         fresh = self.att and self.att.mode == RUNNING and now - self.att_time <= STALE_S and now - self.mag_time < 1.0
         return (self.att.yaw + self.offset) % 360 if fresh and self.offset is not None else None
@@ -103,11 +150,11 @@ class State:
         with self.lock:
             return self._compass(time.monotonic() if now is None else now)
 
-    def simulate_gps(self, on, pitch_sync=0.0):
+    def simulate_gps(self, on):
         with self.lock:
-            att = self.att if self.att and self.att.mode == RUNNING else None
-            self.gps = GpsSim(pitch_sync) if on else None
-            self.shown = self.gps.step(att) if on and att else self.att
+            att = level_attitude(self.att, self.level) if self.att else None
+            self.gps = GpsSim() if on else None
+            self.shown = self.gps.step(att) if on and att and att.mode == RUNNING else att
             self.speed_kt, self.alt_ft = (self.gps.speed_kt, self.gps.alt_ft) if on else (None, None)
             self.epoch += 1  # yaw has jumped
 
@@ -126,7 +173,7 @@ class State:
             hdg = self._compass(now)
             if hdg is not None:
                 hdg = (hdg + self.heading_sync) % 360
-            return "OK", self.att, hdg, self.speed_kt, self.alt_ft
+            return "OK", self.shown, hdg, self.speed_kt, self.alt_ft
 
 
 class Settings(QDialog):
@@ -149,9 +196,9 @@ class Settings(QDialog):
         self.light = QSlider(Qt.Orientation.Horizontal, minimum=20, maximum=100, value=round(display.brightness * 100))
         self.light.valueChanged.connect(lambda v: display.set_brightness(v / 100))
         self.sync = QLabel()
-        level, clear = QPushButton("Set present pitch as level"), QPushButton("Clear")
-        level.clicked.connect(lambda: (display.sync_pitch(), self.show_sync()))
-        clear.clicked.connect(lambda: (display.sync_pitch(clear=True), self.show_sync()))
+        level, clear = QPushButton("Level: roll and pitch to 0 now"), QPushButton("Clear")
+        level.clicked.connect(lambda: (display.set_level(), self.show_sync()))
+        clear.clicked.connect(lambda: (display.set_level(clear=True), self.show_sync()))
         self.points = QSpinBox(minimum=0, maximum=359, value=180, wrapping=True, suffix="°")
         self.hsync = QLabel()
         here, hclear = QPushButton("Sensor points this way now"), QPushButton("Clear")
@@ -159,13 +206,14 @@ class Settings(QDialog):
         hclear.clicked.connect(lambda: (display.sync_heading(None), self.show_sync()))
         form = QFormLayout(self)
         for name, w in (("Display style", self.style_box), ("", self.free), ("GPS", self.gps), ("Brightness", self.light),
-                        ("Pitch sync", self.sync), ("", level), ("", clear),
+                        ("Level", self.sync), ("", level), ("", clear),
                         ("Heading sync", self.hsync), ("Direction", self.points), ("", here), ("", hclear)):
             form.addRow(name, w)
         self.show_sync()
 
     def show_sync(self):
-        self.sync.setText(f"{self.d.pitch_sync:+.1f}°")
+        roll, pitch = self.d.state.level
+        self.sync.setText(self.d.message() or f"roll {roll:+.1f}°, pitch {pitch:+.1f}°")
         compass = self.d.state.compass()
         measured = "no compass" if compass is None else f"compass {compass:.0f}°"
         self.hsync.setText(f"{self.d.state.heading_sync:+.1f}° ({measured})")
@@ -176,7 +224,8 @@ class Display(QWidget):
         super().__init__()
         self.state, self.source = state, source
         self.settings = QSettings("ahs", "display")
-        self.pitch_sync = float(self.settings.value("pitch_sync", 0.0))
+        state.level = (float(self.settings.value("level_roll", 0.0)), float(self.settings.value("level_pitch", 0.0)))
+        self.note, self.note_time = "", -1e9
         self.brightness = float(self.settings.value("brightness", 1.0))
         state.heading_sync = float(self.settings.value("heading_sync", 0.0))
         self.setWindowTitle("AHRS")
@@ -190,7 +239,7 @@ class Display(QWidget):
     def keyPressEvent(self, e):
         k = e.key()
         if k == Qt.Key.Key_P:
-            self.sync_pitch(clear=bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier))
+            self.set_level(clear=bool(e.modifiers() & Qt.KeyboardModifier.ShiftModifier))
         elif k in (Qt.Key.Key_Up, Qt.Key.Key_Down):
             self.set_brightness(self.brightness + (0.1 if k == Qt.Key.Key_Up else -0.1))
         elif k == Qt.Key.Key_S:
@@ -208,16 +257,20 @@ class Display(QWidget):
         elif k == Qt.Key.Key_Escape and self.isFullScreen():
             self.showNormal()
 
-    def sync_pitch(self, clear=False):
+    def set_level(self, clear=False):
         if clear:
-            self.pitch_sync = 0.0
-        else:
-            status, att, *_ = self.state.view()
-            if status == "OK" and abs(att.pitch) <= PITCH_SYNC_MAX:
-                self.pitch_sync = att.pitch
-        self.settings.setValue("pitch_sync", self.pitch_sync)
-        if self.state.gps:
-            self.state.gps.pitch_sync = self.pitch_sync
+            self.state.clear_level()
+        self.note, self.note_time = "" if clear else self.state.set_level() or "", time.monotonic()
+        self.settings.setValue("level_roll", self.state.level[0])
+        self.settings.setValue("level_pitch", self.state.level[1])
+
+    def message(self):
+        """Why LEVEL was refused, for three seconds."""
+        return self.note if time.monotonic() - self.note_time < 3 else ""
+
+    def level_text(self):
+        roll, pitch = self.state.level
+        return self.message() or (f"LEVEL {roll:+.0f}°/{pitch:+.0f}°" if max(abs(roll), abs(pitch)) > 0.05 else "")
 
     def sync_heading(self, direction):
         """The sensor points in this direction now; None removes the correction."""
@@ -233,7 +286,7 @@ class Display(QWidget):
         """Not remembered: the display always starts without made-up data."""
         if isinstance(self.source, Simulator) or on == bool(self.state.gps):
             return
-        self.state.simulate_gps(on, self.pitch_sync)
+        self.state.simulate_gps(on)
         self.gyro.align(*self.gyro_input())
 
     def set_brightness(self, v):
@@ -258,7 +311,7 @@ class Display(QWidget):
 
     def unusual(self):
         att = self.state.view()[1]
-        return bool(att) and pfd_full.unusual(att.roll, att.pitch - self.pitch_sync)
+        return bool(att) and pfd_full.unusual(att.roll, att.pitch)
 
     def sync_bug(self):
         _, att, hdg, *_ = self.state.view()
@@ -268,8 +321,8 @@ class Display(QWidget):
             self.settings.setValue("heading_bug", self.bug)
 
     def soft_key(self, name):
-        {"HDG SYNC": self.sync_bug, "GPS SIM": lambda: self.set_gps_sim(not self.state.gps), "FREE": lambda: self.gyro.toggle(*self.gyro_input()),
-         "SET CMPS": lambda: self.gyro.align(*self.gyro_input()),
+        {"BUG SYNC": self.sync_bug, "GPS SIM": lambda: self.set_gps_sim(not self.state.gps), "FREE": lambda: self.gyro.toggle(*self.gyro_input()),
+         "LEVEL": self.set_level, "SET CMPS": lambda: self.gyro.align(*self.gyro_input()),
          "DIM": lambda: self.set_brightness(self.brightness - 0.1),
          "BRIGHT": lambda: self.set_brightness(self.brightness + 0.1),
          "SETTINGS": lambda: Settings(self).exec()}[name]()
@@ -325,13 +378,13 @@ class Display(QWidget):
     def full_screen(self, g, status, att, hdg, speed, alt):
         demo, gps = isinstance(self.source, Simulator), self.state.gps
         notes = ["SIMULATION"] if demo else ["GPS SIMULATION"] if gps else []
-        if abs(self.pitch_sync) > 0.05:
-            notes.append(f"PITCH SYNC {self.pitch_sync:+.1f}°")
+        if self.level_text():
+            notes.append(self.level_text())
         if abs(self.state.heading_sync) > 0.05:
             notes.append(f"HDG SYNC {self.state.heading_sync:+.0f}°")
         detail = {"ALIGN": "Keep the sensor still", "FAIL": "Sensor not answering"}.get(status, self.source.status)
         pfd_full.draw(g, SimpleNamespace(
-            status=status, detail=detail, att=att, pitch=att.pitch - self.pitch_sync if att else None, hdg=hdg,
+            status=status, detail=detail, att=att, hdg=hdg,
             shown=self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg), speed=speed, alt=alt,
             bug=self.bug, free=self.gyro.free, notes=notes, clock=time.strftime("%H:%M:%S"),
             calibrated=self.state.mag_calibrated, unusual=self.unusual(), gps=gps, demo=demo))
@@ -340,7 +393,7 @@ class Display(QWidget):
         self.heading_gyro(g, att, hdg)
         g.setClipRect(QRectF(0, 0, W, H))
         if att:
-            self.horizon(g, att.roll, att.pitch - self.pitch_sync)
+            self.horizon(g, att.roll, att.pitch)
             self.roll_arc(g, att.roll)
             self.aircraft(g)
             self.slip(g, att.slip, att.turn)
@@ -359,8 +412,7 @@ class Display(QWidget):
             g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "NO GPS: ATT DEGRADED IN TURNS")
         if isinstance(self.source, Simulator):
             g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "SIMULATION")
-        if abs(self.pitch_sync) > 0.05:
-            g.drawText(QRectF(70, 62, 240, 16), Qt.AlignmentFlag.AlignLeft, f"PITCH SYNC {self.pitch_sync:+.1f}°")
+        g.drawText(QRectF(70, 62, 240, 16), Qt.AlignmentFlag.AlignLeft, self.level_text())
 
     def heading_gyro(self, g, att, hdg):
         shown = self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg)

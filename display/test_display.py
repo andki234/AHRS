@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run: .venv/Scripts/python -m unittest discover -s display"""
+import math
 import struct
 import unittest
 
 import pfd_full
 from gps_sim import ESSP, GpsSim, distance_bearing
-from ahrs_display import State
+from ahrs_display import State, level_attitude
 from heading_gyro import HeadingGyro
 from ahrs_link import ATT, HEADER, MAG, RAW, Att, Decoder, Mag, Raw, crc16, heading
 
@@ -71,6 +72,35 @@ class Shown(unittest.TestCase):
         s.packet(self.att(yaw=30), 3)
         self.assertIsNone(s.view(3)[2])
 
+    def test_level_button(self):
+        s = State()
+        self.assertEqual(s.set_level(0), "LEVEL: NO ATTITUDE")
+        for i in range(60):  # skew on the table
+            s.packet(self.att(t=i / 50, roll=-2.2, pitch=-9.8, slip=-0.0378), i / 50)
+        self.assertIsNone(s.set_level(1.18))
+        shown = s.view(1.18)[1]
+        for v in (shown.roll, shown.pitch, shown.slip):
+            self.assertAlmostEqual(v, 0, delta=0.001)
+        for i in range(60, 120):  # being moved
+            s.packet(self.att(t=i / 50, roll=i / 50), i / 50)
+        self.assertEqual(s.set_level(2.38), "LEVEL: HOLD STILL")
+        self.assertAlmostEqual(s.level[1], -9.8)  # the old one stays
+        for i in range(120, 180):
+            s.packet(self.att(t=i / 50, pitch=20), i / 50)
+        self.assertEqual(s.set_level(3.58), "LEVEL: MORE THAN 15°")
+
+    def test_level_is_a_rotation(self):
+        def down(roll, pitch):
+            r, p = math.radians(roll), math.radians(pitch)
+            return [-math.sin(p), math.cos(p) * math.sin(r), math.cos(p) * math.cos(r)]
+        # Sensor mounted nose down 10 degrees: aircraft banked 60 degrees, level nose
+        d, a = down(60, 0), math.radians(-10)
+        sensor = [math.cos(a) * d[0] - math.sin(a) * d[2], d[1], math.sin(a) * d[0] + math.cos(a) * d[2]]
+        att = self.att(roll=math.degrees(math.atan2(sensor[1], sensor[2])), pitch=math.degrees(-math.asin(sensor[0])))
+        shown = level_attitude(att, (0.0, -10.0))
+        self.assertAlmostEqual(shown.roll, 60)
+        self.assertAlmostEqual(shown.pitch, 0)
+
     def test_heading_sync(self):
         s = State()
         s.packet(self.att(yaw=20), 1)
@@ -96,7 +126,7 @@ class Shown(unittest.TestCase):
         self.assertEqual(d.heading(0, 1, None), 200)
 
     def test_soft_keys(self):
-        self.assertEqual(pfd_full.key_at(5, 750), "HDG SYNC")
+        self.assertEqual(pfd_full.key_at(5, 750), "BUG SYNC")
         self.assertEqual(pfd_full.key_at(1020, 750), "SETTINGS")
         for x, y in ((5, 700), (600, 750), (-1, 750), (1024, 750)):  # above, empty key, outside
             self.assertIsNone(pfd_full.key_at(x, y))
