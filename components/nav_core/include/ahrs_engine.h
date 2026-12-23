@@ -13,6 +13,7 @@ typedef struct {
     float gyro[3]; // rad/s
     float acc[3];  // specific force in g; level and at rest: 0, 0, -1
     float temp_c;
+    bool acc_calibrated; // offsets removed to a few mg; allows stricter checks
 } ahrs_imu_t;
 
 typedef struct {

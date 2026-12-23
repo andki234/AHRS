@@ -279,7 +279,8 @@ static void speed_task(void *arg)
                                        w * cosf(bank) + noise(2e-3f)},
                               .acc = {(run_up ? 2.0f / g : 0) + noise(5e-3f), noise(5e-3f),
                                       -1.0f / cosf(bank) + noise(5e-3f)},
-                              .temp_c = 25};
+                              .temp_c = 25,
+                              .acc_calibrated = true};
         const uint32_t c0 = esp_cpu_get_cycle_count();
         e->imu(mem, &m);
         if (i % 5 == 0) {

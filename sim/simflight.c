@@ -734,6 +734,7 @@ static void imu_sample(sim_t *s, double t, ahrs_imu_t *m)
         m->acc[i] = quantise(y, 0.000244, 8.0);
     }
     m->temp_c = (float)(s->t_amb + rise + 0.05 * gauss(r));
+    m->acc_calibrated = s->info.acc_calibrated;
 }
 
 static bool in_drop(const sim_t *s, double t)

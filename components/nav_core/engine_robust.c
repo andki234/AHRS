@@ -78,6 +78,7 @@ typedef struct {
     bool running;    // the observer runs; false until the first alignment
     bool settled;    // the first attitude may be shown
     float run_time;
+    bool acc_cal;
 
     float q[4];
     float bias[3];
@@ -391,6 +392,8 @@ static bool window_quiet(rob_t *s, float g[3], float a[3])
     return quiet;
 }
 
+static void update_mode(rob_t *s);
+
 static void rest_window(rob_t *s)
 {
     float g[3], a[3];
@@ -402,6 +405,14 @@ static void rest_window(rob_t *s)
         for (int i = 0; i < 3; i++) {
             quiet = quiet && fabsf(g[i] - s->bias[i]) < lim;
         }
+    }
+    // Aligned without GPS in what was an acceleration: more than 1 g then, and less when it ends
+    if (s->running && s->settled && s->mode != AHRS_FAIL && s->run_time < 25.0f && !gps_fresh(s) &&
+        s->acc_cal && s->load0 > 1.005f && norm3(a) < s->load0 - 0.006f) {
+        s->running = s->settled = false;
+        s->still = 0;
+        update_mode(s);
+        return;
     }
     // Steady braking or a take-off run is just as quiet, but it adds to gravity
     if (s->settled && fabsf(norm3(a) - s->load0) > 0.005f) {
@@ -870,7 +881,8 @@ static void level_gnss(rob_t *s, const ahrs_gnss_t *m)
     const float kf = k0 * s->pf / (s->pf + sf2), kr = k0 * s->pr / (s->pr + sr2);
     const float k = fminf(kf, kr);
     const float res[2] = {kf * rf * u[0] - kr * rr * u[1], kf * rf * u[1] + kr * rr * u[0]};
-    level_step(s, r, res, dt, bias_share(s, k, sig) * dt);
+    // In a turn, gyro scale error looks like bias: learn slowly there
+    level_step(s, r, res, dt, (s->settled && fabsf(w) > 1.5f * DEG ? 0.1f : 1.0f) * bias_share(s, k, sig) * dt);
 
     if (fabsf(w) > 1.5f * DEG && s->gps_time > 60.0f && s->sig_yaw < 0.2f && s->v > 20.0f) {
         // In a turn a tilt error stays fixed in E while an accelerometer offset turns with the body.
@@ -1090,6 +1102,7 @@ static void robust_imu(void *p, const ahrs_imu_t *m)
     }
     dt = fminf(dt, 10.0f);
     s->silent = 0;
+    s->acc_cal = m->acc_calibrated;
     s->fix_age += dt;
     s->mag_age += dt;
 
@@ -1256,7 +1269,13 @@ static void robust_gnss(void *p, const ahrs_gnss_t *m)
     rob_t *s = p;
     if (!m->valid || !finite3(m->vel_ned) || !isfinite(m->alt_m) || !isfinite(m->lat_deg) || !isfinite(m->lon_deg) ||
         !(m->age_s >= 0.0f && m->age_s < 0.9f) || !(m->vel_sigma_mps >= 0.0f && m->vel_sigma_mps < 3.0f) ||
-        !(m->pos_sigma_m >= 0.0f && m->pos_sigma_m < 200.0f) || norm3(m->vel_ned) > 200.0f) {
+        !(m->pos_sigma_m >= 0.0f && m->pos_sigma_m < 200.0f) || norm3(m->vel_ned) > 200.0f ||
+        fabs(m->lat_deg) > 89.0 || fabs(m->lon_deg) > 360.0) {
+        return;
+    }
+    // Frozen receiver: an old value repeated
+    if (m->lat_deg == s->fix.lat_deg && m->lon_deg == s->fix.lon_deg && gps_speed(s) > 0.5f &&
+        memcmp(m->vel_ned, s->fix.vel_ned, sizeof(m->vel_ned)) == 0) {
         return;
     }
     check_position(s, m, s->fix_age);

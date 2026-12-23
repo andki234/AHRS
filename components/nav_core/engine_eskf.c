@@ -157,6 +157,10 @@ typedef struct {
     float track_t;
 
     bool airborne;
+    float al_load;                // |f| at an alignment without GPS, g; 0 = confirmed
+    int al_low;                   // windows with less load than that
+    bool acc_cal;
+    int unseen;                   // compass and GPS messages since the last IMU sample, GPS counts 10
     float vcruise;
     bool vcruise_ok;
     float aoa;                    // angle of attack times speed squared, per g of lift
@@ -599,10 +603,10 @@ static void fuse_motion_rule(eskf_t *s, float interval)
         ub[i] = s->C[0][i] * u[0] + s->C[1][i] * u[1] + s->C[2][i] * u[2];
     }
     const float speed = air ? fmaxf(norm3(u), 25.0f) : norm3(u);
-    // Side force shows a slip: about 0.012 g per degree
-    const float slip = fabsf(s->f_lp[1]) / G0;
+    // Side force shows a slip and its direction: 0.01 to 0.03 g per degree, depending on aeroplane and speed
+    const float side = air ? s->f_lp[1] / G0 : 0.0f;
     body_velocity_row(s, 1, u, air, h);
-    fuse_rule(s, h, -ub[1], 0.5f + speed * (0.025f + 1.2f * slip), 8.0f, interval);
+    fuse_rule(s, h, -speed * side - ub[1], 0.5f + speed * (0.025f + 0.7f * fabsf(side)), 8.0f, interval);
 
     // With GPS the vertical rule would only pull pitch towards the flight path, wrong by the angle of
     // attack. Without GPS it is needed, with that angle as learned: it goes with lift / speed squared.
@@ -616,7 +620,8 @@ static void fuse_motion_rule(eskf_t *s, float interval)
         const bool known = s->aoa_n > 60;
         const float wz = known && air ? s->aoa * n / speed : 0.0f;
         body_velocity_row(s, 2, u, air, h);
-        fuse_rule(s, h, wz - ub[2], 0.5f + speed * ((known ? 0.02f : 0.05f) + 0.06f * fabsf(n - 1.0f)), 60.0f, interval);
+        const float spread = (known ? 0.02f : 0.05f) + 0.06f * fabsf(n - 1.0f);
+        fuse_rule(s, h, wz - ub[2], 0.5f + speed * spread, 60.0f, interval);
         // Only the usual airspeed keeps the forward velocity, and so the pitch, bounded
         float mean = 0.0f, sig = 20.0f;
         if (air) {
@@ -870,6 +875,8 @@ static void static_align(eskf_t *s, const float g[3], const float a[3], float dt
     fuse_levelling(s, an, 0.002f * G0 + 0.05f * as * G0);
     s->settling = false;
     s->have_bg = true;
+    s->al_load = gps_rest || !s->acc_cal || mag < 1.005f ? 0.0f : mag;
+    s->al_low = 0;
 }
 
 // Rest detection while running: gives zero-velocity and zero-rate updates.
@@ -887,6 +894,19 @@ static void rest_check(eskf_t *s, const float g[3], const float a[3], float dt)
         rate = fmaxf(rate, fabsf(gm[i] - s->bg[i] - s->tc[i] * s->dtemp) - 3.0f * sqrtf(fmaxf(var, 0.0f)));
     }
     const bool gps = gps_fresh(s);
+    // Aligned without GPS in what was an acceleration: more than 1 g then, and less when it ends
+    if (gps || s->run_t > 25.0f) {
+        s->al_load = 0.0f;
+    }
+    s->al_low = s->al_load > 0.0f && norm3(am) < s->al_load - 0.006f ? s->al_low + 1 : 0;
+    if (s->al_low >= 2) {
+        s->phase = PH_ALIGN;
+        s->have_bg = false;
+        s->still_n = 0;
+        s->win.n = s->half.n = 0;
+        s->mo_on = false;
+        return;
+    }
     const bool still = still_block(s, gm, am, gs, as);
     const bool silent = gs < 0.25f * DEG && as < 0.006f;
     for (int i = 0; i < 3; i++) {
@@ -899,13 +919,14 @@ static void rest_check(eskf_t *s, const float g[3], const float a[3], float dt)
     for (int i = 0; i < 2; i++) {
         ah += sq(s->C[i][0] * am[0] + s->C[i][1] * am[1] + s->C[i][2] * am[2]);
     }
-    const bool level = silent || gps || ah < sq(0.015f) + 6.0f * tilt_var(s);
+    const bool level = gps || ah < sq(0.015f) + 6.0f * tilt_var(s);
     if (sq(s->v[0]) + sq(s->v[1]) > 1.0f) {
         s->moved = true;
     }
     s->quiet_n = quiet && level ? s->quiet_n + 1 : 0;
     s->at_rest = false;
-    if (s->quiet_n < 2) {
+    // Gliding in calm air is just as silent: once moved and without GPS, ask for ten seconds of it
+    if (s->quiet_n < (s->moved && !gps ? 20u : 2u)) {
         return;
     }
     const float zero[3] = {0.0f, 0.0f, 0.0f};
@@ -1131,6 +1152,8 @@ static void imu(void *ctx, const ahrs_imu_t *m)
         return;
     }
     s->bad_dt = 0;
+    s->unseen = 0;
+    s->acc_cal = m->acc_calibrated;
     const float dt = fminf(m->dt, 1.0f);
     s->t_us += (uint32_t)(dt * 1e6f + 0.5f);
     s->gps_age = fminf(s->gps_age + dt, 1e6f);
@@ -1634,6 +1657,10 @@ static void gnss(void *ctx, const ahrs_gnss_t *m)
         m->age_s > 0.55f) {
         return;
     }
+    s->unseen += 10;
+    if (s->unseen > 150) {
+        fault(s);
+    }
     const bool same = m->lat_deg == s->gps.lat_deg && m->lon_deg == s->gps.lon_deg &&
                       memcmp(m->vel_ned, s->gps.vel_ned, sizeof(m->vel_ned)) == 0;
     s->gps_same = same ? s->gps_same + (s->gps_same < 1000) : 0;
@@ -1872,6 +1899,8 @@ static void mag_heading_step(eskf_t *s, const float m[3], float interval)
         return;
     }
     s->yoff_var += sq(0.02f * DEG) * interval + s->P[BG][BG] * sq(interval);
+    // Gyro scale error adds up in one direction through a turn
+    s->yoff_var = sq(sqrtf(s->yoff_var) + 0.007f * s->rate * interval);
     ok = ok && z * z < 9.0f * (s->yoff_var + var);
     if (ok) {
         const float g = s->yoff_var / (s->yoff_var + var * r_corr);
@@ -1893,6 +1922,9 @@ static void mag(void *ctx, const ahrs_mag_t *m)
     eskf_t *s = ctx;
     if (!finite3(m->field) || norm3(m->field) > 3.0f || norm3(m->field) < 0.01f) {
         return;
+    }
+    if (++s->unseen > 150) {
+        fault(s);
     }
     s->m_same = memcmp(m->field, s->m_last, sizeof(m->field)) == 0 ? s->m_same + (s->m_same < 60000) : 0;
     memcpy(s->m_last, m->field, sizeof(s->m_last));
@@ -1976,7 +2008,7 @@ static void get(const void *ctx, ahrs_output_t *out)
         memcpy(out->vel_ned, s->gps.vel_ned, sizeof(out->vel_ned));
         out->pos_sigma_m = s->gps.pos_sigma_m + 2.0f * t * t;
     }
-    if (s->phase == PH_FAULT || s->bad_t > 0.1f) {
+    if (s->phase == PH_FAULT || s->bad_t > 0.1f || s->unseen > 20) {
         out->mode = AHRS_FAIL;
         return;
     }

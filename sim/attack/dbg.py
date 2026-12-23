@@ -2,6 +2,7 @@
 """Build attack.exe with a changed copy of an engine, the original stays untouched.
 Usage: python sim/attack/dbg.py OUT_NAME PATCH [PATCH ...]    PATCH: name of an entry below"""
 import pathlib
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -76,7 +77,9 @@ PATCHES = {
 def main(out, names):
     work = ROOT / "sim/out/attack" / out
     work.mkdir(parents=True, exist_ok=True)
-    src = {e: (ROOT / f"components/nav_core/engine_{e}.c").read_text(encoding="utf-8") for e in ("eskf", "robust")}
+    # The patches belong to the engines of round 1; the good ones are part of the engines since round 2
+    src = {e: subprocess.run(["git", "show", f"engines-round1:components/nav_core/engine_{e}.c"], cwd=ROOT, check=True,
+                             capture_output=True, encoding="utf-8").stdout for e in ("eskf", "robust")}
     for n in names:
         for engine, old, new in PATCHES[n]:
             if src[engine].count(old) != 1:
