@@ -6,10 +6,11 @@ Hardware: ESP32-S3 DevKit, Adafruit LSM6DSOX + LIS3MDL board, display program on
 - Plan, wiring and milestones: [PLAN.md](PLAN.md). Simulator and how to read its results: [sim/README.md](sim/README.md).
 - Check the data sheets before making hardware claims; quote pin numbers and values from them.
 
-## Never delete files without asking
+## Never delete project files without asking
 
-- **Do not delete any file or folder before the user has said yes to that specific deletion.** Name the files and why. This also applies to files Claude created, untracked files, recordings and build folders.
-- The same goes for everything that loses content in another way: `rm`, `Remove-Item`, `git rm`, `git clean`, `git reset --hard`, `git checkout`/`git restore` over uncommitted changes, moving a file over another one, erasing the board's flash (it holds the calibration), and clearing the display's saved settings.
+- **Do not delete any file that belongs to the project before the user has said yes to that specific deletion.** Name the files and why. This also applies to files Claude created, files not yet in git, and recordings.
+- **Temporary files may be deleted without asking**: files Claude made for a test run or a trial, in the scratchpad, `sim/out/`, `build/` or `__pycache__/`. Look at what is there first. If it is unclear whether a file is temporary, ask.
+- Also ask before anything that loses project content in another way: `rm`, `Remove-Item`, `git rm`, `git clean`, `git reset --hard`, `git checkout`/`git restore` over uncommitted changes, moving a file over another one, erasing the board's flash (it holds the calibration), and clearing the display's saved settings.
 - Permission for one deletion is not permission for the next.
 - Normal edits of project files, and build tools that replace their own output, are fine.
 - Subagents follow the same rule. Say so in their instructions.
@@ -71,5 +72,5 @@ Run what the change affects, and report failures and skipped steps with the outp
 ## May do / must ask
 
 - **May**: build, test, flash the board, and commit verified changes locally.
-- **Must ask first**: deleting anything (see above), adding third-party dependencies, pushing to a remote, and replacing the attitude engine on the board.
+- **Must ask first**: deleting project files (see above), adding third-party dependencies, pushing to a remote, and replacing the attitude engine on the board.
 - Commits: imperative summary line, body that explains why, one logical change each.
