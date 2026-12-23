@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "att.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "link.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#define RAD (3.14159265f / 180.0f)
+#define DT (1.0f / 416.0f)
+
+static int s_failed, s_checks;
+
+#define CHECK(c)                                          \
+    do {                                                  \
+        s_checks++;                                       \
+        if (!(c)) {                                       \
+            s_failed++;                                   \
+            printf("FAILED %s:%d %s\n", __func__, __LINE__, #c); \
+        }                                                 \
+    } while (0)
+#define NEAR(a, b, tol) CHECK(fabsf((a) - (b)) < (tol))
+
+static void gravity(float roll, float pitch, float a[3])
+{
+    a[0] = sinf(pitch * RAD);
+    a[1] = -sinf(roll * RAD) * cosf(pitch * RAD);
+    a[2] = -cosf(roll * RAD) * cosf(pitch * RAD);
+}
+
+static void run(att_t *s, const float g[3], const float a[3], float secs)
+{
+    for (int i = 0; i < (int)(secs / DT + 0.5f); i++) {
+        att_update(s, g, a, DT);
+    }
+}
+
+static void angles(const att_t *s, float *r, float *p, float *y)
+{
+    att_euler(s, r, p, y);
+    *r /= RAD;
+    *p /= RAD;
+    *y /= RAD;
+}
+
+static void aligned(att_t *s, float roll, float pitch)
+{
+    float a[3];
+    gravity(roll, pitch, a);
+    att_reset(s);
+    run(s, (float[3]){0}, a, 1.1f);
+}
+
+static void test_align_angles(void)
+{
+    static const float c[][2] = {{0, 0}, {30, 0}, {-45, 10}, {0, 20}, {10, -35}, {120, 5}};
+    for (size_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        att_t s;
+        float r, p, y;
+        aligned(&s, c[i][0], c[i][1]);
+        CHECK(s.mode == ATT_DEGRADED);
+        angles(&s, &r, &p, &y);
+        NEAR(r, c[i][0], 0.1f);
+        NEAR(p, c[i][1], 0.1f);
+    }
+}
+
+static void test_align_needs_stillness(void)
+{
+    att_t s;
+    float a[3];
+    gravity(0, 0, a);
+    att_reset(&s);
+    run(&s, (float[3]){10 * RAD, 0, 0}, a, 3.0f);
+    CHECK(s.mode == ATT_ALIGN);
+}
+
+static void test_axes(void)
+{
+    static const float free_fall[3] = {0}; // switches levelling off
+    for (int axis = 0; axis < 3; axis++) {
+        att_t s;
+        float r, p, y, g[3] = {0};
+        aligned(&s, 0, 0);
+        g[axis] = 30 * RAD;
+        run(&s, g, free_fall, 1.0f);
+        angles(&s, &r, &p, &y);
+        NEAR(r, axis == 0 ? 30.0f : 0.0f, 0.2f);
+        NEAR(p, axis == 1 ? 30.0f : 0.0f, 0.2f);
+        NEAR(axis == 2 ? y : 0.0f, axis == 2 ? 30.0f : 0.0f, 0.2f);
+    }
+}
+
+static void test_bias_removed(void)
+{
+    att_t s;
+    float a[3], r, p, y;
+    const float g[3] = {1.0f * RAD, -0.7f * RAD, 0.5f * RAD};
+    gravity(0, 0, a);
+    att_reset(&s);
+    run(&s, g, a, 61.0f);
+    angles(&s, &r, &p, &y);
+    NEAR(r, 0.0f, 0.1f);
+    NEAR(p, 0.0f, 0.1f);
+    NEAR(y > 180 ? y - 360 : y, 0.0f, 0.3f);
+}
+
+static void test_levels_after_error(void)
+{
+    att_t s;
+    float a[3], r, p, y;
+    aligned(&s, 10, -5);
+    gravity(0, 0, a);
+    run(&s, (float[3]){0}, a, 60.0f);
+    angles(&s, &r, &p, &y);
+    NEAR(r, 0.0f, 1.0f);
+    NEAR(p, 0.0f, 1.0f);
+}
+
+static void test_ignores_high_g(void)
+{
+    att_t s;
+    float r, p, y;
+    aligned(&s, 0, 0);
+    run(&s, (float[3]){0}, (float[3]){0, -1.0f, -1.0f}, 10.0f); // 1.41 g
+    angles(&s, &r, &p, &y);
+    NEAR(r, 0.0f, 0.1f);
+}
+
+static void test_slip_and_turn(void)
+{
+    att_t s;
+    float a[3];
+    aligned(&s, 0, 0);
+    gravity(10, 0, a); // right wing low, no turn: ball falls to the right
+    run(&s, (float[3]){0, 0, 3 * RAD}, a, 2.0f);
+    CHECK(s.slip > 0.1f);
+    NEAR(s.turn / RAD, 3.0f, 0.3f);
+}
+
+static void test_bad_data_fails(void)
+{
+    att_t s;
+    aligned(&s, 0, 0);
+    att_update(&s, (float[3]){NAN, 0, 0}, (float[3]){0, 0, -1}, DT);
+    CHECK(s.mode == ATT_FAIL);
+}
+
+static void test_frame(void)
+{
+    CHECK(link_crc16((const uint8_t *)"123456789", 9) == 0x29B1);
+    uint8_t in[LINK_MAX_PAYLOAD], f[LINK_MAX_FRAME], d[LINK_MAX_FRAME];
+    for (int fill = 0; fill < 3; fill++) {
+        for (size_t i = 0; i < sizeof(in); i++) {
+            in[i] = fill == 0 ? 0 : fill == 1 ? 0xFF : (uint8_t)(i % 5);
+        }
+        const size_t n = link_frame(f, sizeof(f), LINK_ATT, 0x1200, 7, in, sizeof(in));
+        CHECK(n > 0 && f[n - 1] == 0 && memchr(f, 0, n - 1) == NULL);
+        size_t w = 0;
+        for (size_t i = 0; i < n - 1;) {
+            const uint8_t c = f[i++];
+            for (int k = 1; k < c; k++) {
+                d[w++] = f[i++];
+            }
+            if (i < n - 1) {
+                d[w++] = 0;
+            }
+        }
+        CHECK(w == sizeof(link_header_t) + sizeof(in) + 2);
+        CHECK(memcmp(d + sizeof(link_header_t), in, sizeof(in)) == 0);
+        const uint16_t crc = link_crc16(d, w - 2);
+        CHECK(d[w - 2] == (crc & 0xFF) && d[w - 1] == crc >> 8);
+    }
+    CHECK(link_frame(f, 20, LINK_ATT, 0, 0, in, 50) == 0);
+}
+
+void app_main(void)
+{
+    test_align_angles();
+    test_align_needs_stillness();
+    test_axes();
+    test_bias_removed();
+    test_levels_after_error();
+    test_ignores_high_g();
+    test_slip_and_turn();
+    test_bad_data_fails();
+    test_frame();
+
+    att_t s;
+    float a[3];
+    aligned(&s, 5, 5);
+    gravity(5, 5, a);
+    const int64_t t = esp_timer_get_time();
+    run(&s, (float[3]){0.1f, 0.1f, 0.1f}, a, 10.0f);
+    const float us = (float)(esp_timer_get_time() - t) / 4160.0f;
+
+    while (true) { // repeated, because USB reconnects after the reset
+        printf("TESTS_DONE %s checks=%d failed=%d filter_us=%.1f\n", s_failed ? "FAIL" : "PASS", s_checks, s_failed,
+               (double)us);
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
+}

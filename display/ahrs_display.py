@@ -1,0 +1,366 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""AHRS display. Usage: .venv/Scripts/python display/ahrs_display.py [COM12] [--gyro] [--sim]
+
+Keys: P = pitch sync (present pitch becomes level), Shift+P = clear it, Up/Down = brightness, F = full screen.
+The sensor's Y arrow points forward and its parts side points up."""
+import argparse
+import math
+import sys
+import threading
+import time
+
+from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtWidgets import QApplication, QWidget
+
+from ahrs_link import Att, Health, Mag, Reader, heading
+
+W, H = 640, 480
+CX, CY = 319, 269  # aircraft symbol
+PX_PER_DEG = 6.15
+ARC_Y, ARC_R = 301, 205
+STALE_S = 0.2
+ALIGN, RUNNING = 0, 1
+PITCH_SYNC_MAX = 10.0
+STANDARD_RATE = 3.0  # deg/s
+
+WHITE, YELLOW = QColor("#ffffff"), QColor("#ffff3c")
+AMBER, RED = QColor("#ffb400"), QColor("#ff2020")
+PANEL = QColor(20, 20, 20, 165)
+CENTER = Qt.AlignmentFlag.AlignCenter
+
+
+def font(px, bold=False):
+    f = QFont("Segoe UI")
+    f.setPixelSize(px)
+    if bold:
+        f.setWeight(QFont.Weight.DemiBold)
+    return f
+
+
+def wrap180(a):
+    return (a + 180) % 360 - 180
+
+
+class State:
+    """Latest values. Everything is None or invalid until real data has arrived."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.att = self.health = None
+        self.att_time = self.mag_time = -1e9
+        self.offset = None  # magnetic heading minus gyro yaw
+        self.speed_kt = self.alt_ft = None  # filled by GPS later
+
+    def packet(self, p, now=None):
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            if isinstance(p, Att):
+                if p.mode != RUNNING:
+                    self.offset = None
+                self.att, self.att_time = p, now
+            elif isinstance(p, Health):
+                self.health = p
+            elif isinstance(p, Mag) and p.ok and self.att and self.att.mode == RUNNING:
+                r, t = math.radians(self.att.roll), math.radians(self.att.pitch)
+                up = (-math.sin(r) * math.cos(t), math.sin(t), math.cos(r) * math.cos(t))  # sensor axes
+                h = heading(up, p[2:])
+                if h is not None:
+                    # The gyro gives fast motion, the compass pulls slowly (2 s at 80 Hz)
+                    diff = h - self.att.yaw
+                    self.offset = diff if self.offset is None else self.offset + wrap180(diff - self.offset) / 160
+                    self.mag_time = now
+
+    def view(self, now=None):
+        """(status, attitude, heading, speed, altitude); status is OK, ALIGN, FAIL or NO DATA."""
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            if self.att is None or now - self.att_time > STALE_S:
+                return "NO DATA", None, None, None, None
+            if self.att.mode == ALIGN:
+                return "ALIGN", None, None, self.speed_kt, self.alt_ft
+            if self.att.mode != RUNNING:
+                return "FAIL", None, None, self.speed_kt, self.alt_ft
+            hdg = None
+            if self.offset is not None and now - self.mag_time < 1.0:
+                hdg = (self.att.yaw + self.offset) % 360
+            return "OK", self.att, hdg, self.speed_kt, self.alt_ft
+
+
+class Display(QWidget):
+    def __init__(self, state, source):
+        super().__init__()
+        self.state, self.source = state, source
+        self.settings = QSettings("ahs", "display")
+        self.pitch_sync = float(self.settings.value("pitch_sync", 0.0))
+        self.brightness = float(self.settings.value("brightness", 1.0))
+        self.setWindowTitle("AHRS")
+        self.resize(960, 720)
+        self.timer = QTimer(self, timeout=self.update)
+        self.timer.start(16)
+
+    def keyPressEvent(self, e):
+        k = e.key()
+        if k == Qt.Key.Key_P:
+            if e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                self.pitch_sync = 0.0
+            else:
+                status, att, *_ = self.state.view()
+                if status == "OK" and abs(att.pitch) <= PITCH_SYNC_MAX:
+                    self.pitch_sync = att.pitch
+            self.settings.setValue("pitch_sync", self.pitch_sync)
+        elif k in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            step = 0.1 if k == Qt.Key.Key_Up else -0.1
+            self.brightness = min(1.0, max(0.2, self.brightness + step))
+            self.settings.setValue("brightness", self.brightness)
+        elif k == Qt.Key.Key_F:
+            self.showNormal() if self.isFullScreen() else self.showFullScreen()
+        elif k == Qt.Key.Key_Escape and self.isFullScreen():
+            self.showNormal()
+
+    def paintEvent(self, _):
+        status, att, hdg, speed, alt = self.state.view()
+        g = QPainter(self)
+        g.setRenderHint(QPainter.RenderHint.Antialiasing)
+        g.fillRect(self.rect(), Qt.GlobalColor.black)
+        s = min(self.width() / W, self.height() / H)
+        g.translate((self.width() - W * s) / 2, (self.height() - H * s) / 2)
+        g.scale(s, s)
+        g.setClipRect(QRectF(0, 0, W, H))
+        if att:
+            self.horizon(g, att.roll, att.pitch - self.pitch_sync)
+            self.roll_arc(g, att.roll)
+            self.aircraft(g)
+            self.slip(g, att.slip, att.turn)
+        else:
+            g.fillRect(QRectF(0, 0, W, H), QColor("#101010"))
+            self.no_attitude(g, status)
+        gps = speed is not None
+        self.tape(g, QRectF(0, 131, 62, 278), speed, 10, "KTS", "GS", right=False)
+        self.tape(g, QRectF(577, 131, 63, 278), alt, 100, "FEET", "GPS ALT", right=True)
+        self.heading_tape(g, hdg)
+        g.setFont(font(11, True))
+        g.setPen(AMBER)
+        if att and not gps:
+            g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "NO GPS: ATT DEGRADED IN TURNS")
+        if isinstance(self.source, Simulator):
+            g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "SIMULATION")
+        if abs(self.pitch_sync) > 0.05:
+            g.drawText(QRectF(70, 62, 240, 16), Qt.AlignmentFlag.AlignLeft, f"PITCH SYNC {self.pitch_sync:+.1f}°")
+        if self.brightness < 1.0:
+            g.fillRect(QRectF(0, 0, W, H), QColor(0, 0, 0, int(255 * (1 - self.brightness))))
+        g.end()
+
+    def horizon(self, g, roll, pitch):
+        g.save()
+        g.translate(CX, CY)
+        g.rotate(-roll)
+        y0 = pitch * PX_PER_DEG
+        far = 2000
+        sky = QLinearGradient(0, y0 - 230, 0, y0)
+        sky.setColorAt(0, QColor("#3763f6"))
+        sky.setColorAt(1, QColor("#80ecf6"))
+        ground = QLinearGradient(0, y0, 0, y0 + 215)
+        ground.setColorAt(0, QColor("#cb8c2f"))
+        ground.setColorAt(1, QColor("#93402b"))
+        g.fillRect(QRectF(-far, y0 - far, 2 * far, far), sky)
+        g.fillRect(QRectF(-far, y0, 2 * far, far), ground)
+        g.setFont(font(20))
+        for d in range(-90, 91, 5):
+            y = y0 - d * PX_PER_DEG
+            if d == 0 or abs(y) > 135:
+                continue
+            c = QColor(WHITE)
+            c.setAlphaF(max(0.0, min(1.0, (135 - abs(y)) / 70)))
+            g.setPen(QPen(c, 3))
+            half = 103 if d % 10 == 0 else 51
+            g.drawLine(QPointF(-half, y), QPointF(half, y))
+            if d % 10 == 0:
+                for x in (-half - 44, half + 8):
+                    g.drawText(QRectF(x, y - 13, 36, 26), CENTER, str(abs(d)))
+        g.restore()
+
+    def roll_arc(self, g, roll):
+        g.save()
+        g.translate(CX + 1, ARC_Y)
+        g.rotate(-roll)
+        g.setPen(QPen(QColor(255, 255, 255, 210), 3))
+        g.setBrush(Qt.BrushStyle.NoBrush)
+        g.drawArc(QRectF(-ARC_R, -ARC_R, 2 * ARC_R, 2 * ARC_R), 30 * 16, 120 * 16)
+        for a in (-60, -45, -30, -15, 0, 15, 30, 45, 60):
+            g.save()
+            g.rotate(a)
+            g.drawLine(QPointF(0, -ARC_R), QPointF(0, -ARC_R - 19))
+            g.restore()
+        g.restore()
+        g.setPen(Qt.PenStyle.NoPen)
+        g.setBrush(YELLOW)
+        g.drawPolygon(QPolygonF([QPointF(320, 96), QPointF(331, 118), QPointF(320, 112), QPointF(309, 118)]))
+
+    def aircraft(self, g):
+        g.setPen(QPen(QColor(60, 60, 0), 1))
+        g.setBrush(YELLOW)
+        g.drawRect(QRectF(313, 264, 12, 12))
+        g.drawPolygon(QPolygonF([QPointF(*p) for p in
+                                 ((199, 264), (290, 264), (290, 288), (280, 288), (280, 274), (199, 274))]))
+        g.drawPolygon(QPolygonF([QPointF(*p) for p in
+                                 ((438, 264), (347, 264), (347, 288), (357, 288), (357, 274), (438, 274))]))
+
+    def slip(self, g, slip, turn):
+        g.setPen(Qt.PenStyle.NoPen)
+        g.setBrush(QColor(50, 20, 12, 190))
+        g.drawRoundedRect(QRectF(213, 413, 209, 45), 7, 7)
+        x = 316 + max(-82.0, min(82.0, slip * 330))  # one ball width is about 6.5 degrees
+        g.setBrush(QColor("#f3e8e4"))
+        g.drawEllipse(QPointF(x, 435.5), 18.5, 18.5)
+        g.setPen(QPen(WHITE, 2))
+        for lx in (294, 337):
+            g.drawLine(QPointF(lx, 414), QPointF(lx, 457))
+        # Turn rate: outer marks are a standard-rate turn
+        px = max(-104.0, min(104.0, turn / STANDARD_RATE * 70))
+        g.setPen(Qt.PenStyle.NoPen)
+        g.setBrush(QColor(50, 20, 12, 190))
+        g.drawRect(QRectF(213, 463, 209, 9))
+        g.setBrush(WHITE)
+        g.drawRect(QRectF(min(316.0, 316 + px), 465, abs(px), 5))
+        for mx in (246, 316, 386):
+            g.drawRect(QRectF(mx - 1, 461, 2, 13))
+
+    def tape(self, g, r, value, step, unit, name, right):
+        g.setPen(QColor(255, 255, 255, 190))
+        g.setFont(font(19))
+        g.drawText(QRectF(r.left() - 6, 103, r.width() + 12, 24), CENTER, unit)
+        g.setFont(font(19 if len(name) < 4 else 14))
+        g.drawText(QRectF(r.left() - 6, 418, r.width() + 12, 24), CENTER, name)
+        g.setPen(Qt.PenStyle.NoPen)
+        g.setBrush(PANEL)
+        path = QPainterPath()
+        path.addRoundedRect(r.adjusted(0, 0, 8, 0) if right else r.adjusted(-8, 0, 0, 0), 6, 6)
+        g.drawPath(path)
+        if value is None:
+            g.setPen(AMBER)
+            g.setFont(font(17, True))
+            g.drawText(r, CENTER, "NO\nGPS")
+            return
+        g.save()
+        g.setClipRect(r)
+        g.setPen(WHITE)
+        g.setFont(font(16))
+        base = round(value / step)
+        for n in range(base - 4, base + 5):
+            if n >= 0 or right:
+                y = 270 - (n * step - value) / step * 40
+                g.drawText(QRectF(r.left(), y - 12, r.width(), 24), CENTER, str(n * step))
+        g.restore()
+        g.setPen(Qt.PenStyle.NoPen)
+        g.setBrush(WHITE)
+        a, b, tip = (r.left(), W, r.left() - 8) if right else (r.right(), 0, r.right() + 8)
+        g.drawPolygon(QPolygonF([QPointF(b, 256), QPointF(a, 256), QPointF(a, 262), QPointF(tip, 270),
+                                 QPointF(a, 278), QPointF(a, 285), QPointF(b, 285)]))
+        g.setPen(Qt.GlobalColor.black)
+        g.setFont(font(20, True))
+        g.drawText(QRectF(r.left(), 256, r.width(), 29), CENTER, f"{value:.0f}")
+
+    def heading_tape(self, g, hdg):
+        g.fillRect(QRectF(0, 0, W, 45), QColor("#1c3a86"))
+        g.fillRect(QRectF(0, 44.5, W, 1.5), QColor(255, 255, 255, 200))
+        g.setFont(font(20))
+        if hdg is not None:
+            for t in range(math.floor(hdg / 2) * 2 - 46, math.floor(hdg / 2) * 2 + 48, 2):
+                x = 320 + (t - hdg) * 7.45
+                c = QColor(WHITE)
+                c.setAlphaF(max(0.0, min(1.0, (320 - abs(x - 320)) / 130)))
+                g.setPen(QPen(c, 3))
+                g.drawLine(QPointF(x, 0), QPointF(x, 14 if t % 10 == 0 else 7))
+                if t % 10 == 0:
+                    g.drawText(QRectF(x - 30, 17, 60, 26), CENTER, f"{(t - 1) % 360 + 1:03d}")
+        g.fillRect(QRectF(291, 16, 61, 29), QColor("#050a18"))
+        g.setPen(WHITE if hdg is not None else AMBER)
+        g.setFont(font(20, True))
+        g.drawText(QRectF(291, 16, 61, 29), CENTER,
+                   f"{(round(hdg) - 1) % 360 + 1:03d}" if hdg is not None else "---")
+        g.setPen(AMBER)
+        g.setFont(font(11, True))
+        g.drawText(QRectF(370, 48, 200, 16), Qt.AlignmentFlag.AlignRight,
+                   "HDG NOT CALIBRATED" if hdg is not None else "NO HEADING")
+
+    def no_attitude(self, g, status):
+        if status == "ALIGN":
+            g.setPen(AMBER)
+            g.setFont(font(34, True))
+            g.drawText(QRectF(70, 200, 500, 60), CENTER, "ALIGN")
+            g.setFont(font(18))
+            g.drawText(QRectF(70, 255, 500, 40), CENTER, "Keep the sensor still")
+            return
+        g.setPen(QPen(RED, 6))
+        g.drawLine(QPointF(75, 60), QPointF(565, 465))
+        g.drawLine(QPointF(565, 60), QPointF(75, 465))
+        g.fillRect(QRectF(200, 222, 240, 84), QColor("#101010"))
+        g.setFont(font(34, True))
+        g.drawText(QRectF(200, 222, 240, 50), CENTER, "ATT FAIL" if status == "FAIL" else status)
+        g.setFont(font(15))
+        text = "Sensor not answering" if status == "FAIL" else self.source.status
+        g.drawText(QRectF(200, 268, 240, 34), CENTER, text)
+
+
+class Simulator(threading.Thread):
+    """Made-up flight for looking at the display without hardware."""
+
+    def __init__(self, state):
+        super().__init__(daemon=True)
+        self.state, self.status = state, "simulation"
+
+    def run(self):
+        t0, yaw = time.monotonic(), 180.0
+        while True:
+            t = time.monotonic() - t0
+            roll = 25 * math.sin(t / 4)
+            turn = roll / 7
+            yaw = (yaw + turn * 0.02) % 360
+            self.state.packet(Att(t, RUNNING, roll, 6 * math.sin(t / 5), yaw, turn, 0.05 * math.sin(t / 2)))
+            with self.state.lock:
+                self.state.offset, self.state.mag_time = 0.0, time.monotonic()
+                self.state.speed_kt, self.state.alt_ft = 113 + 8 * math.sin(t / 6), 1200 + 150 * math.sin(t / 9)
+            time.sleep(0.02)
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("port", nargs="?", help="default: find the board")
+    a.add_argument("--sim", action="store_true", help="simulated flight, no hardware")
+    a.add_argument("--gyro", action="store_true", help="also open the live gyro window")
+    a.add_argument("--shot", help="save a picture after 4 s and quit")
+    args = a.parse_args()
+    app = QApplication(sys.argv[:1])
+    state, windows = State(), []
+    sinks = [state.packet]
+    if args.gyro and not args.sim:
+        import gyro_live
+        store = gyro_live.Store()
+        sinks.append(store.packet)
+    if args.sim:
+        source = Simulator(state)
+    else:
+        def fan_out(p):
+            for f in sinks:
+                f(p)
+        source = Reader(args.port, fan_out)
+        if args.gyro:
+            windows.append(gyro_live.GyroWindow(store, source))
+    windows.append(Display(state, source))
+    if args.sim:
+        windows[-1].setWindowTitle("AHRS: SIMULATION")
+    source.start()
+    for w in windows:
+        w.show()
+    if args.shot:
+        def shot():
+            windows[-1].grab().save(args.shot)
+            print(state.view(), source.status, getattr(getattr(source, "decoder", None), "lost", ""))
+            app.quit()
+        QTimer.singleShot(4000, shot)
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Packet format to the PC. Plain C, no ESP-IDF includes.
+// Frame: COBS(header, payload, CRC-16/CCITT-FALSE little endian) + 0x00.
+// display/ahrs_link.py decodes these structs; change both together.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define LINK_VERSION 1
+#define LINK_MAX_PAYLOAD 200
+#define LINK_MAX_FRAME (LINK_MAX_PAYLOAD + 12 + 2 + 3)
+
+typedef enum {
+    LINK_ATT = 1,
+    LINK_RAW = 2,
+    LINK_HEALTH = 3,
+    LINK_MAG = 4,
+} link_type_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t version;
+    uint8_t type;
+    uint16_t seq;
+    uint64_t t_us;
+} link_header_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t mode; // att_mode_t
+    float roll_deg, pitch_deg, yaw_deg;
+    float turn_dps;
+    float slip;
+} link_att_t;
+
+#define LINK_RAW_MAX 8
+
+typedef struct __attribute__((packed)) {
+    uint32_t first; // running number of the first sample
+    uint8_t count;
+    int16_t s[LINK_RAW_MAX][6]; // gyro XYZ, accel XYZ in sensor axes and counts
+} link_raw_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t imu_ok;
+    uint8_t who_am_i;
+    uint8_t i2c_found[4]; // first addresses that answered, 0 = none
+    uint32_t samples, overruns, i2c_errors, pair_errors, saturated, tx_dropped;
+    float rate_hz, temp_c;
+    float bias_dps[3];
+    uint16_t busy_permille;  // sensor task, including I2C waiting
+    uint16_t filter_max_us;  // slowest filter step in the last second
+} link_health_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t ok; // 0: compass not answering, values are not valid
+    float gauss[3]; // sensor axes, uncalibrated
+} link_mag_t;
+
+uint16_t link_crc16(const uint8_t *data, size_t len);
+
+/** Build a complete frame. Returns its length, or 0 if it does not fit. */
+size_t link_frame(uint8_t *out, size_t cap, link_type_t type, uint16_t seq, uint64_t t_us, const void *payload,
+                  size_t len);

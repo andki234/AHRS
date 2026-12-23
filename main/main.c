@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "att.h"
+#include "driver/i2c_master.h"
+#include "driver/usb_serial_jtag.h"
+#include "esp_check.h"
+#include "esp_log.h"
+#include "esp_task_wdt.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "imu_lsm6dsox.h"
+#include "link.h"
+#include "mag_lis3mdl.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *TAG = "main";
+
+#define PIN_SDA 8
+#define PIN_SCL 9
+#define IMU_ADDR 0x6A
+#define MAG_ADDR 0x1C
+#define POLL_MS 5
+#define ATT_DIVIDER 8 // 416 Hz / 8 = 52 Hz to the display
+#define RAD (3.14159265f / 180.0f)
+#define IMU_LOST_US 100000
+
+static i2c_master_bus_handle_t s_bus;
+static imu_t s_imu;
+static i2c_master_dev_handle_t s_mag;
+static att_t s_att;
+static link_health_t s_health;
+static uint16_t s_seq;
+
+static void send(link_type_t type, const void *payload, size_t len)
+{
+    uint8_t f[LINK_MAX_FRAME];
+    const size_t n = link_frame(f, sizeof(f), type, s_seq++, (uint64_t)esp_timer_get_time(), payload, len);
+    // Never wait: with no PC listening the sensor loop must still run
+    if (n == 0 || usb_serial_jtag_write_bytes(f, n, 0) != (int)n) {
+        s_health.tx_dropped++;
+    }
+}
+
+static void send_att(void)
+{
+    link_att_t p = {.mode = (uint8_t)s_att.mode};
+    if (s_att.mode == ATT_DEGRADED) {
+        float r, pt, y;
+        att_euler(&s_att, &r, &pt, &y);
+        p.roll_deg = r / RAD;
+        p.pitch_deg = pt / RAD;
+        p.yaw_deg = y / RAD;
+        p.turn_dps = s_att.turn / RAD;
+        p.slip = s_att.slip;
+    }
+    send(LINK_ATT, &p, sizeof(p));
+}
+
+static void send_raw(const imu_sample_t *s, int n)
+{
+    for (int i = 0; i < n; i += LINK_RAW_MAX) {
+        link_raw_t p = {.first = s_health.samples + (uint32_t)i};
+        p.count = (uint8_t)(n - i < LINK_RAW_MAX ? n - i : LINK_RAW_MAX);
+        memcpy(p.s, &s[i], p.count * sizeof(imu_sample_t));
+        send(LINK_RAW, &p, offsetof(link_raw_t, s) + p.count * sizeof(imu_sample_t));
+    }
+}
+
+static void feed_filter(const imu_sample_t *s)
+{
+    for (int i = 0; i < 3; i++) {
+        if (abs(s->gyro[i]) > 32000 || abs(s->acc[i]) > 32000) {
+            s_health.saturated++;
+            break;
+        }
+    }
+    // Sensor board: X right, Y forward, Z up. Aircraft: X forward, Y right, Z down.
+    const float kg = IMU_GYRO_DPS_PER_LSB * RAD, ka = IMU_ACC_G_PER_LSB;
+    const float g[3] = {s->gyro[1] * kg, s->gyro[0] * kg, -s->gyro[2] * kg};
+    const float a[3] = {s->acc[1] * ka, s->acc[0] * ka, -s->acc[2] * ka};
+    const int64_t t = esp_timer_get_time();
+    att_update(&s_att, g, a, 1.0f / s_imu.rate_hz);
+    const uint16_t us = (uint16_t)(esp_timer_get_time() - t);
+    if (us > s_health.filter_max_us) {
+        s_health.filter_max_us = us;
+    }
+}
+
+static void scan_bus(void)
+{
+    int n = 0;
+    memset(s_health.i2c_found, 0, sizeof(s_health.i2c_found));
+    for (uint8_t a = 0x08; a < 0x78 && n < (int)sizeof(s_health.i2c_found); a++) {
+        if (i2c_master_probe(s_bus, a, 5) == ESP_OK) {
+            s_health.i2c_found[n++] = a;
+        }
+        ESP_ERROR_CHECK(esp_task_wdt_reset());
+    }
+}
+
+static bool try_start(void)
+{
+    (void)i2c_master_bus_reset(s_bus); // frees a bus held low by a half-finished read
+    const bool ok = imu_start(&s_imu) == ESP_OK;
+    if (!ok) {
+        scan_bus();
+    } else {
+        s_health.i2c_found[0] = IMU_ADDR;
+    }
+    s_health.who_am_i = s_imu.who_am_i;
+    att_reset(&s_att);
+    s_att.mode = ok ? ATT_ALIGN : ATT_FAIL;
+    return ok;
+}
+
+static void send_health(int64_t busy_us, int64_t span_us, bool ok)
+{
+    s_health.imu_ok = ok;
+    s_health.overruns = s_imu.overruns;
+    s_health.pair_errors = s_imu.pair_errors;
+    s_health.rate_hz = s_imu.rate_hz;
+    s_health.busy_permille = (uint16_t)(busy_us * 1000 / span_us);
+    for (int i = 0; i < 3; i++) {
+        s_health.bias_dps[i] = s_att.bias[i] / RAD;
+    }
+    float t;
+    if (ok && imu_temperature(&s_imu, &t) == ESP_OK) {
+        s_health.temp_c = t;
+    }
+    send(LINK_HEALTH, &s_health, sizeof(s_health));
+    s_health.filter_max_us = 0;
+}
+
+// The compass is optional: its faults never stop the gyro.
+static void poll_mag(int64_t now)
+{
+    static bool ok;
+    static int64_t next_try, last_data;
+    if (!ok) {
+        if (now < next_try) {
+            return;
+        }
+        next_try = now + 1000000;
+        ok = mag_start(s_mag) == ESP_OK;
+        last_data = now;
+        if (!ok) {
+            const link_mag_t none = {0};
+            send(LINK_MAG, &none, sizeof(none));
+        }
+        return;
+    }
+    int16_t m[3];
+    bool fresh;
+    if (mag_read(s_mag, m, &fresh) == ESP_OK && fresh) {
+        last_data = now;
+        link_mag_t p = {.ok = 1};
+        for (int i = 0; i < 3; i++) {
+            p.gauss[i] = m[i] * MAG_GAUSS_PER_LSB;
+        }
+        send(LINK_MAG, &p, sizeof(p));
+    } else if (now - last_data > IMU_LOST_US) {
+        ok = false;
+    }
+}
+
+static void imu_task(void *arg)
+{
+    (void)arg;
+    ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
+    bool ok = false;
+    int64_t last_data = 0, last_try = -1000000, last_health = esp_timer_get_time(), last_fail_att = 0, busy = 0;
+    TickType_t wake = xTaskGetTickCount();
+    imu_sample_t s[IMU_BATCH_MAX];
+    uint32_t tick = 0;
+
+    while (true) {
+        ESP_ERROR_CHECK(esp_task_wdt_reset());
+        const int64_t t0 = esp_timer_get_time();
+        if (!ok && t0 - last_try > 500000) {
+            ok = try_start();
+            last_try = last_data = esp_timer_get_time();
+        }
+        if (ok) {
+            int n = 0;
+            if (imu_read(&s_imu, s, &n) != ESP_OK) {
+                s_health.i2c_errors++;
+            }
+            if (n > 0) {
+                last_data = t0;
+                send_raw(s, n);
+                for (int i = 0; i < n; i++) {
+                    feed_filter(&s[i]);
+                    if (++s_health.samples % ATT_DIVIDER == 0) {
+                        send_att();
+                    }
+                }
+            }
+            if (t0 - last_data > IMU_LOST_US || s_att.mode == ATT_FAIL) {
+                ESP_LOGE(TAG, "IMU lost");
+                ok = false;
+                s_att.mode = ATT_FAIL;
+            }
+        }
+        if (++tick % 2 == 0) {
+            poll_mag(t0);
+        }
+        if (!ok && t0 - last_fail_att > 50000) {
+            send_att();
+            last_fail_att = t0;
+        }
+        const int64_t t1 = esp_timer_get_time();
+        busy += t1 - t0;
+        if (t1 - last_health >= 1000000) {
+            send_health(busy, t1 - last_health, ok);
+            last_health = t1;
+            busy = 0;
+        }
+        xTaskDelayUntil(&wake, pdMS_TO_TICKS(POLL_MS));
+    }
+}
+
+void app_main(void)
+{
+    usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 8192, .rx_buffer_size = 256};
+    ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
+
+    const i2c_master_bus_config_t bus = {
+        .i2c_port = I2C_NUM_0,
+        .sda_io_num = PIN_SDA,
+        .scl_io_num = PIN_SCL,
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt = 7,
+        .flags.enable_internal_pullup = true,
+    };
+    ESP_ERROR_CHECK(i2c_new_master_bus(&bus, &s_bus));
+    ESP_ERROR_CHECK(imu_attach(&s_imu, s_bus, IMU_ADDR));
+    const i2c_device_config_t mag = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = MAG_ADDR,
+        .scl_speed_hz = 400000,
+    };
+    ESP_ERROR_CHECK(i2c_master_bus_add_device(s_bus, &mag, &s_mag));
+
+    if (xTaskCreatePinnedToCore(imu_task, "imu", 6144, NULL, 20, NULL, 1) != pdPASS) {
+        abort();
+    }
+}

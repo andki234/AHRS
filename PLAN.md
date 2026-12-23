@@ -1,0 +1,159 @@
+# AHRS / INS on ESP32-S3: plan
+
+Status: draft for approval, 2026-12-23. No code written yet.
+
+An ESP32-S3 board reads an IMU and a GPS receiver, estimates attitude, heading, velocity and position, and sends them over USB to a Python instrument display on a PC.
+
+**Safety limit:** experimental equipment for a real aircraft. It is never the primary attitude reference, and it is not certified. Every output carries a validity flag, and the display must show a failure rather than an old or doubtful value.
+
+## 1. Decisions
+
+| Topic | Decision |
+|---|---|
+| Board | ESP32-S3 DevKit, 32 MB octal flash, 8 MB PSRAM, chip revision v0.1 (read from the board) |
+| Framework | ESP-IDF v6.1.1, target `esp32s3` |
+| IMU | Adafruit LSM6DSOX (gyro + accelerometer) + LIS3MDL (magnetometer) |
+| GPS | u-blox EVK-F10N |
+| Air data | None. Altitude and vertical speed come from GPS/INS |
+| PC link | USB, binary packets |
+| Horizon display | Pitch ladder, roll arc, slip ball, rate of turn, bezel with DIM and PITCH SYNC. No battery symbol |
+| Navigation display | Speed, track, altitude, heading, position with accuracy, moving map |
+| GPS dropout | Position usable for up to 30 s, then flagged invalid |
+
+## 2. What to expect from this hardware
+
+- **It is a GPS-aided INS, not a free-running one.** A 0.5° tilt error alone gives about 40 m position error after 30 s and 150 m after 60 s.
+- **Calibration is required.** Typical uncorrected accelerometer offset is ±20 mg, equal to about 1.1° of tilt. Typical gyro offset is ±1 °/s, plus ±0.01 °/s per °C.
+- **Attitude degrades without GPS.** In a long coordinated turn the accelerometer cannot tell which way is down, and there is no airspeed sensor to help. After GPS loss the display shows `DEGRADED`, and `FAIL` when estimated attitude error passes a limit.
+- **Heading is not track.** GPS gives track over ground. Heading comes from the gyro and magnetometer, and is only as good as the magnetic calibration in the aircraft. At standstill it relies on the magnetometer alone.
+- **Altitude is GPS altitude**, not pressure altitude. It must not be used for flight levels or traffic separation, and is labelled `GPS ALT`.
+
+## 3. Hardware
+
+### Wiring
+
+| Signal | ESP32-S3 | Other end |
+|---|---|---|
+| IMU power | 3V3 | VIN |
+| IMU ground | GND | GND |
+| I2C data | GPIO8 | SDA |
+| I2C clock | GPIO9 | SCL |
+| IMU data ready | GPIO10 | INT1 (accel/gyro) |
+| GPS to board | GPIO18 (UART1 RX) | EVK pin 3, TXD |
+| Board to GPS | GPIO17 (UART1 TX) | EVK pin 2, RXD |
+| GPS time pulse | GPIO16 | EVK pin 8, TIMEPULSE |
+| GPS ground | GND | EVK pin 1 |
+| GPS power | 5V | EVK pin 14, 5V_IN |
+
+- I2C addresses: LSM6DSOX `0x6A`, LIS3MDL `0x1C`.
+- EVK signals are 3.3 V logic. u-blox specifies a cable of at most 25 cm.
+- These pins avoid the strapping pins (0, 3, 45, 46), native USB (19, 20), UART0 (43, 44) and the flash/PSRAM pins (26 to 37).
+- Do not use GPIO47 and GPIO48 for 3.3 V signals: this board's flash runs at 1.8 V, and these two pins may follow that voltage.
+- The flash is octal, so the build needs `CONFIG_ESPTOOLPY_OCT_FLASH=y` and a 32 MB flash size.
+- **Check before connecting EVK pin 2:** the EVK's own USB converter also connects to the receiver's UART. Do not connect the EVK's USB cable while the S3 drives RXD, unless the user guide or a measurement shows that it is safe.
+- **Check before powering the EVK from the DevKit:** measure the current drawn from the 5V pin.
+
+### Mounting
+
+- Fix the IMU rigidly near the centre of gravity, away from steel, motors and high-current wires.
+- The board prints X to the right, Y up and Z out of the board. Firmware converts this to aircraft axes (X forward, Y right, Z down) with a configurable mounting matrix.
+- The distance from IMU to GPS antenna is a setting, because it affects velocity in turns.
+
+## 4. Firmware
+
+| Component | Task |
+|---|---|
+| `imu_lsm6dsox` | 416 Hz, ±8 g, ±500 °/s, read through the sensor's FIFO |
+| `mag_lis3mdl` | Magnetometer at about 80 Hz |
+| `gnss_ubx` | Configures the EVK, reads UBX NAV-PVT at 5 Hz, uses the time pulse for timing |
+| `calib` | Offsets, scale, mounting and magnetometer calibration, stored in NVS |
+| `nav_core` | Attitude and navigation filter. Plain C, no ESP-IDF includes |
+| `health` | Sensor checks, filter checks, validity flags |
+| `telemetry` | Packets to the PC, commands from the PC |
+
+**GPS rate.** With L1 and L5 the receiver manages at most 7 Hz, so 5 Hz leaves a margin. The configuration is written to RAM only, so the EVK keeps its stored settings.
+
+**Filter.** Error-state Kalman filter with 15 states: attitude, velocity, position, gyro bias and accelerometer bias. GPS position and velocity correct it. The magnetometer corrects heading only, so magnetic disturbance cannot tilt the horizon.
+
+| Mode | Condition | Display |
+|---|---|---|
+| `ALIGN` | Standing still at start | Attitude hidden, `ALIGN` |
+| `INS` | GPS good | Everything valid |
+| `COAST` | GPS lost for up to 30 s | Position valid, accuracy figure growing |
+| `DEGRADED` | GPS lost for longer than 30 s | Position invalid, attitude shown with a warning |
+| `FAIL` | Sensor fault or filter limit exceeded | Red cross over the affected instrument |
+
+**Processor.** The S3 has two 240 MHz cores with single-precision floating-point hardware. Core 1 runs sensors and the filter; core 0 runs USB, logging and the rest. Attitude and position are updated at 416 Hz, and the heavier covariance step at about 100 Hz. Milestone M3 measures this before the full filter is built.
+
+The hardware handles `float` only; `double` is done in software and is slow. The filter therefore uses `float`, with position held as metres from a local origin. Latitude and longitude are kept as integers or `double` outside the fast loop.
+
+## 5. USB protocol
+
+- Uses the DevKit's **native USB port**. Logs go to the separate UART port, so text never mixes with data.
+- Each packet has a version, type, sequence number, board timestamp, payload and CRC-16, framed with COBS.
+
+| Packet | Rate |
+|---|---|
+| Attitude, turn rate, slip, validity | 50 Hz |
+| Navigation: position, velocity, accuracy, mode | 10 Hz |
+| Health: sensor status, CPU load, dropped samples | 1 Hz |
+| Raw sensor data, for recording | Full rate, on request |
+| Commands: calibrate, pitch offset, start/stop raw | On request |
+
+## 6. Python display
+
+Proposed packages: **PySide6-Essentials** (drawing and windows) and **pyserial**. Both install on the PC's Python 3.14.
+
+**Horizon window**, drawn as vector graphics to match the reference picture:
+- Blue sky, brown ground, yellow aircraft symbol, white pitch ladder and roll arc.
+- Slip ball from lateral acceleration, filtered. Turn marks from yaw rate, with standard rate at 3 °/s.
+- **DIM** arrows change brightness.
+- **PITCH SYNC**: pressing both buttons sets the current pitch as level, limited to ±10°. This is my reading of the picture; correct it if the real instrument works differently.
+- No packet for 200 ms: red cross and `NO DATA`.
+
+**Navigation window**
+- Heading tape, ground speed, track, GPS altitude, latitude/longitude, estimated accuracy and mode.
+- Moving map with the flown path and an accuracy circle. The first version has a plain grid and works offline. Background maps come later.
+
+**Tools**: record to file, replay to the display, and a simulated data source so the display can be built without hardware.
+
+## 7. Milestones
+
+| # | Result | Done when |
+|---|---|---|
+| M0 | Project skeleton, git, `CLAUDE.md` | Clean build, board boots |
+| M1 | Horizon display with simulated data | All elements match the picture; stopped data gives a red cross within 200 ms |
+| M2 | IMU data over USB, recording | 1 hour with no lost samples or CRC errors |
+| M3 | Filter speed test on the S3 | 15-state step timed; load on core 1 below 50 % |
+| M4 | Calibration and live attitude | Within 1° at rest at known angles; under 100 ms from motion to screen |
+| M5 | GPS input and navigation window | 5 Hz fixes with correct timing for 1 hour |
+| M6 | Full INS filter | Works in replay and in a car |
+| M7 | GPS dropout and fault handling | Position error under 100 m after 30 s in 9 of 10 dropouts; each injected fault flagged |
+| M8 | Test flight as passenger equipment | Recorded and compared with a reference |
+
+**First goal: M0 to M4**, a live horizon that follows the board.
+
+M8 needs its own plan first: mounting, power, interference with aircraft systems, and approval from whoever is responsible for the aircraft.
+
+## 8. Testing
+
+- `nav_core` unit tests run on the ESP32-S3 (`aprsgw` also tests on its target board): known rotations, coordinated turns, bias, GPS loss, and bad or missing data.
+- Recorded raw data can be sent back to the board, so every filter change is tested on the same drives and flights.
+- Dropouts are tested by hiding GPS data from the filter during replay and comparing with the real GPS track.
+- Python tests cover packet decoding, corrupted packets, and lost connections.
+
+## 9. Approvals and open points
+
+1. **Python packages:** OK to use PySide6-Essentials and pyserial?
+2. **Licence:** same as `aprsgw` (GPL-3.0)?
+3. **PITCH SYNC:** is the behaviour in section 6 right?
+4. **Map background:** is a plain grid enough at first?
+5. **Aircraft type:** needed later for vibration, sensor ranges and mounting. ±8 g and ±500 °/s suit normal light-aircraft flying, not aerobatics.
+
+## Sources
+
+- [EVK-F10N user guide](https://content.u-blox.com/sites/default/files/documents/EVK-F10N_UserGuide_UBXDOC-963802114-12252.pdf): connector, logic level, cable length
+- [NEO-F10N data sheet](https://content.u-blox.com/sites/default/files/documents/NEO-F10N_DataSheet_UBX-23002117.pdf): navigation rates
+- [LSM6DSOX data sheet](https://cdn.sparkfun.com/assets/6/f/b/6/b/lsm6dsox.pdf): offsets, drift, timestamps
+- [Adafruit pinout guide](https://learn.adafruit.com/st-9-dof-combo/pinouts): IMU pins and addresses
+- Board details: read from the connected board with `esptool` and `espefuse`, 2026-12-23. The ESP32-S3 pin restrictions still need checking against the module data sheet before wiring
