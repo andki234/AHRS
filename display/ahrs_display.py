@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """AHRS display. Usage: .venv/Scripts/python display/ahrs_display.py [COM12] [--gyro] [--sim]
 
-Keys: P = pitch sync (present pitch becomes level), Shift+P = clear it, Up/Down = brightness, F = full screen.
+Keys: P = pitch sync (present pitch becomes level), Shift+P = clear it, Up/Down = brightness, F = full screen,
+G = heading gyro FREE/SLAVED. In FREE, click PUSH to set it to the compass and use the mouse wheel to turn it.
 The sensor's Y arrow points forward and its parts side points up."""
 import argparse
 import math
@@ -14,8 +15,10 @@ from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication, QWidget
 
 from ahrs_link import Att, Health, Mag, Reader, heading
+from heading_gyro import HeadingGyro
 
 W, H = 640, 480
+DG_X, DG_Y, H_ALL = 320, 677, 874  # heading gyro below the horizon
 CX, CY = 319, 269  # aircraft symbol
 PX_PER_DEG = 6.15
 ARC_Y, ARC_R = 301, 205
@@ -50,6 +53,7 @@ class State:
         self.att = self.health = None
         self.att_time = self.mag_time = -1e9
         self.mag_calibrated = False
+        self.epoch = 0  # changes whenever gyro yaw starts again
         self.offset = None  # magnetic heading minus gyro yaw
         self.speed_kt = self.alt_ft = None  # filled by GPS later
 
@@ -57,8 +61,9 @@ class State:
         now = time.monotonic() if now is None else now
         with self.lock:
             if isinstance(p, Att):
-                if p.mode != RUNNING:
+                if p.mode != RUNNING or (self.att and p.t < self.att.t):
                     self.offset = None
+                    self.epoch += 1
                 self.att, self.att_time = p, now
             elif isinstance(p, Health):
                 self.health = p
@@ -96,7 +101,8 @@ class Display(QWidget):
         self.pitch_sync = float(self.settings.value("pitch_sync", 0.0))
         self.brightness = float(self.settings.value("brightness", 1.0))
         self.setWindowTitle("AHRS")
-        self.resize(960, 720)
+        self.gyro = HeadingGyro()
+        self.resize(600, 820)
         self.timer = QTimer(self, timeout=self.update)
         self.timer.start(16)
 
@@ -114,19 +120,39 @@ class Display(QWidget):
             step = 0.1 if k == Qt.Key.Key_Up else -0.1
             self.brightness = min(1.0, max(0.2, self.brightness + step))
             self.settings.setValue("brightness", self.brightness)
+        elif k == Qt.Key.Key_G:
+            self.gyro.toggle(*self.gyro_input())
         elif k == Qt.Key.Key_F:
             self.showNormal() if self.isFullScreen() else self.showFullScreen()
         elif k == Qt.Key.Key_Escape and self.isFullScreen():
             self.showNormal()
+
+    def gyro_input(self):
+        _, att, hdg, *_ = self.state.view()
+        return att.yaw if att else None, self.state.epoch, hdg
+
+    def on_knob(self, pos):
+        s = min(self.width() / W, self.height() / H_ALL)
+        return self.gyro.on_knob((pos.x() - self.width() / 2) / s + W / 2 - DG_X,
+                                 (pos.y() - (self.height() - H_ALL * s) / 2) / s - DG_Y)
+
+    def mousePressEvent(self, e):
+        if self.on_knob(e.position()):
+            self.gyro.align(*self.gyro_input())
+
+    def wheelEvent(self, e):
+        if self.gyro.free:
+            self.gyro.turn(e.angleDelta().y() / 120)
 
     def paintEvent(self, _):
         status, att, hdg, speed, alt = self.state.view()
         g = QPainter(self)
         g.setRenderHint(QPainter.RenderHint.Antialiasing)
         g.fillRect(self.rect(), Qt.GlobalColor.black)
-        s = min(self.width() / W, self.height() / H)
-        g.translate((self.width() - W * s) / 2, (self.height() - H * s) / 2)
+        s = min(self.width() / W, self.height() / H_ALL)
+        g.translate((self.width() - W * s) / 2, (self.height() - H_ALL * s) / 2)
         g.scale(s, s)
+        self.heading_gyro(g, att, hdg)
         g.setClipRect(QRectF(0, 0, W, H))
         if att:
             self.horizon(g, att.roll, att.pitch - self.pitch_sync)
@@ -149,8 +175,20 @@ class Display(QWidget):
         if abs(self.pitch_sync) > 0.05:
             g.drawText(QRectF(70, 62, 240, 16), Qt.AlignmentFlag.AlignLeft, f"PITCH SYNC {self.pitch_sync:+.1f}°")
         if self.brightness < 1.0:
-            g.fillRect(QRectF(0, 0, W, H), QColor(0, 0, 0, int(255 * (1 - self.brightness))))
+            g.setClipping(False)
+            g.fillRect(QRectF(0, 0, W, H_ALL), QColor(0, 0, 0, int(255 * (1 - self.brightness))))
         g.end()
+
+    def heading_gyro(self, g, att, hdg):
+        g.fillRect(QRectF(0, H, W, H_ALL - H), QColor("#1d1f21"))
+        shown = self.gyro.heading(att.yaw if att else None, self.state.epoch, hdg)
+        g.save()
+        g.translate(DG_X, DG_Y)
+        self.gyro.draw(g, shown)
+        g.restore()
+        g.setFont(font(13, True))
+        g.setPen(AMBER if self.gyro.free else QColor("#b8b8b8"))
+        g.drawText(QRectF(520, 846, 112, 20), Qt.AlignmentFlag.AlignRight, "FREE GYRO" if self.gyro.free else "SLAVED")
 
     def horizon(self, g, roll, pitch):
         g.save()

@@ -4,6 +4,7 @@ import struct
 import unittest
 
 from ahrs_display import State
+from heading_gyro import HeadingGyro
 from ahrs_link import ATT, HEADER, MAG, RAW, Att, Decoder, Mag, Raw, crc16, heading
 
 
@@ -67,6 +68,19 @@ class Shown(unittest.TestCase):
         self.assertAlmostEqual(s.view(1.1)[2], 100)
         s.packet(self.att(yaw=30), 3)
         self.assertIsNone(s.view(3)[2])
+
+    def test_heading_gyro(self):
+        d = HeadingGyro()
+        self.assertEqual(d.heading(10, 0, 95), 95)
+        self.assertIsNone(d.heading(10, 0, None))  # no compass
+        d.toggle(10, 0, 95)
+        self.assertEqual(d.heading(30, 0, None), 115)  # free: gyro only
+        d.turn(-5)
+        self.assertEqual(d.heading(30, 0, 200), 110)
+        self.assertIsNone(d.heading(None, 0, 200))  # no attitude
+        self.assertIsNone(d.heading(0, 1, 200))  # realigned: must be set again
+        d.align(0, 1, 200)
+        self.assertEqual(d.heading(0, 1, None), 200)
 
     def test_no_gps_values_without_gps(self):
         s = State()
