@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFormLayout, QLabel, QPushButton, QSlider,
-                               QWidget)
+                               QSpinBox, QWidget)
 
 import heading_glass
 import pfd_full
@@ -64,6 +64,7 @@ class State:
         self.mag_calibrated = False
         self.epoch = 0  # changes whenever gyro yaw starts again
         self.offset = None  # magnetic heading minus gyro yaw
+        self.heading_sync = 0.0  # set by the user: true direction minus compass, degrees
         self.speed_kt = self.alt_ft = None  # filled by GPS later
         self.gps = None  # GpsSim while the simulator is on
         self.shown = None  # attitude to show
@@ -93,6 +94,15 @@ class State:
                     self.offset = diff if self.offset is None else self.offset + wrap180(diff - self.offset) / 160
                     self.mag_time, self.mag_calibrated = now, bool(p.calibrated)
 
+    def _compass(self, now):
+        fresh = self.att and self.att.mode == RUNNING and now - self.att_time <= STALE_S and now - self.mag_time < 1.0
+        return (self.att.yaw + self.offset) % 360 if fresh and self.offset is not None else None
+
+    def compass(self, now=None):
+        """Measured heading without the user's correction, also while GPS is simulated."""
+        with self.lock:
+            return self._compass(time.monotonic() if now is None else now)
+
     def simulate_gps(self, on, pitch_sync=0.0):
         with self.lock:
             att = self.att if self.att and self.att.mode == RUNNING else None
@@ -113,9 +123,9 @@ class State:
                 return "FAIL", None, None, self.speed_kt, self.alt_ft
             if self.gps:
                 return "OK", self.shown, self.shown.yaw, self.speed_kt, self.alt_ft
-            hdg = None
-            if self.offset is not None and now - self.mag_time < 1.0:
-                hdg = (self.att.yaw + self.offset) % 360
+            hdg = self._compass(now)
+            if hdg is not None:
+                hdg = (hdg + self.heading_sync) % 360
             return "OK", self.att, hdg, self.speed_kt, self.alt_ft
 
 
@@ -142,14 +152,23 @@ class Settings(QDialog):
         level, clear = QPushButton("Set present pitch as level"), QPushButton("Clear")
         level.clicked.connect(lambda: (display.sync_pitch(), self.show_sync()))
         clear.clicked.connect(lambda: (display.sync_pitch(clear=True), self.show_sync()))
+        self.points = QSpinBox(minimum=0, maximum=359, value=180, wrapping=True, suffix="°")
+        self.hsync = QLabel()
+        here, hclear = QPushButton("Sensor points this way now"), QPushButton("Clear")
+        here.clicked.connect(lambda: (display.sync_heading(self.points.value()), self.show_sync()))
+        hclear.clicked.connect(lambda: (display.sync_heading(None), self.show_sync()))
         form = QFormLayout(self)
         for name, w in (("Display style", self.style_box), ("", self.free), ("GPS", self.gps), ("Brightness", self.light),
-                        ("Pitch sync", self.sync), ("", level), ("", clear)):
+                        ("Pitch sync", self.sync), ("", level), ("", clear),
+                        ("Heading sync", self.hsync), ("Direction", self.points), ("", here), ("", hclear)):
             form.addRow(name, w)
         self.show_sync()
 
     def show_sync(self):
         self.sync.setText(f"{self.d.pitch_sync:+.1f}°")
+        compass = self.d.state.compass()
+        measured = "no compass" if compass is None else f"compass {compass:.0f}°"
+        self.hsync.setText(f"{self.d.state.heading_sync:+.1f}° ({measured})")
 
 
 class Display(QWidget):
@@ -159,6 +178,7 @@ class Display(QWidget):
         self.settings = QSettings("ahs", "display")
         self.pitch_sync = float(self.settings.value("pitch_sync", 0.0))
         self.brightness = float(self.settings.value("brightness", 1.0))
+        state.heading_sync = float(self.settings.value("heading_sync", 0.0))
         self.setWindowTitle("AHRS")
         self.gyro = HeadingGyro()
         style = self.settings.value("display_style", "full")
@@ -198,6 +218,16 @@ class Display(QWidget):
         self.settings.setValue("pitch_sync", self.pitch_sync)
         if self.state.gps:
             self.state.gps.pitch_sync = self.pitch_sync
+
+    def sync_heading(self, direction):
+        """The sensor points in this direction now; None removes the correction."""
+        compass = self.state.compass()
+        if direction is not None and compass is None:
+            return
+        self.state.heading_sync = 0.0 if direction is None else wrap180(direction - compass)
+        self.settings.setValue("heading_sync", self.state.heading_sync)
+        if self.gyro.free:
+            self.gyro.align(*self.gyro_input())
 
     def set_gps_sim(self, on):
         """Not remembered: the display always starts without made-up data."""
@@ -297,6 +327,8 @@ class Display(QWidget):
         notes = ["SIMULATION"] if demo else ["GPS SIMULATION"] if gps else []
         if abs(self.pitch_sync) > 0.05:
             notes.append(f"PITCH SYNC {self.pitch_sync:+.1f}°")
+        if abs(self.state.heading_sync) > 0.05:
+            notes.append(f"HDG SYNC {self.state.heading_sync:+.0f}°")
         detail = {"ALIGN": "Keep the sensor still", "FAIL": "Sensor not answering"}.get(status, self.source.status)
         pfd_full.draw(g, SimpleNamespace(
             status=status, detail=detail, att=att, pitch=att.pitch - self.pitch_sync if att else None, hdg=hdg,
@@ -484,6 +516,8 @@ class Display(QWidget):
         g.setFont(font(11, True))
         g.drawText(QRectF(370, 48, 200, 16), Qt.AlignmentFlag.AlignRight,
                    "NO HEADING" if hdg is None else "HDG SIM" if self.state.gps else "HDG MAG" if self.state.mag_calibrated else "HDG NOT CALIBRATED")
+        if abs(self.state.heading_sync) > 0.05:
+            g.drawText(QRectF(370, 62, 200, 16), Qt.AlignmentFlag.AlignRight, f"HDG SYNC {self.state.heading_sync:+.0f}°")
 
     def no_attitude(self, g, status):
         if status == "ALIGN":

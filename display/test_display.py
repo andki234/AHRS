@@ -71,6 +71,17 @@ class Shown(unittest.TestCase):
         s.packet(self.att(yaw=30), 3)
         self.assertIsNone(s.view(3)[2])
 
+    def test_heading_sync(self):
+        s = State()
+        s.packet(self.att(yaw=20), 1)
+        s.packet(Mag(0, 1, 0, 0, 0, 1, -0.16, 0, -0.49), 1)  # compass says 90
+        s.heading_sync = 90.0
+        self.assertAlmostEqual(s.view(1)[2], 180)
+        self.assertAlmostEqual(s.compass(1), 90)
+        s.packet(self.att(yaw=30), 1.1)  # turned 10 degrees right
+        self.assertAlmostEqual(s.view(1.1)[2], 190)
+        self.assertIsNone(s.compass(3))
+
     def test_heading_gyro(self):
         d = HeadingGyro()
         self.assertEqual(d.heading(10, 0, 95), 95)
