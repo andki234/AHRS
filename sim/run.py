@@ -20,8 +20,8 @@ def sources(engines):
     return [str(p) for p in (SIM / "judge.c", SIM / "simflight.c", *core)]
 
 
-def build(exe, engines):
-    return hostcc.build(exe, [*sources(engines), *(f"-DHAVE_{e.upper()}" for e in engines)]) == 0
+def build(exe, engines, bench=()):
+    return hostcc.build(exe, [*sources(engines), *(f"-DHAVE_{e.upper()}" for e in engines), *bench]) == 0
 
 
 def in_use(exe):
@@ -38,18 +38,24 @@ def in_use(exe):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--only", metavar="ENGINE", help="this engine and the baseline, in its own folder")
+    p.add_argument("--bench", action="store_true", help="also the proven engines in sim/bench/, in the folder bench")
     args, rest = p.parse_known_args()
 
     found = [m[1] for f in sorted(CORE.glob("engine_*.c")) if (m := re.fullmatch(r"engine_([a-z0-9]+)", f.stem))]
     engines = [e for e in found if e != "baseline" and args.only in (None, e)]
     if args.only and args.only not in found:
         sys.exit(f"components/nav_core/engine_{args.only}.c does not exist")
-    out = SIM / "out" / (args.only or "all")
+    out = SIM / "out" / ("bench" if args.bench else args.only or "all")
     if in_use(out / "judge.exe"):
         out = out.with_name(f"{out.name}_{os.getpid()}")
         print(f"another run is active, using {out}", file=sys.stderr)
     exe = out / "judge.exe"
-    if not build(exe, engines):
+    if args.bench:
+        import bench.build
+        objects = bench.build.build()
+        if not objects or not build(exe, engines, ["-DBENCH", *objects, "-lc++"]):
+            sys.exit("build failed")
+    elif not build(exe, engines):
         if args.only:
             sys.exit("build failed")
         good = [e for e in engines if build(out / f"try_{e}.exe", [e])]

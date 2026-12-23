@@ -19,6 +19,9 @@ extern const ahrs_engine_t ahrs_engine_eskf;
 #ifdef HAVE_ROBUST
 extern const ahrs_engine_t ahrs_engine_robust;
 #endif
+#ifdef BENCH // run.py --bench: other people's engines, see bench/
+#include "bench/bench.h"
+#endif
 
 static const ahrs_engine_t *const ENGINES[] = {
     &ahrs_engine_baseline,
@@ -28,13 +31,16 @@ static const ahrs_engine_t *const ENGINES[] = {
 #ifdef HAVE_ROBUST
     &ahrs_engine_robust,
 #endif
+#ifdef BENCH
+    BENCH_ENGINES
+#endif
 };
 #define N_ENGINES ((int)(sizeof(ENGINES) / sizeof(ENGINES[0])))
 
 #define BINS 1800 // 0.1 degree
 #define EVERY 4   // outputs are judged at about 104 Hz
 #define CANARY 64
-#define FINAL_SEEDS 9001 // for the last comparison only, never for tuning
+#define FINAL_SEEDS 20001 // for the last comparison only, never for tuning
 #define MAX_CASES 2000
 #define MAX_JOBS 8
 #define N_DROP 3
