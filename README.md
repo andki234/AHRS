@@ -72,6 +72,8 @@ Calibrate the compass, and test the heading, at least a metre from loudspeakers,
 removes what turns with the sensor, not the field of a loudspeaker on the table. On our bench, with two loudspeakers
 nearby, the compass was up to 17° wrong in some directions. Lifted away from the table it was right.
 
+The board saves a calibration only when it has been still for two seconds, so that it can never happen in flight.
+
 Keep the sensor still for some seconds after start. The display shows `ALIGN` until the horizon is ready.
 
 **6. Check the directions before you trust anything.** Lift the front edge: the nose must go up. Lift the left side: the
@@ -92,7 +94,7 @@ same data and warnings, and have a row of buttons at the bottom. The first pictu
 | `S` or right click | Settings: display style, brightness, level, heading sync, calibration |
 | `H` | Heading bug to the present heading |
 | `G`, `C` | Heading gyro free or slaved; set the free gyro to the compass |
-| `M` or GPS SIM | GPS simulator on or off |
+| `M` or GPS SIM | GPS simulator on or off. Speed, altitude, position and heading are made up; the horizon stays real |
 | Up, Down, `F` | Brightness, full screen |
 
 | Warning | Means |
@@ -103,6 +105,7 @@ same data and warnings, and have a row of buttons at the bottom. The first pictu
 | `SENSOR DATA LOST`, `SENSOR RESTARTED` | Samples were missed, or the sensor was restarted after a fault |
 | `ROLL`, `PITCH` or `YAW TOO FAST` | More than 400°/s about that axis. The gyro can measure 500°/s |
 | `SENSOR OVERLOAD` | A movement was larger than the sensor can measure. Horizon and heading can be wrong for a while: hold still or fly straight and level, and check them |
+| `Board sends version …` | Firmware and display do not belong together. Flash the board again |
 | `COMPASS LOST` | No compass data for 2 seconds |
 | `COMPASS DISTURBED` | In turns the compass and the gyro differ by more than 12°. Look for loudspeakers, steel, magnets and currents nearby. Goes out after half a turn where they agree |
 | `HEADING UNCERTAIN` | The filter no longer trusts the heading, or the heading shown is more than 15° from the filter's own |
@@ -132,7 +135,8 @@ Also:
 | Command (`.venv\Scripts\python ...`) | Checks |
 |---|---|
 | `display\test_display.py`, `display\test_calibrate.py` | Display logic and calibration |
-| `sim\run.py --quick` | The filters on simulated flights, some seconds |
+| `test\host\run.py` | Unit tests of the C code on the PC, and its packets against the Python code |
+| `sim\run.py --quick` | The filters on simulated flights, some seconds. Read the table: large errors give no exit code |
 | `sim\attack\regress.py` | Failures found earlier |
 | `tools\lint.py` | C and Python lint; build the firmware first. `--py` checks only Python |
 
@@ -143,13 +147,15 @@ the main project again afterwards.
 
 | Folder | Contents |
 |---|---|
-| `main/` | Start-up, sensor loop, fault handling |
-| `components/nav_core/` | The filters, in plain C. `engine_eskf.c` is the one the board runs |
+| `main/` | Start-up: drivers and pins |
+| `components/ahrs_task/` | Sensor loop, fault handling, packets to the PC |
+| `components/nav_core/` | The filters, in plain C. The board runs `engine_eskf*.c`; the others are for comparison |
 | `components/imu_lsm6dsox/`, `mag_lis3mdl/` | Sensor drivers |
 | `components/calib/`, `link/` | Calibration storage, USB packets |
 | `display/` | PC display, calibration tool, packet decoder |
 | `sim/` | Flight simulator, attack tests, comparison with PX4, ArduPilot and VQF |
-| `test/target/` | Tests that run on the board |
+| `test/` | Unit tests: `cases/`, run on the board by `target/` and on the PC by `host/` |
+| `tools/`, `docs/` | Lint, documents |
 
 ## Documents
 

@@ -6,3 +6,4 @@ managed_components/
 __pycache__/
 recordings/
 sim/out/
+.ruff_cache/
