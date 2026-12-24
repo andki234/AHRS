@@ -11,6 +11,8 @@ G = heading gyro FREE/SLAVED, C (or the classic PUSH knob) = set the free gyro t
 Mouse wheel: turns the card in FREE, otherwise moves the heading bug.
 The sensor's Y arrow points forward and its parts side points up."""
 import argparse
+import faulthandler
+import pathlib
 import sys
 import time
 import traceback
@@ -272,6 +274,15 @@ class Display(QWidget):
             g.setPen(Qt.GlobalColor.black)
             g.drawText(box, CENTER, text)
 
+def trace_crashes():
+    """A crash inside Python or a library leaves no message. Write where every thread was to recordings/crash.txt."""
+    path = pathlib.Path(__file__).resolve().parents[1] / "recordings" / "crash.txt"
+    path.parent.mkdir(exist_ok=True)
+    file = path.open("a", encoding="utf-8")  # stays open until the end: it must be ready in the crash itself
+    print(time.strftime("started %Y-%m-%d %H:%M:%S"), sys.version, file=file, flush=True)
+    faulthandler.enable(file)
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("port", nargs="?", help="COM port, or BT for Bluetooth; default: find the board on a cable")
@@ -281,6 +292,7 @@ def main():
     a.add_argument("--style", choices=tuple(STYLES), help="display style for this run only")
     a.add_argument("--shot", help="save a picture after 4 s and quit")
     args = a.parse_args()
+    trace_crashes()
     app = QApplication(sys.argv[:1])
     state, windows = State(), []
     sinks = [state.packet]
