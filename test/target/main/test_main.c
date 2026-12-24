@@ -11,10 +11,13 @@
 #include "link.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define RAD (3.14159265f / 180.0f)
 #define DT (1.0f / 416.0f)
+#define ENGINES 3
+#define SPEED_STACK 16384
 
 static int s_failed, s_checks;
 
@@ -237,7 +240,10 @@ typedef struct {
 
 static const ahrs_engine_t *s_engine;
 static speed_t s_speed;
-static volatile bool s_speed_done;
+static TaskHandle_t s_main;
+// One each: the memory of a task that deleted itself may still be in use for a moment
+static StaticTask_t s_task[ENGINES];
+static StackType_t s_stack[ENGINES][SPEED_STACK];
 
 // Engines rightly refuse data without any noise, so add some: about one part of amp
 static float noise(float amp)
@@ -300,7 +306,7 @@ static void speed_task(void *arg)
         total += c;
         worst = c > worst ? c : worst;
         if (i % 2000 == 0) {
-            vTaskDelay(1);
+            vTaskDelay(pdMS_TO_TICKS(1));
         }
     }
     ahrs_output_t o;
@@ -313,19 +319,19 @@ static void speed_task(void *arg)
     s_speed.true_roll = bank / RAD;
     s_speed.mode = (int)o.mode;
     CHECK(o.mode != AHRS_ALIGN && o.mode != AHRS_FAIL); // otherwise the time means nothing
-    s_speed.stack = 16384 - (unsigned)uxTaskGetStackHighWaterMark(NULL);
-    s_speed_done = true;
+    s_speed.stack = SPEED_STACK - (unsigned)uxTaskGetStackHighWaterMark(NULL);
+    xTaskNotifyGive(s_main); // s_speed is complete
     vTaskDelete(NULL);
 }
 
-static speed_t measure(const ahrs_engine_t *e)
+static speed_t measure(const ahrs_engine_t *e, int i)
 {
     s_engine = e;
-    s_speed_done = false;
-    xTaskCreatePinnedToCore(speed_task, "speed", 16384, NULL, 5, NULL, 1);
-    while (!s_speed_done) {
-        vTaskDelay(10);
+    s_main = xTaskGetCurrentTaskHandle();
+    if (xTaskCreateStaticPinnedToCore(speed_task, "speed", SPEED_STACK, NULL, 5, s_stack[i], &s_task[i], 1) == NULL) {
+        abort();
     }
+    (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY); // the count is always 1; run.py has a time limit
     return s_speed;
 }
 
@@ -351,14 +357,14 @@ void app_main(void)
     run(&s, (float[3]){0.1f, 0.1f, 0.1f}, a, 10.0f);
     const float us = (float)(esp_timer_get_time() - t) / 4160.0f;
 
-    const ahrs_engine_t *const e[] = {&ahrs_engine_baseline, &ahrs_engine_robust, &ahrs_engine_eskf};
-    speed_t sp[3];
-    for (int i = 0; i < 3; i++) {
-        sp[i] = measure(e[i]);
+    const ahrs_engine_t *const e[ENGINES] = {&ahrs_engine_baseline, &ahrs_engine_robust, &ahrs_engine_eskf};
+    speed_t sp[ENGINES];
+    for (int i = 0; i < ENGINES; i++) {
+        sp[i] = measure(e[i], i);
     }
 
     while (true) { // repeated, because USB reconnects after the reset
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < ENGINES; i++) {
             printf("SPEED %s mean_us=%.1f max_us=%.1f core_load=%.1f%% stack=%u state=%u mode=%d roll=%.1f true=%.1f\n",
                    e[i]->name, (double)sp[i].mean_us, (double)sp[i].max_us, (double)sp[i].load, sp[i].stack,
                    (unsigned)e[i]->state_size, sp[i].mode, (double)sp[i].roll, (double)sp[i].true_roll);

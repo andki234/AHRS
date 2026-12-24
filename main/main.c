@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "calib.h"
+#include "calib_store.h"
 #include "driver/i2c_master.h"
 #include "driver/usb_serial_jtag.h"
 #include "engine_eskf.h"
@@ -32,6 +33,7 @@ static const char *TAG = "main";
 #define RETRY_US 100000    // the engine bridges 1.2 s, so a lost sensor must be back quickly
 #define SCAN_US 2000000    // look for other addresses only when it has been gone this long
 #define STUCK_N 80         // equal values in a row on one axis; at rest the noise allows about 4
+#define IMU_STACK 12288
 
 static i2c_master_bus_handle_t s_bus;
 static imu_t s_imu;
@@ -48,6 +50,8 @@ static float s_acc_slow[3], s_vib_var; // vibration: what is left above the slow
 static link_health_t s_health;
 static calib_t s_calib;
 static uint16_t s_seq;
+static StaticTask_t s_task;
+static StackType_t s_stack[IMU_STACK]; // bytes in ESP-IDF
 
 static void send(link_type_t type, const void *payload, size_t len)
 {
@@ -298,9 +302,14 @@ static void poll_commands(void)
         }
         calib_t c;
         memcpy(&c, p, sizeof(c));
-        if (calib_valid(&c) && calib_save(&c)) {
-            s_calib = c;
-            engine_reset();
+        if (calib_valid(&c)) {
+            const esp_err_t err = calib_save(&c);
+            if (err == ESP_OK) {
+                s_calib = c;
+                engine_reset();
+            } else {
+                ESP_LOGE(TAG, "calibration not saved: %s", esp_err_to_name(err));
+            }
         }
         send(LINK_CALIB, &s_calib, sizeof(s_calib)); // the PC compares this with what it sent
     }
@@ -395,7 +404,10 @@ void app_main(void)
         abort();
     }
     engine_reset();
-    calib_load(&s_calib);
+    const esp_err_t err = calib_load(&s_calib);
+    if (err != ESP_OK) { // the attitude still works, and the PC is told
+        ESP_LOGW(TAG, "not calibrated: %s", esp_err_to_name(err));
+    }
     usb_serial_jtag_driver_config_t usb = {.tx_buffer_size = 8192, .rx_buffer_size = 256};
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
 
@@ -416,7 +428,7 @@ void app_main(void)
     };
     ESP_ERROR_CHECK(i2c_master_bus_add_device(s_bus, &mag, &s_mag));
 
-    if (xTaskCreatePinnedToCore(imu_task, "imu", 12288, NULL, 20, NULL, 1) != pdPASS) {
+    if (xTaskCreateStaticPinnedToCore(imu_task, "imu", IMU_STACK, NULL, 20, s_stack, &s_task, 1) == NULL) {
         abort();
     }
 }

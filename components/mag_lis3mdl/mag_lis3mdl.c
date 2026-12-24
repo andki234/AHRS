@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mag_lis3mdl.h"
 
+#include "esp_check.h"
+
+static const char *TAG = "mag";
+
 #define REG_WHO_AM_I 0x0F
 #define REG_CTRL1 0x20
 #define REG_STATUS 0x27
@@ -17,13 +21,8 @@ static esp_err_t rd(i2c_master_dev_handle_t dev, uint8_t reg, uint8_t *buf, size
 esp_err_t mag_start(i2c_master_dev_handle_t dev)
 {
     uint8_t who;
-    esp_err_t err = rd(dev, REG_WHO_AM_I, &who, 1);
-    if (err != ESP_OK) {
-        return err;
-    }
-    if (who != WHO_AM_I_VALUE) {
-        return ESP_ERR_NOT_FOUND;
-    }
+    ESP_RETURN_ON_ERROR(rd(dev, REG_WHO_AM_I, &who, 1), TAG, "no answer");
+    ESP_RETURN_ON_FALSE(who == WHO_AM_I_VALUE, ESP_ERR_NOT_FOUND, TAG, "WHO_AM_I 0x%02x", who);
     static const uint8_t setup[] = {
         REG_CTRL1 | AUTO_INCREMENT,
         0x7C, // CTRL1: XY ultra-high performance, 80 Hz
@@ -39,10 +38,7 @@ esp_err_t mag_read(i2c_master_dev_handle_t dev, int16_t out[3], bool *fresh)
 {
     uint8_t b[7]; // STATUS followed by X, Y, Z
     *fresh = false;
-    const esp_err_t err = rd(dev, REG_STATUS, b, sizeof(b));
-    if (err != ESP_OK) {
-        return err;
-    }
+    ESP_RETURN_ON_ERROR(rd(dev, REG_STATUS, b, sizeof(b)), TAG, "read");
     *fresh = (b[0] & 0x08) != 0;
     for (int i = 0; i < 3; i++) {
         out[i] = (int16_t)(b[1 + 2 * i] | b[2 + 2 * i] << 8);
