@@ -26,7 +26,7 @@ static void drift_restart(eskf_t *s)
 void eskf_heading_predict(eskf_t *s, float dt)
 {
     if (!isfinite(s->yoff + s->yoff_var + s->ydrift + s->ydrift_var + s->ydrift_cov)) {
-        s->yoff = s->yoff_var = s->ydrift = s->ydrift_var = s->ydrift_cov = 0.0f;
+        s->yoff = s->yoff_var = s->ydrift = s->ydrift_var = s->ydrift_cov = s->yaw_adj = 0.0f;
         s->yoff_on = false; // the horizon is not affected: only learn the heading again
         return;
     }
@@ -34,6 +34,7 @@ void eskf_heading_predict(eskf_t *s, float dt)
         drift_restart(s);
     }
     s->yoff = wrap_pi(s->yoff + s->ydrift * dt);
+    s->yaw_adj = wrap_pi(s->yaw_adj + s->ydrift * dt);
     s->yoff_var += sq(0.02f * DEG) * dt + 2.0f * s->ydrift_cov * dt + s->ydrift_var * sq(dt);
     s->ydrift_cov += s->ydrift_var * dt;
     s->ydrift_var += sq(2.0f * BG_WALK) * dt;
@@ -221,6 +222,7 @@ static void mag_heading_step(eskf_t *s, const float m[3], float interval)
     const bool agrees = s->hb_n < 4 || z * z < 9.0f * (s->yoff_var + s->yoff_abs + var);
     if (ok && (!s->yoff_on || (var < 0.5f * s->yoff_abs && agrees))) {
         s->yoff = -az;
+        s->yaw_adj = wrap_pi(s->yaw_adj + z);
         s->yoff_var = var;
         s->yoff_abs = var;
         s->yoff_on = true;
@@ -236,6 +238,7 @@ static void mag_heading_step(eskf_t *s, const float m[3], float interval)
     if (ok) {
         const float k = 1.0f / (s->yoff_var + var * r_corr), g = s->yoff_var * k, gd = s->ydrift_cov * k;
         s->yoff = wrap_pi(s->yoff + g * z);
+        s->yaw_adj = wrap_pi(s->yaw_adj + g * z);
         s->ydrift = clampf(s->ydrift + gd * z, -0.3f * DEG, 0.3f * DEG);
         s->ydrift_var -= gd * s->ydrift_cov;
         s->ydrift_cov *= 1.0f - g;

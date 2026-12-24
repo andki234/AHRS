@@ -63,7 +63,7 @@ static void start_run(eskf_t *s)
     s->phase = PH_RUN;
     s->tilt_bad = false;
     s->settle_free = false;
-    s->run_t = 0.0f;
+    s->run_t = s->rule_t = 0.0f;
     s->hn = 0;
     s->cT = s->cw2 = s->extra_phi = s->extra_v = 0.0f;
     memset(s->cC, 0, sizeof(s->cC));
@@ -332,7 +332,8 @@ void eskf_motion_align(eskf_t *s)
     const float pitch = -atan2f(fz, fx) - acosf(clampf(fb[0] / r, -1.0f, 1.0f));
     const float gz = sinf(pitch) * fx + cosf(pitch) * fz;
     const float roll = wrap_pi(atan2f(gz, fy) - atan2f(fb[2], fb[1]));
-    if (fabsf(pitch) > 0.8f || fabsf(roll) > 1.2f || fabsf(norm3(fb) - sqrtf(r * r + fy * fy)) > 0.1f * G0) {
+    const float misfit = fabsf(norm3(fb) - sqrtf(r * r + fy * fy));
+    if (!(fabsf(pitch) <= 0.8f && fabsf(roll) <= 1.2f && misfit <= 0.1f * G0)) { // so written, NaN is refused too
         return;
     }
     const float turn = (v1[0] * v2[1] - v1[1] * v2[0]) / (vh2 * T);

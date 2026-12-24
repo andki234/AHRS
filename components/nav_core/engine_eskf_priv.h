@@ -38,6 +38,7 @@ enum { PHI = 0, VEL = 3, POS = 6, BG = 9, BA = 12, WND = 15, DEC = 17, TC = 18, 
 
 // ---- Timing ----
 #define COV_DIV 4                    // samples per covariance step
+#define RULE_DIV (24 * COV_DIV)      // samples between uses of the motion rule
 #define HIST_N 64                    // one entry per covariance step: 0.6 s, for GPS latency
 #define BRIDGE_S 1.2f                // longest loss of IMU data that the filter carries over
 #define COAST_S 30.5f                // 30 s, plus the time in which the next fix was due
@@ -92,7 +93,7 @@ typedef struct {
     // sums since the last covariance step
     float cC[3][3], cf[3], cT, cw2, extra_phi, extra_v;
     uint32_t tick, t_us;
-    float run_t;
+    float run_t, rule_t;          // s since the start, and since the motion rule was last used
 
     // input checks
     float last_g[3], last_a[3], temp_ref, temp_step;
@@ -159,6 +160,7 @@ typedef struct {
     float field, dip_down;        // learned total field and its down part
     bool field_ok;
     float yoff, yoff_var, yoff_abs; // heading = frame azimuth + yoff while !yaw_gps
+    float yaw_adj;                // rad, sum of all heading corrections that did not come from the gyro
     float ydrift, ydrift_var, ydrift_cov; // rate of yoff (gyro bias about down), variance, covariance with yoff
     bool yoff_on, dec_on;
     float mag_rej_t;
@@ -181,6 +183,9 @@ static inline float clampf(float x, float lo, float hi)
 
 static inline float wrap_pi(float a)
 {
+    if (!(fabsf(a) < 1e3f)) { // no real angle, and subtracting would never end
+        return NAN;
+    }
     while (a > PI_F) {
         a -= 2.0f * PI_F;
     }

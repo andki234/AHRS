@@ -212,6 +212,8 @@ void eskf_inject(eskf_t *s)
     }
     if (!s->yaw_gps) {
         s->yoff = wrap_pi(s->yoff - d[PHI + 2]);
+    } else {
+        s->yaw_adj = wrap_pi(s->yaw_adj + d[PHI + 2]);
     }
     s->wind[0] += d[WND];
     s->wind[1] += d[WND + 1];
@@ -261,6 +263,7 @@ void eskf_rotate_frame(eskf_t *s, float a)
             s->P[j][i + 1] = n * x + c * y;
         }
     }
+    s->yaw_adj = wrap_pi(s->yaw_adj + a);
     s->ym_on = false;
     s->anc_on = false;
 }
@@ -403,6 +406,9 @@ void eskf_reset_position(eskf_t *s, const float p[3], float var)
 // Give the azimuth of the frame up. Heading then comes from the compass only, tilt is unaffected.
 void eskf_yaw_release(eskf_t *s)
 {
+    if (s->yaw_gps && isfinite(s->yoff)) { // get() adds yoff again
+        s->yaw_adj = wrap_pi(s->yaw_adj + s->yoff);
+    }
     s->yaw_gps = false;
     s->ym_on = false;
     s->ym_A = s->ym_B = s->ym_I = s->ym_G = s->ym_S = 0.0f;

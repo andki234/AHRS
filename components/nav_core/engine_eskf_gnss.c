@@ -59,15 +59,20 @@ static bool state_at(const eskf_t *s, float age, float v[3], float p[3], float *
     return false;
 }
 
+static void yaw_monitor_start(eskf_t *s, const float vi[3], const float vg[3], float rate)
+{
+    memcpy(s->ym_vi, vi, sizeof(s->ym_vi));
+    memcpy(s->ym_vg, vg, sizeof(s->ym_vg));
+    s->ym_t = 0.0f;
+    s->ym_w = rate;
+    s->ym_on = true;
+}
+
 // Frame azimuth from velocity changes. Needs an acceleration, but no assumption about slip or wind.
 static void yaw_monitor(eskf_t *s, const float vi[3], const float vg[3], float rate, float interval)
 {
     if (!s->ym_on) {
-        memcpy(s->ym_vi, vi, sizeof(s->ym_vi));
-        memcpy(s->ym_vg, vg, sizeof(s->ym_vg));
-        s->ym_t = 0.0f;
-        s->ym_w = rate;
-        s->ym_on = true;
+        yaw_monitor_start(s, vi, vg, rate);
         return;
     }
     s->ym_t += interval;
@@ -91,8 +96,7 @@ static void yaw_monitor(eskf_t *s, const float vi[3], const float vg[3], float r
         s->ym_G = keep * s->ym_G + k * (gx * gx + gy * gy);
         s->ym_S = keep * s->ym_S + 2.0f;
     }
-    s->ym_on = false;
-    yaw_monitor(s, vi, vg, rate, 0.0f); // start the next interval here
+    yaw_monitor_start(s, vi, vg, rate);
 }
 
 // Result of the monitor: angle to turn the frame, its sigma, and if the two velocities fit at all
@@ -118,6 +122,9 @@ static void yaw_adopt(eskf_t *s, float angle, float sigma, const float vg[3], co
     s->wind[0] = s->wind[1] = 0.0f;
     eskf_p_set(s, WND, 2, sq(WIND_SIGMA));
     s->ym_A = s->ym_B = s->ym_I = s->ym_G = s->ym_S = 0.0f;
+    if (!s->yaw_gps && isfinite(s->yoff)) { // get() no longer adds yoff
+        s->yaw_adj = wrap_pi(s->yaw_adj - s->yoff);
+    }
     s->yaw_gps = true;
     s->dec_on = false;
     s->rej_v_t = s->rej_p_t = 0.0f;

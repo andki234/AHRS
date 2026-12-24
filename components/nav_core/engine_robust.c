@@ -157,6 +157,9 @@ static float sq(float x)
 
 static float wrap(float a)
 {
+    if (!(fabsf(a) < 1e3f)) { // no real angle, and subtracting would never end
+        return NAN;
+    }
     while (a > PI_F) {
         a -= 2.0f * PI_F;
     }

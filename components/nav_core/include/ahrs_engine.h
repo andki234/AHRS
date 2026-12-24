@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Common interface for attitude/navigation engines, so they can be compared on identical data.
 // Plain C, float in the fast path, no heap, no ESP-IDF includes. Must build with xtensa GCC and clang.
+// No function here blocks or keeps state of its own: any task may use its own engine. Float, so not for ISRs.
 // Body axes: X forward, Y right, Z down. Navigation axes: north, east, down.
 #pragma once
 
@@ -48,6 +49,8 @@ typedef struct {
     float tilt_sigma_deg;    // honest 1-sigma of the worst of roll and pitch
     bool heading_valid;      // heading is referenced to north, not only relative
     float heading_sigma_deg;
+    float yaw_adjust;        // rad: how much compass and GPS have turned the heading. Yaw in q minus this is the
+                             // gyro alone, which never jumps. 0 from engines that do not report it
     float gyro_bias[3];      // rad/s
     bool nav_valid;          // position and velocity usable
     double lat_deg, lon_deg;
@@ -66,7 +69,7 @@ typedef struct {
     void (*get)(const void *s, ahrs_output_t *out);
 } ahrs_engine_t;
 
-extern const ahrs_engine_t ahrs_engine_baseline; // engine_baseline.c: today's att.c
+extern const ahrs_engine_t ahrs_engine_baseline; // engine_baseline.c: the simple filter in att.c
 
 #ifdef __cplusplus
 }

@@ -4,6 +4,7 @@
 //   dev nees                        consistency over simulated flights: normalised squared errors
 //   dev trace SCENARIO SEED GPS [STEP [FROM [TO]]]
 //   dev extra                       cases the judge does not have: declination, GPS outliers, random garbage
+//   dev gap                         a loss of data counts with its own length, whenever it comes
 //   dev soak HOURS                  long run: covariance health
 #include <stdio.h>
 #include <stdlib.h>
@@ -489,6 +490,40 @@ static int test_extra(void)
     return test_garbage();
 }
 
+static void rest(eskf_t *s, float dt)
+{
+    const ahrs_imu_t m = {dt, {1e-3f * rnd(), 1e-3f * rnd(), 1e-3f * rnd()},
+                          {3e-3f * rnd(), 3e-3f * rnd(), -1.0f + 3e-3f * rnd()}, 25.0f, true};
+    imu(s, &m);
+}
+
+static int test_gap(void)
+{
+    static eskf_t s_s;
+    const float dt = 1.0f / 417.0f, gap = 0.5f;
+    int failed = 0;
+    for (uint32_t phase = 0; phase < RULE_DIV; phase++) {
+        init(&s_s);
+        for (int i = 0; i < 417 * 5; i++) {
+            rest(&s_s, dt);
+        }
+        s_s.settling = s_s.settle_free = true; // as after a fault
+        s_s.settle_t = s_s.rule_t = 0.0f;
+        while (s_s.tick % RULE_DIV != phase) {
+            rest(&s_s, dt);
+        }
+        const float before = s_s.settle_t + s_s.rule_t;
+        rest(&s_s, gap);
+        for (uint32_t i = 0; i < RULE_DIV; i++) {
+            rest(&s_s, dt);
+        }
+        const float counted = s_s.settle_t + s_s.rule_t - before;
+        failed += fabsf(counted - gap - (float)RULE_DIV * dt) > 0.01f;
+    }
+    printf("gap: wrong length in %d of %d phases\n", failed, RULE_DIV);
+    return failed > 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *cmd = argc > 1 ? argv[1] : "jac";
@@ -497,6 +532,9 @@ int main(int argc, char **argv)
     }
     if (strcmp(cmd, "extra") == 0) {
         return test_extra();
+    }
+    if (strcmp(cmd, "gap") == 0) {
+        return test_gap();
     }
     if (strcmp(cmd, "soak") == 0) {
         return test_soak(argc > 2 ? atof(argv[2]) : 1.0);

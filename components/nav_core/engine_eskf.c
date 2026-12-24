@@ -118,7 +118,7 @@ static void imu(void *ctx, const ahrs_imu_t *m)
     s->bad_dt = 0;
     s->unseen = 0;
     s->acc_cal = m->acc_calibrated;
-    const float dt = fminf(m->dt, 1.0f);
+    const float dt = fminf(m->dt, BRIDGE_S); // a longer gap is not bridged
     s->t_us += (uint32_t)(dt * 1e6f + 0.5f);
     s->gps_age = fminf(s->gps_age + dt, 1e6f);
     s->aid_age = fminf(s->aid_age + dt, 1e6f);
@@ -208,8 +208,9 @@ static void imu(void *ctx, const ahrs_imu_t *m)
     }
 
     s->run_t = fminf(s->run_t + dt, 1e6f);
+    s->rule_t += dt;
     s->tick++;
-    const uint32_t k = s->tick % (COV_DIV * 24);
+    const uint32_t k = s->tick % RULE_DIV;
     if (s->tick % COV_DIV == 0) {
         hist_t *h = &s->h[s->hn++ % HIST_N];
         memcpy(h->v, s->v, sizeof(h->v));
@@ -218,17 +219,19 @@ static void imu(void *ctx, const ahrs_imu_t *m)
         h->t_us = s->t_us;
         eskf_cov_predict(s);
     } else if (k == 2) { // between covariance steps, to spread the work
+        const float interval = s->rule_t; // measured: a gap in the data may be part of it
+        s->rule_t = 0.0f;
         eskf_cov_predict(s);
         if (!s->at_rest) {
-            eskf_fuse_motion_rule(s, COV_DIV * 24 * dt);
+            eskf_fuse_motion_rule(s, interval);
         }
         if (s->yoff_on && !s->yaw_gps) {
-            eskf_heading_predict(s, COV_DIV * 24 * dt);
+            eskf_heading_predict(s, interval);
         }
         const float sig = sqrtf(eskf_tilt_var(s)) / DEG;
         s->tilt_bad = s->tilt_bad ? sig > TILT_OK_DEG : sig > TILT_FAIL_DEG;
         if (s->settling) {
-            s->settle_t += COV_DIV * 24 * dt;
+            s->settle_t += interval;
             if (s->settle_free) {
                 if (eskf_gps_fresh(s)) {
                     s->phase = PH_ALIGN;
@@ -331,6 +334,7 @@ static void get(const void *ctx, ahrs_output_t *out)
         const float dq[4] = {cosf(0.5f * yoff), 0.0f, 0.0f, sinf(0.5f * yoff)};
         q_mul(dq, s->q, out->q);
     }
+    out->yaw_adjust = wrap_pi(s->yaw_adj);
     out->heading_sigma_deg = fminf(180.0f, sqrtf(hv) / DEG);
     out->heading_valid = out->heading_sigma_deg < HEADING_VALID_DEG &&
                          (s->yaw_gps || (s->hb_n >= 4 && eskf_tilt_var(s) < sq(2.5f * DEG)));
