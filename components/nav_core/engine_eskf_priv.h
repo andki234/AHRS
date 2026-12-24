@@ -58,7 +58,6 @@ enum { PHI = 0, VEL = 3, POS = 6, BG = 9, BA = 12, WND = 15, DEC = 17, TC = 18, 
 #define LOW_WING 0.08f               // g to the side; in silence that is a low wing on the ground, not a slip
 
 // ---- Speeds, m/s ----
-#define DOUBT_MPS 24.0f              // without GPS our own speed can be far too low: count at least this for the doubt
 #define SLOW_MPS 6.0f                // our own speed when it is known: about to stop
 #define ALIGN_MPS 13.0f              // for alignment in motion and for a first azimuth from the track
 #define USUAL_MPS 48.0f              // before GPS has shown the usual airspeed: the middle of 0 to 300 km/h
@@ -160,7 +159,7 @@ typedef struct {
 
     // yaw from velocity changes: INS against GPS
     bool ym_on;
-    float ym_vi[3], ym_vg[3], ym_w, ym_t, ym_A, ym_B, ym_I, ym_G, ym_S;
+    float ym_vi[3], ym_vg[3], ym_w, ym_t, ym_A, ym_B, ym_I, ym_G, ym_S, ym_T;
     float track_t;
 
     flight_t flight;

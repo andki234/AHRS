@@ -359,7 +359,8 @@ void eskf_fuse_motion_rule(eskf_t *s, float interval)
     for (int i = 0; i < 3; i++) {
         ub[i] = s->C[0][i] * u[0] + s->C[1][i] * u[1] + s->C[2][i] * u[2];
     }
-    const float speed = air && !gps ? fmaxf(norm3(u), DOUBT_MPS) : norm3(u);
+    // The doubt of each rule grows with speed. Our own speed can be far too low, so its uncertainty counts as speed
+    const float speed = sqrtf(sq(norm3(u)) + s->P[VEL][VEL] + s->P[VEL + 1][VEL + 1]);
     // Side force shows a slip and its direction: 0.01 to 0.03 g per degree, depending on aeroplane and speed. On the
     // ground it shows a low wing and says nothing about the motion. If we do not know which, both must fit
     const float side = ground ? 0.0f : s->f_lp[1] / G0;
@@ -391,8 +392,8 @@ void eskf_fuse_motion_rule(eskf_t *s, float interval)
             sig = s->vcruise_ok ? sqrtf(sq(known_sig) + old * (sq(USUAL_SIGMA) - sq(known_sig))) : USUAL_SIGMA;
         }
         eskf_body_velocity_row(s, 0, u, !ground, h);
-        // No aircraft flies backwards: then the filter is wrong and the rule gets its full weight
-        fuse_rule(s, h, mean - ub[0], sig, air && ub[0] < 0.0f ? 0.5f * interval : 60.0f, interval);
+        // Nothing flies backwards: then the filter is wrong and the rule gets its full weight
+        fuse_rule(s, h, mean - ub[0], sig, !ground && ub[0] < 0.0f ? 0.5f * interval : 60.0f, interval);
     }
     eskf_inject(s);
 }
@@ -438,7 +439,7 @@ void eskf_yaw_release(eskf_t *s)
     }
     s->yaw_gps = false;
     s->ym_on = false;
-    s->ym_A = s->ym_B = s->ym_I = s->ym_G = s->ym_S = 0.0f;
+    s->ym_A = s->ym_B = s->ym_I = s->ym_G = s->ym_S = s->ym_T = 0.0f;
     s->track_t = 0.0f;
     eskf_p_set(s, PHI + 2, 1, sq(0.5f * DEG));
     eskf_p_set(s, DEC, 1, sq(DECLINATION_SIGMA));

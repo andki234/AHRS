@@ -235,23 +235,25 @@ void eskf_rest_check(eskf_t *s, const float g[3], const float a[3], float dt)
     }
     const bool quiet = (silent || still) && rate < 0.1f * DEG && fabsf(norm3(am) - 1.0f) < 0.07f &&
                        (!gps || eskf_gps_speed(s) < 0.4f);
-    // Steady braking has constant readings too, but then our horizon and the accelerometer disagree
+    // A side force in silence is a low wing on the ground, because nobody slips without a tremor
+    const bool low_wing = silent && fabsf(am[1]) > LOW_WING;
+    // Steady braking has constant readings too, but then our horizon and the accelerometer disagree. With a low wing
+    // nobody brakes that evenly: then it is the horizon that is wrong
     float ah = 0.0f;
     for (int i = 0; i < 2; i++) {
         ah += sq(s->C[i][0] * am[0] + s->C[i][1] * am[1] + s->C[i][2] * am[2]);
     }
-    const bool level = gps || ah < sq(0.015f) + 6.0f * eskf_tilt_var(s);
+    const bool level = gps || low_wing || ah < sq(0.015f) + 6.0f * eskf_tilt_var(s);
     if (sq(s->v[0]) + sq(s->v[1]) > 1.0f) {
         s->moved = true;
     }
     s->quiet_n = quiet && level ? s->quiet_n + 1 : 0;
     s->at_rest = false;
     // Gliding in calm air is just as silent, for as long as the air is calm. With GPS we must also stay over one place;
-    // without, ask for ten seconds once we have moved. If we may fly, silence proves nothing at all, unless there is a
-    // side force: that is a low wing on the ground, because nobody slips without a tremor.
+    // without, ask for ten seconds once we have moved. If we may fly, silence proves nothing at all, unless a
+    // wing is low.
     const bool slow = sq(s->v[0]) + sq(s->v[1]) < sq(SLOW_MPS) && s->P[VEL][VEL] + s->P[VEL + 1][VEL + 1] < sq(4.0f);
     const bool may_fly = s->flight == FL_AIR || (s->flight == FL_UNSURE && !slow);
-    const bool low_wing = silent && fabsf(am[1]) > LOW_WING;
     const uint32_t wait = gps ? (s->flight == FL_AIR ? 10u : 2u) : (s->moved || may_fly ? 20u : 2u);
     if (s->quiet_n < wait || (may_fly && !gps && !low_wing)) {
         return;

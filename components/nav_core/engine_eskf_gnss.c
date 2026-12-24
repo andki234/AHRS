@@ -82,8 +82,8 @@ static void yaw_monitor(eskf_t *s, const float vi[3], const float vg[3], float r
     if (s->ym_t < 4.0f) {
         const float ix = vi[0] - s->ym_vi[0], iy = vi[1] - s->ym_vi[1];
         const float gx = vg[0] - s->ym_vg[0], gy = vg[1] - s->ym_vg[1];
-        const float var = 2.0f * sq(0.07f) + 0.02f + sq(LEVER_ARM) * (sq(rate) + sq(s->ym_w)) +
-                          sq(G0 * s->ym_t) * fmaxf(sq(0.4f * DEG), 0.3f * eskf_tilt_var(s));
+        const float tilt = sq(G0 * s->ym_t) * fmaxf(sq(0.4f * DEG), 0.3f * eskf_tilt_var(s));
+        const float var = 2.0f * sq(0.07f) + 0.02f + sq(LEVER_ARM) * (sq(rate) + sq(s->ym_w)) + tilt;
         // The size of the change does not depend on azimuth: if it differs, one of the two is wrong
         if (sq(sqrtf(ix * ix + iy * iy) - sqrtf(gx * gx + gy * gy)) > 25.0f * var) {
             s->ym_on = false;
@@ -95,6 +95,7 @@ static void yaw_monitor(eskf_t *s, const float vi[3], const float vg[3], float r
         s->ym_I = keep * s->ym_I + k * (ix * ix + iy * iy);
         s->ym_G = keep * s->ym_G + k * (gx * gx + gy * gy);
         s->ym_S = keep * s->ym_S + 2.0f;
+        s->ym_T = keep * s->ym_T + k * tilt;
     }
     yaw_monitor_start(s, vi, vg, rate);
 }
@@ -107,7 +108,8 @@ static bool yaw_estimate(const eskf_t *s, float *angle, float *sigma)
         return false;
     }
     *angle = atan2f(s->ym_B, s->ym_A);
-    *sigma = 1.0f / sqrtf(s->ym_I);
+    // The tilt error is the same in every comparison, so its part does not shrink with their number
+    *sigma = sqrtf((1.0f + s->ym_T) / s->ym_I);
     const float misfit = s->ym_I + s->ym_G - 2.0f * r;
     return misfit < 3.0f * s->ym_S + 6.0f && r > 0.8f * s->ym_I && r < 1.25f * s->ym_I;
 }
@@ -121,7 +123,7 @@ static void yaw_adopt(eskf_t *s, float angle, float sigma, const float vg[3], co
     eskf_reset_position(s, pg, sq(pos_sigma + 1.0f));
     s->wind[0] = s->wind[1] = 0.0f;
     eskf_p_set(s, WND, 2, sq(WIND_SIGMA));
-    s->ym_A = s->ym_B = s->ym_I = s->ym_G = s->ym_S = 0.0f;
+    s->ym_A = s->ym_B = s->ym_I = s->ym_G = s->ym_S = s->ym_T = 0.0f;
     if (!s->yaw_gps && isfinite(s->yoff)) { // get() no longer adds yoff
         s->yaw_adj = wrap_pi(s->yaw_adj - s->yoff);
     }

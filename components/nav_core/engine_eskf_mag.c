@@ -145,7 +145,7 @@ static void mag_offset_step(eskf_t *s, const float m[3])
                     }
                 }
                 for (int j = 0; j < 3; j++) {
-                    s->Pb[j][j] = fmaxf(s->Pb[j][j], sq(0.01f));
+                    s->Pb[j][j] = fmaxf(s->Pb[j][j], sq(0.015f)); // iron that bends the field looks like an offset too
                 }
             }
             s->hb_n += s->hb_n < 1000;
