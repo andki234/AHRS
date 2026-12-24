@@ -651,7 +651,9 @@ static int selftest(void)
     puts("Largest difference between the truth and a separate integration of the ideal IMU data:");
     bool ok = true;
     for (int i = 0; i < sim_scenario_count(); i++) {
-        ok = selftest_one(i, 5) && ok;
+        if (strncmp(sim_scenario_name(i), "any_log", 7) != 0) { // those need a file from igc.py
+            ok = selftest_one(i, 5) && ok;
+        }
     }
     ok = selftest_sensors() && ok;
     // Known attitude: 30 degrees right bank must give zero error for its own quaternion and 30 for level
