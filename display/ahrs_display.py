@@ -30,6 +30,7 @@ from heading_gyro import HeadingGyro
 from PySide6.QtCore import QRectF, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
+from qt_garbage import collect_in_this_thread
 from settings_dialog import Settings
 from soft_keys import KEYS_H, draw_keys, key_at
 from state import State
@@ -296,6 +297,7 @@ def main():
     args = a.parse_args()
     trace_crashes()
     app = QApplication(sys.argv[:1])
+    collect_in_this_thread(app)
     state, windows = State(), []
     sinks = [state.packet]
     if args.gyro and not args.sim:

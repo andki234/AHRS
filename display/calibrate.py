@@ -12,6 +12,7 @@ import calib_math as cm
 from ahrs_link import ACC_G, GYRO_DPS, SET_CALIB, Calib, Mag, Raw, Reader, encode, pack_calib, unpack_calib
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
+from qt_garbage import collect_in_this_thread
 
 CHUNK = 125         # samples, 0.3 s
 CHUNKS = 5          # 1.5 s of holding still
@@ -301,6 +302,7 @@ def main():
     a.add_argument("--shot", help="save a picture after 5 s and quit")
     args = a.parse_args()
     app = QApplication(sys.argv[:1])
+    collect_in_this_thread(app)
     app.setStyle("Fusion")
     session = Session()
     reader = Reader(args.port, session.packet)

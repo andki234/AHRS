@@ -11,6 +11,7 @@ from ahrs_link import ACC_G, GYRO_DPS, Health, Mag, Raw, Reader, heading
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QApplication, QWidget
+from qt_garbage import collect_in_this_thread
 
 SPAN_S = 10.0
 SCALES = (5, 10, 25, 50, 100, 250, 500)
@@ -201,6 +202,7 @@ def main():
     a.add_argument("--shot", help="save a picture of the window after 6 s and quit")
     args = a.parse_args()
     app = QApplication(sys.argv[:1])
+    collect_in_this_thread(app)
     store = Store()
     reader = Reader(args.port, store.packet)
     reader.start()
