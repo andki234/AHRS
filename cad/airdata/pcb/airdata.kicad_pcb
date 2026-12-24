@@ -94,6 +94,81 @@
 			(outputdirectory "")
 		)
 	)
+	(footprint "airdata:Pressure_block_rev_B"
+		(layer "F.Cu")
+		(uuid "b2984917-78d4-58ec-8e20-b80de9ccd8ad")
+		(at 100 71)
+		(descr "Pressure block and its three hose nipples, 3D models only. No pads. Origin: middle of the block. Fixed with H5 to H8.")
+		(property "Reference" "BLOCK1"
+			(at 0 -1 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "402469cd-5058-59e6-87f0-22413156a15c")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "Pressure_block_rev_B"
+			(at 0 1 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "cbfa24ae-1eb7-5c7d-a067-8a6d8cc30540")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr board_only exclude_from_pos_files exclude_from_bom)
+		(model "${KIPRJMOD}/../block/airdata_block.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+		(model "${KIPRJMOD}/../block/hose_nipple.step"
+			(offset
+				(xyz -14 12 14)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 90 0 0)
+			)
+		)
+		(model "${KIPRJMOD}/../block/hose_nipple.step"
+			(offset
+				(xyz 0 12 14)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 90 0 0)
+			)
+		)
+		(model "${KIPRJMOD}/../block/hose_nipple.step"
+			(offset
+				(xyz 14 12 14)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 90 0 0)
+			)
+		)
+	)
 	(footprint "MountingHole:MountingHole_3.2mm_M3"
 		(layer "F.Cu")
 		(uuid "012989a6-cec4-4df4-a661-f10a65daed7f")

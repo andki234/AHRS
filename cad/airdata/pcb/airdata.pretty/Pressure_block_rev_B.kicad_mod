@@ -1,0 +1,74 @@
+(footprint "Pressure_block_rev_B"
+	(version 20250610)
+	(generator "ahs")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Pressure block and its three hose nipples, 3D models only. No pads. Origin: middle of the block. Fixed with H5 to H8.")
+	(property "Reference" "REF**"
+		(at 0 -1 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "Pressure_block_rev_B"
+		(at 0 1 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr board_only exclude_from_pos_files exclude_from_bom)
+	(model "${KIPRJMOD}/../block/airdata_block.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+	(model "${KIPRJMOD}/../block/hose_nipple.step"
+		(offset
+			(xyz -14 12 14)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 90 0 0)
+		)
+	)
+	(model "${KIPRJMOD}/../block/hose_nipple.step"
+		(offset
+			(xyz 0 12 14)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 90 0 0)
+		)
+	)
+	(model "${KIPRJMOD}/../block/hose_nipple.step"
+		(offset
+			(xyz 14 12 14)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 90 0 0)
+		)
+	)
+)

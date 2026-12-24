@@ -25,7 +25,7 @@ Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 
 | Path | Contents |
 |---|---|
-| `pcb/` | KiCad 10 project: schematic, board, own symbols, footprints and 3D models |
+| `pcb/` | KiCad 10 project: schematic, board, own symbols, footprints and 3D models. The 3D view also shows the block and nipples from `block/` |
 | `block/` | Block and hose nipple: `.sc` (SolidCraft, the source), STEP file, drawing with the threads |
 | `production/` | Files for JLCPCB, schematic as PDF, picture. Made by `python cad/airdata/export.py`: do not edit |
 
