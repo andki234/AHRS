@@ -66,6 +66,7 @@ class State:
         self.lock = threading.Lock()
         self.att = self.health = None
         self.att_time = self.mag_time = -1e9
+        self.mag_heard = -1e9  # the compass answered, even if its field gave no heading
         self.mag_calibrated = False
         self.epoch = 0  # changes whenever gyro yaw starts again
         self.measured = None  # magnetic heading minus gyro yaw, lightly smoothed
@@ -134,6 +135,7 @@ class State:
                     self._compare(self.health, p, now)
                 self.health = p
             elif isinstance(p, Mag) and p.ok and self.att and self.att.mode in VALID:
+                self.mag_heard = now
                 r, t = math.radians(self.att.roll), math.radians(self.att.pitch)
                 up = (-math.sin(r) * math.cos(t), math.sin(t), math.cos(r) * math.cos(t))  # sensor axes
                 h = heading(up, (p.x, p.y, p.z))
@@ -208,7 +210,7 @@ class State:
             if self.att is None or self.att.mode not in VALID or now - self.att_time > STALE_S:
                 return sorted(out, key=importance)  # the horizon itself shows that it is gone
             if now - max(self.mag_time, self.valid_since) > 2.0:
-                out.append("COMPASS LOST")
+                out.append("COMPASS LOST" if now - self.mag_heard > 2.0 else "COMPASS DISTURBED")
             elif self._disturbed() and self.mag_calibrated:
                 out.append("COMPASS DISTURBED")
             if self.att.tilt_sigma > MAX_DOUBT_DEG:

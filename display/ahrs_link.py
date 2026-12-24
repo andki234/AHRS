@@ -37,6 +37,7 @@ _RAW = struct.Struct("<IB")
 _SAMPLE = struct.Struct("<6h")
 GYRO_DPS = 0.0175
 ACC_G = 0.000488
+MIN_LEVEL_GAUSS = 0.08  # less of the field across the horizon gives no direction; the filter has the same limit
 
 
 def crc16(data):
@@ -159,7 +160,7 @@ def heading(acc, mag):
     d = [-v / n for v in acc]
     e = [d[1] * mag[2] - d[2] * mag[1], d[2] * mag[0] - d[0] * mag[2], d[0] * mag[1] - d[1] * mag[0]]
     north_y = e[2] * d[0] - e[0] * d[2]
-    if math.hypot(e[1], north_y) < 0.02:
+    if math.hypot(e[1], north_y) < MIN_LEVEL_GAUSS:
         return None
     return math.degrees(math.atan2(e[1], north_y)) % 360
 

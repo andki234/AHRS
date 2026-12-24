@@ -74,6 +74,9 @@ fun levelAttitude(att: Att, level: Level): Att {
     )
 }
 
+/** Less of the field than this across the horizon gives no direction. In gauss; the filter has the same limit. */
+private const val MIN_LEVEL_GAUSS = 0.08
+
 /** Magnetic heading of the sensor's Y arrow, corrected for tilt; null if undefined. [up] and [mag] in sensor axes. */
 fun magneticHeading(up: DoubleArray, mag: DoubleArray): Double? {
     val n = sqrt(up.sumOf { it * it })
@@ -83,7 +86,7 @@ fun magneticHeading(up: DoubleArray, mag: DoubleArray): Double? {
     val ey = d[2] * mag[0] - d[0] * mag[2]
     val ez = d[0] * mag[1] - d[1] * mag[0]
     val northY = ez * d[0] - ex * d[2]
-    return if (hypot(ey, northY) < 0.02) null else deg(atan2(ey, northY)).mod(360.0)
+    return if (hypot(ey, northY) < MIN_LEVEL_GAUSS) null else deg(atan2(ey, northY)).mod(360.0)
 }
 
 /**
@@ -100,6 +103,7 @@ class State {
     private var gnss: Gnss? = null
     private var attTime = LONG_AGO
     private var magTime = LONG_AGO
+    private var magHeard = LONG_AGO // the compass answered, even if its field gave no heading
     private var measured = 0.0 // magnetic heading minus gyro yaw, lightly smoothed
     private var offset: Double? = null // the same for the heading shown: follows slowly, and not into a disturbance
     private var magYaw = 0.0 // gyro yaw at the last compass sample
@@ -209,6 +213,7 @@ class State {
     private fun mag(p: Mag, now: Double) {
         val a = att ?: return
         if (!p.ok || a.mode !in VALID) return
+        magHeard = now
         val r = rad(a.roll)
         val t = rad(a.pitch)
         val h = magneticHeading(doubleArrayOf(-sin(r) * cos(t), sin(t), cos(r) * cos(t)), p.field) ?: return
@@ -266,7 +271,7 @@ class State {
         // Without attitude the horizon itself shows that it is gone
         if (a != null && since != null && now - attTime <= STALE_S) {
             if (now - max(magTime, since) > 2.0) {
-                out += "COMPASS LOST"
+                out += if (now - magHeard > 2.0) "COMPASS LOST" else "COMPASS DISTURBED"
             } else if (disturbed() && magCalibrated) {
                 out += "COMPASS DISTURBED"
             }

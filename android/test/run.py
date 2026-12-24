@@ -48,6 +48,8 @@ class Board:
         """North and down, with iron that turns with the aircraft, in sensor axes."""
         r, p, y = (math.radians(a) for a in (self.roll, self.pitch, self.yaw))
         n, d = 0.16, 0.48
+        if self.fault == "steep":  # near the limit for a heading
+            n, d = 0.08 + self.rng.gauss(0, 0.004), 0.21
         x = math.cos(p) * math.cos(y) * n - math.sin(p) * d
         yy = (math.sin(r) * math.sin(p) * math.cos(y) - math.cos(r) * math.sin(y)) * n + math.sin(r) * math.cos(p) * d
         z = (math.cos(r) * math.sin(p) * math.cos(y) + math.sin(r) * math.sin(y)) * n + math.cos(r) * math.cos(p) * d
@@ -58,8 +60,9 @@ class Board:
         self.t += STEP_S
         if self.t > self.until:
             self.until = self.t + rng.uniform(1, 12)
-            self.fault = rng.choice(["", "", "", "iron", "fast", "vibration", "doubt", "no mag", "heading", "count",
-                                     "noise", "version", "nan", "restart", "gap", "silent", "still", "still", "no gps"])
+            self.fault = rng.choice(["", "", "", "iron", "steep", "fast", "vibration", "doubt", "no mag", "heading",
+                                     "count", "noise", "version", "nan", "restart", "gap", "silent", "still", "still",
+                                     "no gps"])
             self.turn = rng.choice([0, 0, 3, -3, 12, 25])
             self.mode = 0 if self.fault == "restart" else rng.choice([1, 1, 1, 3, 4] + [2] * (rng.random() < 0.2))
             self.iron = 0.08 if self.fault == "iron" else 0.0

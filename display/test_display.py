@@ -2,6 +2,7 @@
 """Run: .venv/Scripts/python -m unittest discover -s display"""
 import gc
 import math
+import random
 import struct
 import time
 import unittest
@@ -246,6 +247,18 @@ class Shown(unittest.TestCase):
         self.assertIn("COMPASS DISTURBED", s.alarms(now=80))
         self.assertLess(self.straight(s, 80, 20, 0), 2)
         self.assertEqual(s.alarms(now=100), [])
+
+    def test_field_almost_straight_down_gives_no_heading(self):
+        """A bad calibration or a magnet leaves 0.016 gauss level, about as much as the noise (seen 2026-12-24)."""
+        s, rng, seen = Board(), random.Random(1), set()
+        for i in range(30 * 80):
+            now = 10 + i / 80
+            s.packet(self.att(), now)
+            s.packet(Mag(0, 1, 0, 0, 0, 1, rng.gauss(0, 0.004), 0.018 + rng.gauss(0, 0.004), -0.215), now)
+            self.assertIsNone(s.view(now)[2])
+            seen.add(tuple(s.alarms(now=now)))
+        self.assertEqual(seen, {(), ("COMPASS DISTURBED",)}, "it answers, so it is not lost")
+        self.assertEqual(s.alarms(now=now + 0.1), ["COMPASS DISTURBED"])
 
     def test_compass_wins_over_the_gyro_in_long_turns(self):
         s, worst = Board(), 0.0

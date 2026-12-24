@@ -124,7 +124,7 @@ same data and warnings, and have a row of buttons at the bottom. The first pictu
 | `Board sends version …` | Firmware and display do not belong together. Flash the board again |
 | `GPS LOST` | The filter has had no usable GPS for a second. The horizon gets worse in long turns |
 | `COMPASS LOST` | No compass data for 2 seconds |
-| `COMPASS DISTURBED` | In turns the compass and the gyro differ by more than 12°. Look for loudspeakers, steel, magnets and currents nearby. Goes out after half a turn where they agree |
+| `COMPASS DISTURBED` | In turns the compass and the gyro differ by more than 12°. Look for loudspeakers, steel, magnets and currents nearby. Goes out after half a turn where they agree. Also shown, with a cross over the heading, when the field points almost straight down: calibrate again, away from magnets |
 | `HEADING UNCERTAIN` | The filter no longer trusts the heading, or the heading shown is more than 15° from the filter's own |
 | `LINK DATA LOST` | Packets were lost on the way to the PC or the phone |
 
