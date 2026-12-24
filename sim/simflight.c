@@ -138,6 +138,7 @@ struct sim {
     lag_t v, bank, gamma, alpha, beta, cross, yaw_rate, airborne, dv[3];
     double n_bank, n_gamma, n_alpha, n_beta, n_v, n_yaw, n_dv[3];
     double chi, chi_dot;
+    double v_fly, alpha_v, wind_max; // m/s: lift-off speed, speed with 3 degrees of angle of attack, strongest wind
     double ground_pitch, wind[3];
     double w_now[3], f_now[3];
     sim_truth_t tr;
@@ -485,6 +486,130 @@ static void sc_gap(sim_t *s, seg_t *c) { with_fault(s, c, FAULT_GAP); }
 static void sc_gps(sim_t *s, seg_t *c) { with_fault(s, c, FAULT_GPS); }
 static void sc_mag(sim_t *s, seg_t *c) { with_fault(s, c, FAULT_MAG); }
 
+static void phase(sim_t *s, const char *name)
+{
+    s->info.phase[s->info.n_phases++] = (sim_phase_t){name, script_time(s)};
+}
+
+// A light aeroplane through its whole range of speed, 0 to 300 km/h. GPS is lost for good at the phase lost.
+static void low_flight(sim_t *s, seg_t *c, const char *lost)
+{
+    rng_t *r = &s->r_truth;
+    const double kmh = 1.0 / 3.6, lift = uni(r, 50.0, 60.0) * kmh;
+    s->v_fly = lift;
+    s->alpha_v = 26.0;
+    s->wind_max = 7.0;
+    phase(s, "stand");
+    rest(s, c);
+    phase(s, "taxi");
+    taxi(s, c);
+    phase(s, "run");
+    c->power = 1.0;
+    c->v = lift + 2.0;
+    c->v_rate = uni(r, 1.0, 2.0);
+    push(s, c, lift / c->v_rate + 1.0);
+    phase(s, "lift-off");
+    c->gamma = 5.0 * SIM_DEG;
+    c->wind = 1.0;
+    c->v = uni(r, 68.0, 80.0) * kmh;
+    c->v_rate = 0.5;
+    push(s, c, 20.0);
+    phase(s, "climb");
+    c->turb = uni(r, 0.0, 0.7);
+    push(s, c, 60.0);
+    turn(s, c, sign(r) * bank_for(3.0, c->v), 60.0);
+    phase(s, "slow turns");
+    c->gamma = 0.0;
+    c->power = 0.6;
+    const double way = sign(r);
+    turn(s, c, way * bank_for(3.0, c->v), 180.0);
+    turn(s, c, -way * bank_for(6.0, c->v), 90.0);
+    phase(s, "long turn");
+    c->v = 180.0 * kmh;
+    c->v_rate = 1.0;
+    push(s, c, 45.0);
+    turn(s, c, sign(r) * bank_for(3.0, c->v), 240.0);
+    phase(s, "300 km/h");
+    c->power = 1.0;
+    c->v = 300.0 * kmh;
+    push(s, c, 75.0);
+    turn(s, c, sign(r) * bank_for(3.0, c->v), 120.0);
+    phase(s, "approach");
+    c->power = 0.3;
+    c->gamma = -3.0 * SIM_DEG;
+    c->v = lift + 4.0;
+    push(s, c, 90.0);
+    phase(s, "landing");
+    c->turb = 0.0;
+    c->gamma = 0.0;
+    c->wind = 0.0;
+    c->v = lift - 1.0;
+    push(s, c, 8.0);
+    c->v = 0.0;
+    c->v_rate = 2.0;
+    push(s, c, 15.0);
+    phase(s, "stop");
+    push(s, c, 30.0);
+    for (int i = 0; i < s->info.n_phases && lost; i++) {
+        if (strcmp(s->info.phase[i].name, lost) == 0) {
+            const double t = s->info.phase[i].t0 + (strcmp(lost, "run") == 0 ? 3.0 : 20.0);
+            drop(s, t, script_time(s) + 1.0 - t);
+        }
+    }
+}
+
+// Never above 85 km/h: slower than a filter for faster aeroplanes takes for flying
+static void sc_low_only(sim_t *s, seg_t *c)
+{
+    rng_t *r = &s->r_truth;
+    const double kmh = 1.0 / 3.6, lift = 50.0 * kmh, way = sign(r);
+    s->v_fly = lift;
+    s->alpha_v = 26.0;
+    s->wind_max = 8.0;
+    phase(s, "ground");
+    rest(s, c);
+    taxi(s, c);
+    phase(s, "climb");
+    c->power = 1.0;
+    c->v = uni(r, 65.0, 78.0) * kmh;
+    c->v_rate = 1.5;
+    push(s, c, lift / c->v_rate + 1.0);
+    c->gamma = 4.0 * SIM_DEG;
+    c->wind = 1.0;
+    push(s, c, 90.0);
+    phase(s, "straight");
+    c->gamma = 0.0;
+    c->power = 0.6;
+    push(s, c, 180.0);
+    phase(s, "long turn");
+    turn(s, c, way * bank_for(4.0, c->v), 240.0);
+    phase(s, "steep turn");
+    turn(s, c, -way * 35.0 * SIM_DEG, 60.0);
+    phase(s, "smooth glide");
+    c->gamma = -3.0 * SIM_DEG;
+    c->power = 0.0;
+    push(s, c, 150.0);
+    phase(s, "turn after");
+    c->gamma = 0.0;
+    c->power = 0.6;
+    turn(s, c, way * bank_for(4.0, c->v), 120.0);
+    phase(s, "landing");
+    c->power = 0.2;
+    c->gamma = -3.0 * SIM_DEG;
+    c->wind = 0.0;
+    push(s, c, 20.0);
+    c->gamma = 0.0;
+    push(s, c, 5.0);
+    c->v = 0.0;
+    c->v_rate = 2.0;
+    push(s, c, 40.0);
+}
+
+static void sc_low(sim_t *s, seg_t *c) { low_flight(s, c, NULL); }
+static void sc_low_run(sim_t *s, seg_t *c) { low_flight(s, c, "run"); }
+static void sc_low_slow(sim_t *s, seg_t *c) { low_flight(s, c, "slow turns"); }
+static void sc_low_turn(sim_t *s, seg_t *c) { low_flight(s, c, "long turn"); }
+
 static const struct {
     const char *name, *text;
     void (*build)(sim_t *, seg_t *);
@@ -510,6 +635,11 @@ static const struct {
     {"bad_gap", "missing IMU samples, 20 ms to 1 s", sc_gap, true, true},
     {"bad_gps", "GPS jump (even seeds) or slow pull-off (odd)", sc_gps, true, false},
     {"bad_mag", "0.5 gauss disturbance for 30 s", sc_mag, true, true},
+    {"low_full", "slow aeroplane, lift-off at 50-60 km/h, then up to 300 km/h, landing", sc_low, true, true},
+    {"low_run", "the same, GPS lost in the take-off run", sc_low_run, true, false},
+    {"low_slow", "the same, GPS lost in slow turns", sc_low_slow, true, false},
+    {"low_turn", "the same, GPS lost in a long turn at 180 km/h", sc_low_turn, true, false},
+    {"low_only", "slow aeroplane that never flies faster than 85 km/h", sc_low_only, true, true},
     {"bumps", "turbulence with bumps of 5 to 8 g every 15 s", sc_bumps, false, true},
 };
 
@@ -537,10 +667,10 @@ bool sim_scenario_uses_gps(int i, bool gps)
 
 static double target_alpha(const sim_t *s)
 {
-    if (s->v.x < 30.0) {
+    if (s->v.x < s->v_fly - (s->v_fly < 30.0 ? 1.0 : 6.0)) {
         return s->ground_pitch; // standing on its wheels, or in the hand
     }
-    const double a = 3.0 * SIM_DEG * (50.0 * 50.0) / (s->v.x * s->v.x * cos(s->bank.x));
+    const double a = 3.0 * SIM_DEG * (s->alpha_v * s->alpha_v) / (s->v.x * s->v.x * cos(s->bank.x));
     return fmin(a, 12.0 * SIM_DEG);
 }
 
@@ -629,7 +759,7 @@ static void truth_step(sim_t *s, double t)
     rng_t *r = &s->r_truth;
 
     // Pilot and air are never perfectly steady. Gusts move the aircraft and disturb its attitude.
-    const bool air = s->v.x > 36.0;
+    const bool air = s->v.x > s->v_fly;
     const double g = air ? c->turb : 0.0;
     s->n_bank = ou_step(r, s->n_bank, 1.0, 1.5 + 2.0 * (g < 0.5), DT);
     s->n_gamma = ou_step(r, s->n_gamma, 1.0, 4.0, DT);
@@ -935,8 +1065,9 @@ sim_t *sim_open(int scenario, unsigned seed, bool gps)
     }
     s->seed = seed;
     s->gps = gps;
-    // All bad_ scenarios share one flight and one set of sensors, so only the fault differs
-    const unsigned id = strncmp(SCENARIOS[scenario].name, "bad_", 4) == 0 ? 99u : (unsigned)scenario;
+    // All bad_ scenarios share one flight and one set of sensors, so only the fault differs. So do all low_
+    const char *name = SCENARIOS[scenario].name;
+    const unsigned id = strncmp(name, "bad_", 4) == 0 ? 99u : strncmp(name, "low_", 4) == 0 ? 98u : (unsigned)scenario;
     rng_init(&s->r_truth, id, seed, 1);
     rng_init(&s->r_imu, id, seed, 2);
     rng_init(&s->r_mag, id, seed, 3);
@@ -946,6 +1077,9 @@ sim_t *sim_open(int scenario, unsigned seed, bool gps)
     s->info.acc_calibrated = (seed & 1) == 0;
     s->info.mag_calibrated = (seed & 2) == 0;
 
+    s->v_fly = 36.0;
+    s->alpha_v = 50.0;
+    s->wind_max = 12.0;
     seg_t c = ground();
     SCENARIOS[scenario].build(s, &c);
     s->info.t_end = script_time(s);
@@ -967,7 +1101,7 @@ sim_t *sim_open(int scenario, unsigned seed, bool gps)
         s->dv[i] = (lag_t){0.0, 0.0, 6.0};
     }
     s->airborne = (lag_t){c0->wind, 0.0, 0.12};
-    const double wind = uni(r, 0.0, 12.0), from = uni(r, 0.0, 2.0 * SIM_PI);
+    const double wind = uni(r, 0.0, s->wind_max), from = uni(r, 0.0, 2.0 * SIM_PI);
     s->wind[0] = wind * cos(from);
     s->wind[1] = wind * sin(from);
     s->v_cmd = c0->v;

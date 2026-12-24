@@ -338,6 +338,72 @@ static void run_case(const case_t *c, const char *engine, FILE *f, bool trace)
     sim_close(sim);
 }
 
+// ---------- one line for each part of the flight ----------
+
+static double angle_error(double a, double b)
+{
+    const double d = fabs(remainder(a - b, 2.0 * SIM_PI)) / SIM_DEG;
+    return isfinite(d) ? d : 180.0;
+}
+
+static void run_phases(const case_t *c, const char *engine)
+{
+    typedef struct {
+        double n, shown, roll, pitch, tilt, wrong, hazard, head_n, head;
+    } part_t;
+    for (int e = 0; e < N_ENGINES; e++) {
+        if (!engine_wanted(ENGINES[e], engine)) {
+            continue;
+        }
+        run_t run = {0};
+        run_start(&run, ENGINES[e]);
+        part_t part[SIM_MAX_PHASES] = {{0}};
+        sim_t *sim = sim_open(c->scenario, c->seed, c->gps);
+        const sim_info_t *info = sim_info(sim);
+        sim_sample_t s = {0};
+        int now = 0;
+        for (unsigned k = 1; sim_step(sim, &s); k++) {
+            feed(run.e, run.mem, &s);
+            if (k % EVERY != 0) {
+                continue;
+            }
+            while (now + 1 < info->n_phases && s.t >= info->phase[now + 1].t0) {
+                now++;
+            }
+            ahrs_output_t o = {0};
+            run.e->get(run.mem, &o);
+            part_t *p = &part[now];
+            p->n++;
+            if (!shown(&o)) {
+                continue;
+            }
+            const double q[4] = {(double)o.q[0], (double)o.q[1], (double)o.q[2], (double)o.q[3]};
+            const double tilt = tilt_error(&s.truth, o.q);
+            p->shown++;
+            p->tilt = fmax(p->tilt, tilt);
+            p->roll = fmax(p->roll, angle_error(atan2(2.0 * (q[2] * q[3] + q[0] * q[1]),
+                                                      1.0 - 2.0 * (q[1] * q[1] + q[2] * q[2])), s.truth.roll));
+            p->pitch = fmax(p->pitch, angle_error(asin(fmin(1.0, fmax(-1.0, 2.0 * (q[0] * q[2] - q[1] * q[3])))),
+                                                  s.truth.pitch));
+            p->wrong += tilt > 5.0;
+            p->hazard += tilt > 5.0 && !((double)o.tilt_sigma_deg >= tilt / 3.0);
+            if (o.heading_valid) {
+                p->head_n++;
+                p->head = fmax(p->head, heading_error(&s.truth, o.q));
+            }
+        }
+        for (int i = 0; i < info->n_phases; i++) {
+            const part_t *p = &part[i];
+            const double step = EVERY / SIM_RATE_HZ;
+            printf("%s,%d,%u,%s,%s,%d,%.2f,%.4f,%.3f,%.3f,%.3f,%.2f,%.2f,%.4f,%.2f\n", sim_scenario_name(c->scenario), c->gps,
+                   c->seed, run.e->name, info->phase[i].name, info->mag_calibrated, p->n * step, ratio(p->shown, p->n),
+                   p->roll, p->pitch, p->tilt, p->wrong * step, p->hazard * step, ratio(p->head_n, p->n), p->head);
+        }
+        sim_close(sim);
+        run_end(&run);
+    }
+}
+
 // ---------- self-test: integrate the ideal IMU data separately and compare with the truth ----------
 
 static void mat_mul(const double a[3][3], const double b[3][3], double o[3][3])
@@ -682,13 +748,14 @@ static int usage(void)
     puts("judge [--quick] [--final] [--seeds N] [--jobs N] [--out DIR] [--engine NAME] "
          "[--scenario NAME] [--gps 0|1] [--seed N]\n"
          "judge --scenario NAME --engine NAME --seed N [--gps 0|1] --csv    time trace on standard output\n"
+         "judge --scenario low_... --engine NAME --seed N [--gps 0|1] --phases    see phases.py\n"
          "judge --selftest | --list");
     return 2;
 }
 
 int main(int argc, char **argv)
 {
-    bool quick = false, final = false, csv = false;
+    bool quick = false, final = false, csv = false, phases = false;
     int seeds = 0, jobs = MAX_JOBS, gps_only = -1, only = -1, shard = -1;
     unsigned seed = 0;
     const char *engine = NULL, *scenario = NULL, *out = "sim/out";
@@ -700,6 +767,8 @@ int main(int argc, char **argv)
             final = true;
         } else if (strcmp(a, "--csv") == 0) {
             csv = true;
+        } else if (strcmp(a, "--phases") == 0) {
+            phases = true;
         } else if (strcmp(a, "--selftest") == 0) {
             return selftest();
         } else if (strcmp(a, "--list") == 0) {
@@ -747,12 +816,17 @@ int main(int argc, char **argv)
         fprintf(stderr, "no scenario %s, see --list\n", scenario);
         return 2;
     }
-    if (csv) {
+    if (csv || phases) {
         if (only < 0 || !engine) {
             return usage();
         }
         const bool g = gps_only < 0 ? sim_scenario_uses_gps(only, true) : gps_only == 1;
-        run_case(&(case_t){only, g, seed ? seed : 1}, engine, NULL, true);
+        const case_t c = {only, g, seed ? seed : 1};
+        if (phases) {
+            run_phases(&c, engine);
+        } else {
+            run_case(&c, engine, NULL, true);
+        }
         return 0;
     }
 

@@ -14,6 +14,7 @@ extern "C" {
 #define SIM_PI 3.14159265358979323846
 #define SIM_DEG (SIM_PI / 180.0)
 #define SIM_MAX_DROPS 6
+#define SIM_MAX_PHASES 16
 
 typedef struct {
     double r[3][3];       // body to NED
@@ -39,11 +40,18 @@ typedef struct {
 } sim_span_t;
 
 typedef struct {
+    const char *name;
+    double t0; // it lasts until the next one
+} sim_phase_t;
+
+typedef struct {
     double t_eval; // errors count from here
     double t_end;
     bool acc_calibrated, mag_calibrated;
     int n_drops;
     sim_span_t drop[SIM_MAX_DROPS]; // deliberate GPS dropouts
+    int n_phases;
+    sim_phase_t phase[SIM_MAX_PHASES]; // parts of the flight, in the low_ scenarios only
 } sim_info_t;
 
 typedef struct sim sim_t;
