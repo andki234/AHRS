@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sim"))
-import hostcc  # noqa: E402
+import hostcc  # noqa: E402  the path is set above
 
 N = 48
 # text, case, most hazardous flights allowed for eskf and robust; None: known weakness, only shown

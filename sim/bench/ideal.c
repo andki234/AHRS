@@ -18,10 +18,11 @@
 
 enum { PHI, VEL = 3, POS = 6, GB = 9, GM = 12, GS = 21, GT = 24, AB = 27, AM = 30, VRE = 39, AT = 42, HARD = 45,
        SOFT = 48, EP = 57, EV = 60, LEV = 63, WIND = 66, V = 68, AL, BE, DV, N = 74 };
+#define MAX_ERR 400000
 #define TRUNC 0.88 // standard deviation left after typ() cuts the tails at 2 sigma
 
-static double P[N][N], x[N], xt[N]; // covariance, estimate, truth; attitude, velocity and position are errors
-static int model;
+static double s_p[N][N], s_x[N], s_xt[N]; // covariance, estimate, truth; attitude, velocity and position are errors
+static int s_model;
 
 typedef struct {
     int n, i[40];
@@ -41,18 +42,18 @@ static void update(const row_t *r, double noise, double sigma)
     for (int k = 0; k < N; k++) {
         ph[k] = 0.0;
         for (int j = 0; j < r->n; j++) {
-            ph[k] += P[k][r->i[j]] * r->h[j];
+            ph[k] += s_p[k][r->i[j]] * r->h[j];
         }
     }
     for (int j = 0; j < r->n; j++) {
         s += ph[r->i[j]] * r->h[j];
-        innov -= r->h[j] * (x[r->i[j]] - xt[r->i[j]]);
+        innov -= r->h[j] * (s_x[r->i[j]] - s_xt[r->i[j]]);
     }
     for (int k = 0; k < N; k++) {
-        x[k] += ph[k] / s * innov;
+        s_x[k] += ph[k] / s * innov;
         const double g = ph[k] / s;
         for (int j = 0; j < N; j++) {
-            P[k][j] -= g * ph[j];
+            s_p[k][j] -= g * ph[j];
         }
     }
 }
@@ -60,21 +61,21 @@ static void update(const row_t *r, double noise, double sigma)
 static void prior(int i, double mean, double sigma)
 {
     for (int k = 0; k < N; k++) {
-        P[i][k] = P[k][i] = 0.0;
+        s_p[i][k] = s_p[k][i] = 0.0;
     }
-    P[i][i] = sigma * sigma;
-    x[i] = mean;
+    s_p[i][i] = sigma * sigma;
+    s_x[i] = mean;
 }
 
 static void ou(int i, double sigma, double tau, double dt)
 {
     const double a = exp(-dt / tau);
     for (int k = 0; k < N; k++) {
-        P[i][k] *= a;
-        P[k][i] *= a;
+        s_p[i][k] *= a;
+        s_p[k][i] *= a;
     }
-    P[i][i] += sigma * sigma * (1.0 - a * a);
-    x[i] *= a;
+    s_p[i][i] += sigma * sigma * (1.0 - a * a);
+    s_x[i] *= a;
 }
 
 // m = [a x] : m * b = a x b
@@ -88,30 +89,30 @@ static double rise_of(const sim_t *s, double t) { return s->warm * (1.0 - exp(-t
 
 static void read_truth(const sim_t *s)
 {
-    memset(xt, 0, sizeof(xt));
+    memset(s_xt, 0, sizeof(s_xt));
     for (int i = 0; i < 3; i++) {
-        xt[GB + i] = s->gb[i];
-        xt[GS + i] = s->gsens[i];
-        xt[GT + i] = s->gtc[i];
-        xt[AB + i] = s->ab[i];
-        xt[VRE + i] = s->vre[i];
-        xt[AT + i] = s->atc[i];
-        xt[HARD + i] = s->hard[i];
-        xt[EP + i] = s->gnss_err[i];
-        xt[EV + i] = s->gnss_verr[i];
-        xt[LEV + i] = s->lever[i];
-        xt[DV + i] = s->dv[i].x;
+        s_xt[GB + i] = s->gb[i];
+        s_xt[GS + i] = s->gsens[i];
+        s_xt[GT + i] = s->gtc[i];
+        s_xt[AB + i] = s->ab[i];
+        s_xt[VRE + i] = s->vre[i];
+        s_xt[AT + i] = s->atc[i];
+        s_xt[HARD + i] = s->hard[i];
+        s_xt[EP + i] = s->gnss_err[i];
+        s_xt[EV + i] = s->gnss_verr[i];
+        s_xt[LEV + i] = s->lever[i];
+        s_xt[DV + i] = s->dv[i].x;
         for (int j = 0; j < 3; j++) {
-            xt[GM + 3 * i + j] = s->gmat[i][j] - (i == j);
-            xt[AM + 3 * i + j] = s->amat[i][j] - (i == j);
-            xt[SOFT + 3 * i + j] = s->soft[i][j] - (i == j);
+            s_xt[GM + 3 * i + j] = s->gmat[i][j] - (i == j);
+            s_xt[AM + 3 * i + j] = s->amat[i][j] - (i == j);
+            s_xt[SOFT + 3 * i + j] = s->soft[i][j] - (i == j);
         }
     }
-    xt[WIND] = s->wind[0];
-    xt[WIND + 1] = s->wind[1];
-    xt[V] = s->v.x - 50.0;
-    xt[AL] = s->alpha.x - (model == 2 ? target_alpha(s) : 3.0 * SIM_DEG);
-    xt[BE] = s->beta.x;
+    s_xt[WIND] = s->wind[0];
+    s_xt[WIND + 1] = s->wind[1];
+    s_xt[V] = s->v.x - 50.0;
+    s_xt[AL] = s->alpha.x - (s_model == 2 ? target_alpha(s) : 3.0 * SIM_DEG);
+    s_xt[BE] = s->beta.x;
 }
 
 // Sensor errors as rows: gyro (rad/s) and accelerometer (g) error per unit of each parameter, axis i
@@ -139,7 +140,7 @@ static double dot_err(const row_t *r)
 {
     double e = 0.0;
     for (int j = 0; j < r->n; j++) {
-        e += r->h[j] * (x[r->i[j]] - xt[r->i[j]]);
+        e += r->h[j] * (s_x[r->i[j]] - s_xt[r->i[j]]);
     }
     return e;
 }
@@ -162,10 +163,10 @@ static void propagate(const sim_t *s, double t, double dt, const double R[3][3],
         for (int k = 0; k < N; k++) {
             gp[i][k] = ap[i][k] = 0.0;
             for (int j = 0; j < g[i].n; j++) {
-                gp[i][k] += g[i].h[j] * P[g[i].i[j]][k];
+                gp[i][k] += g[i].h[j] * s_p[g[i].i[j]][k];
             }
             for (int j = 0; j < a[i].n; j++) {
-                ap[i][k] += a[i].h[j] * P[a[i].i[j]][k];
+                ap[i][k] += a[i].h[j] * s_p[a[i].i[j]][k];
             }
         }
     }
@@ -174,9 +175,9 @@ static void propagate(const sim_t *s, double t, double dt, const double R[3][3],
             D[i][k] = D[3 + i][k] = 0.0;
             for (int j = 0; j < 3; j++) {
                 D[i][k] -= dt * R[i][j] * gp[j][k];
-                D[3 + i][k] -= dt * (X[i][j] * P[PHI + j][k] + SIM_G * R[i][j] * ap[j][k]);
+                D[3 + i][k] -= dt * (X[i][j] * s_p[PHI + j][k] + SIM_G * R[i][j] * ap[j][k]);
             }
-            D[6 + i][k] = dt * P[VEL + i][k];
+            D[6 + i][k] = dt * s_p[VEL + i][k];
         }
     }
     // E = D (F dt)'
@@ -201,22 +202,22 @@ static void propagate(const sim_t *s, double t, double dt, const double R[3][3],
     }
     for (int m = 0; m < 9; m++) {
         for (int k = 0; k < N; k++) {
-            P[m][k] += D[m][k];
-            P[k][m] += D[m][k];
+            s_p[m][k] += D[m][k];
+            s_p[k][m] += D[m][k];
         }
     }
     for (int m = 0; m < 9; m++) {
         for (int k = 0; k < 9; k++) {
-            P[m][k] += 0.5 * (E[m][k] + E[k][m]);
+            s_p[m][k] += 0.5 * (E[m][k] + E[k][m]);
         }
     }
     const double gn = 3.8e-3 * SIM_DEG * sqrt(0.5 * SIM_RATE_HZ), an1 = 75e-6 * sqrt(0.5 * SIM_RATE_HZ);
     const double gq = 0.0175 * SIM_DEG, aq = 0.000244;
     for (int i = 0; i < 3; i++) {
-        P[PHI + i][PHI + i] += (gn * gn + gq * gq / 12.0) * DT * dt;
-        P[VEL + i][VEL + i] += (an1 * an1 + aq * aq / 12.0) * SIM_G * SIM_G * DT * dt;
-        P[GB + i][GB + i] += 1e-6 * SIM_DEG * SIM_DEG * dt;
-        P[AB + i][AB + i] += 25e-12 * dt;
+        s_p[PHI + i][PHI + i] += (gn * gn + gq * gq / 12.0) * DT * dt;
+        s_p[VEL + i][VEL + i] += (an1 * an1 + aq * aq / 12.0) * SIM_G * SIM_G * DT * dt;
+        s_p[GB + i][GB + i] += 1e-6 * SIM_DEG * SIM_DEG * dt;
+        s_p[AB + i][AB + i] += 25e-12 * dt;
     }
     // air
     const seg_t *c = &s->seg[s->iseg];
@@ -224,7 +225,7 @@ static void propagate(const sim_t *s, double t, double dt, const double R[3][3],
     const bool slip = fabs(s->beta.x) > 3.0 * SIM_DEG * (1.0 + 2.0 * tb) || c->beta != 0.0;
     const double sd = 0.01 + 0.12 * c->hand, td = c->hand > 0.0 ? 0.3 : 1.5;
     ou(V, 8.0, 60.0, dt);
-    ou(AL, model == 2 ? (0.2 + tb) * SIM_DEG : 2.0 * SIM_DEG, model == 2 ? 1.5 : 20.0, dt);
+    ou(AL, s_model == 2 ? (0.2 + tb) * SIM_DEG : 2.0 * SIM_DEG, s_model == 2 ? 1.5 : 20.0, dt);
     ou(BE, (0.3 + 2.0 * tb + (slip ? 10.0 : 0.0)) * SIM_DEG, 1.5, dt);
     ou(DV, sd + 0.35 * tb, td, dt);
     ou(DV + 1, sd + 0.35 * tb, td, dt);
@@ -240,7 +241,7 @@ static void motion(const sim_t *s, bool hand)
     const bool air = !hand && (s->v.x > 30.0 && (s->airborne.x > 1e-4 || fabs(s->gamma.x) > 1e-5));
     if (air && !was_air) {
         prior(V, 0.0, 8.0);
-        prior(AL, 0.0, (model == 2 ? 3.0 : 2.0) * SIM_DEG); // rotation from the ground attitude
+        prior(AL, 0.0, (s_model == 2 ? 3.0 : 2.0) * SIM_DEG); // rotation from the ground attitude
         prior(BE, 0.0, 0.5 * SIM_DEG);
     }
     was_air = air;
@@ -253,7 +254,7 @@ static void motion(const sim_t *s, bool hand)
         }
         return;
     }
-    if (model == 0) {
+    if (s_model == 0) {
         return;
     }
     if (hand) {
@@ -283,7 +284,7 @@ static void motion(const sim_t *s, bool hand)
     }
     const double ca = cos(s->alpha.x), sa = sin(s->alpha.x), cb = cos(s->beta.x), sb = sin(s->beta.x), v = s->v.x;
     const double d[3] = {cb * ca, sb, cb * sa}, db[3] = {-sb * ca, cb, -sb * sa}, da[3] = {-cb * sa, 0.0, cb * ca};
-    const double dadv = model == 2 ? -2.0 * target_alpha(s) / v : 0.0;
+    const double dadv = s_model == 2 ? -2.0 * target_alpha(s) / v : 0.0;
     for (int i = 0; i < 3; i++) {
         row_t r = {0};
         for (int j = 0; j < 3; j++) {
@@ -322,7 +323,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--gps")) {
             gps = atoi(argv[i + 1]);
         } else if (!strcmp(argv[i], "--model")) {
-            model = atoi(argv[i + 1]);
+            s_model = atoi(argv[i + 1]);
         }
     }
     if (scenario < 0 || strncmp(sim_scenario_name(scenario), "bad_", 4) == 0 || !sim_scenario_uses_gps(scenario, gps)) {
@@ -370,8 +371,11 @@ int main(int argc, char **argv)
     sim_sample_t o = {0};
     double Rm[3][3] = {{0}}, wm[3] = {0}, fm[3] = {0}, t = 0.0;
     int m = 0, tick = 0, n = 0, ndrop = 0;
-    double *err = malloc(sizeof(double) * 400000), se = 0.0,
-           sp = 0.0, drop_err[SIM_MAX_DROPS] = {0}, drop_sig[SIM_MAX_DROPS] = {0};
+    double *err = malloc(sizeof(double) * MAX_ERR), se = 0.0, sp = 0.0;
+    double drop_err[SIM_MAX_DROPS] = {0}, drop_sig[SIM_MAX_DROPS] = {0};
+    if (!err) {
+        abort();
+    }
     struct { sim_truth_t tr; double t; } snap[2] = {0};
     double fix = s->next_fix;
     for (int k = 0;; k++) {
@@ -391,10 +395,10 @@ int main(int argc, char **argv)
             acc_row(&a, i, o.truth.f, rise, s->power);
             double tw = o.truth.w[i], tf = o.truth.f[i]; // what the sensor would read without noise
             for (int j = 0; j < g.n; j++) {
-                tw += g.h[j] * xt[g.i[j]];
+                tw += g.h[j] * s_xt[g.i[j]];
             }
             for (int j = 0; j < a.n; j++) {
-                tf += a.h[j] * xt[a.i[j]];
+                tf += a.h[j] * s_xt[a.i[j]];
             }
             dw[i] = (double)o.imu.gyro[i] - tw - dot_err(&g);
             df[i] = (double)o.imu.acc[i] - tf - dot_err(&a);
@@ -413,14 +417,14 @@ int main(int argc, char **argv)
         for (int i = 0; i < 3; i++) {
             dv[i] = 0.0;
             for (int j = 0; j < 3; j++) {
-                dv[i] += -X[i][j] * x[PHI + j] + SIM_G * o.truth.r[i][j] * df[j];
+                dv[i] += -X[i][j] * s_x[PHI + j] + SIM_G * o.truth.r[i][j] * df[j];
             }
         }
         for (int i = 0; i < 3; i++) {
-            x[POS + i] += DT * x[VEL + i];
-            x[VEL + i] += DT * dv[i];
+            s_x[POS + i] += DT * s_x[VEL + i];
+            s_x[VEL + i] += DT * dv[i];
             for (int j = 0; j < 3; j++) {
-                x[PHI + i] += DT * o.truth.r[i][j] * dw[j];
+                s_x[PHI + i] += DT * o.truth.r[i][j] * dw[j];
             }
         }
         m++;
@@ -452,13 +456,13 @@ int main(int argc, char **argv)
             }
             for (int i = 0; i < 3; i++) {
                 row_t r = {0};
-                double z = (double)o.mag.field[i] - b[i] - xt[HARD + i];
+                double z = (double)o.mag.field[i] - b[i] - s_xt[HARD + i];
                 add(&r, HARD + i, 1.0);
                 for (int j = 0; j < 3; j++) {
                     add(&r, SOFT + 3 * i + j, b[j]);
                     add(&r, PHI + j,
                         o.truth.r[0][i] * Xe[0][j] + o.truth.r[1][i] * Xe[1][j] + o.truth.r[2][i] * Xe[2][j]);
-                    z -= xt[SOFT + 3 * i + j] * b[j];
+                    z -= s_xt[SOFT + 3 * i + j] * b[j];
                 }
                 update(&r, z, 0.0035);
             }
@@ -479,7 +483,7 @@ int main(int argc, char **argv)
             }
             for (int i = 0; i < 3; i++) {
                 row_t r = {0}, v = {0};
-                double zp = mp[i] - xt[EP + i], zv = (double)o.gnss.vel_ned[i] - u->vel[i] - xt[EV + i];
+                double zp = mp[i] - s_xt[EP + i], zv = (double)o.gnss.vel_ned[i] - u->vel[i] - s_xt[EV + i];
                 add(&r, POS + i, 1.0);
                 add(&r, VEL + i, -a);
                 add(&r, EP + i, 1.0);
@@ -492,8 +496,8 @@ int main(int argc, char **argv)
                     add(&v, PHI + j, a * X[i][j]); // back to the time of the fix
                     add(&v, AB + j, a * SIM_G * o.truth.r[i][j]);
                     add(&r, PHI + j, -0.5 * a * a * X[i][j]);
-                    zp -= u->r[i][j] * xt[LEV + j];
-                    zv -= rw * xt[LEV + j];
+                    zp -= u->r[i][j] * s_xt[LEV + j];
+                    zv -= rw * s_xt[LEV + j];
                 }
                 update(&r, zp, 0.1);
                 update(&v, zv, i < 2 ? 0.04 : 0.06);
@@ -503,24 +507,27 @@ int main(int argc, char **argv)
             motion(s, hand);
         }
         // like an engine
-        if (k % 4 == 3 && t >= s->info.t_eval && P[PHI][PHI] + P[PHI + 1][PHI + 1] < 9.0 * SIM_DEG * SIM_DEG) {
+        if (k % 4 == 3 && t >= s->info.t_eval && s_p[PHI][PHI] + s_p[PHI + 1][PHI + 1] < 9.0 * SIM_DEG * SIM_DEG) {
             // that shows nothing before its own sigma is below 3 degrees
-            const double e2 = x[PHI] * x[PHI] + x[PHI + 1] * x[PHI + 1];
+            const double e2 = s_x[PHI] * s_x[PHI] + s_x[PHI + 1] * s_x[PHI + 1];
             se += e2;
-            sp += P[PHI][PHI] + P[PHI + 1][PHI + 1];
+            sp += s_p[PHI][PHI] + s_p[PHI + 1][PHI + 1];
+            if (n == MAX_ERR) {
+                abort();
+            }
             err[n++] = sqrt(e2) / SIM_DEG;
         }
         if (ndrop < s->info.n_drops && t >= s->info.drop[ndrop].t1) {
-            drop_err[ndrop] = hypot(x[POS], x[POS + 1]);
-            drop_sig[ndrop++] = sqrt(P[POS][POS] + P[POS + 1][POS + 1]);
+            drop_err[ndrop] = hypot(s_x[POS], s_x[POS + 1]);
+            drop_sig[ndrop++] = sqrt(s_p[POS][POS] + s_p[POS + 1][POS + 1]);
         }
     }
     if (n == 0) { // never good enough to show
-        printf("%s,%u,%d,%d,-1,-1,-1,-1\n", sim_scenario_name(scenario), seed, gps, model);
+        printf("%s,%u,%d,%d,-1,-1,-1,-1\n", sim_scenario_name(scenario), seed, gps, s_model);
         return 0;
     }
     qsort(err, (size_t)n, sizeof(*err), by_value);
-    printf("%s,%u,%d,%d,%.4f,%.4f,%.4f,%.4f", sim_scenario_name(scenario), seed, gps, model, sqrt(sp / n) / SIM_DEG,
+    printf("%s,%u,%d,%d,%.4f,%.4f,%.4f,%.4f", sim_scenario_name(scenario), seed, gps, s_model, sqrt(sp / n) / SIM_DEG,
            sqrt(se / n) / SIM_DEG, err[(int)(0.95 * (n - 1))], err[n - 1]);
     for (int i = 0; i < ndrop; i++) {
         printf(",%.0f:%.2f:%.2f", s->info.drop[i].t1 - s->info.drop[i].t0, drop_err[i], drop_sig[i]);

@@ -680,6 +680,9 @@ static void run_case(const par_t p, pair_t *res, bool trace)
     void *mem[2];
     for (int i = 0; i < 2; i++) {
         mem[i] = malloc(ENG[i]->state_size);
+        if (!mem[i]) {
+            abort();
+        }
         memset(mem[i], 0xA5, ENG[i]->state_size);
         ENG[i]->init(mem[i]);
     }

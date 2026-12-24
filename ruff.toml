@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Rules for the Python code. Run with tools/lint.py --py
 line-length = 120
-extend-exclude = ["build", "managed_components", "sim/bench"]  # generated, or other projects' code
+extend-exclude = ["build", "managed_components", "sim/bench/third_party"]  # generated, or others' code
 
 [lint]
 # E, W: PEP 8. F: errors such as unused or unknown names. B: likely bugs. I: import order.

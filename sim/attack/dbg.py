@@ -7,7 +7,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sim"))
-import hostcc  # noqa: E402
+import hostcc  # noqa: E402  the path is set above
 
 # (engine, old text, new text); every old text must occur exactly once
 PATCHES = {

@@ -2,6 +2,9 @@
 Checks: >
   -*,
   bugprone-*,
+  clang-diagnostic-*,
+  cppcoreguidelines-init-variables,
+  misc-no-recursion,
   clang-analyzer-*,
   performance-*,
   portability-*,
@@ -12,6 +15,7 @@ Checks: >
   readability-misleading-indentation,
   readability-non-const-parameter,
   readability-redundant-declaration,
+  -clang-diagnostic-missing-multilib,
   -bugprone-easily-swappable-parameters,
   -bugprone-narrowing-conversions,
   -bugprone-branch-clone,

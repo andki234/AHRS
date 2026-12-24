@@ -20,8 +20,16 @@ Every run also writes `results.csv` (one line per flight and engine) in the outp
 
 **Engine authors: do not look at `--final` while tuning.** Its seeds are only worth something if they are unseen.
 
-A new engine `X` needs `engine_X.c` and an entry under `#ifdef HAVE_X` in `judge.c`. Files in `nav_core` that do not
+A new engine `X` needs `engine_X.c` (and `engine_X_part.c` if it is large) and an entry under `#ifdef HAVE_X` in `judge.c`. Files in `nav_core` that do not
 start with `engine_` are linked into every build.
+
+## Folders
+
+| Folder | Contents |
+|---|---|
+| `attack/` | Search for flights that fool the engines; `regress.py` repeats the ones found; `fuzz.c` feeds garbage |
+| `bench/` | Comparison with PX4, ArduPilot, VQF and an ideal filter |
+| `dev_eskf/`, `dev_robust/` | Tests and traces that reach into one engine; `test/host/run.py` runs two of them |
 
 ## Reading the table
 

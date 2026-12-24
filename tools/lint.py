@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOOLS = pathlib.Path("C:/Espressif/tools")
-SKIP = ("sim/bench/",)  # other projects' code
+SKIP = ("sim/bench/third_party/", "sim/bench/shim_")  # other projects' code
 
 
 def newest(pattern):
@@ -62,10 +62,11 @@ def lint_c(files):
     common = ["--target=xtensa-esp32s3-elf", "-mcpu=esp32s3", "-std=gnu23", "-Wall", "-Wextra",
               *(a for d in system for a in ("-isystem", d))]
     firmware = firmware_flags()
-    plain = [f"-I{ROOT / 'components/nav_core/include'}", f"-I{ROOT / 'sim'}"]
+    plain = [f"-I{ROOT / d}" for d in ("components/nav_core/include", "components/link/include",
+                                       "components/calib/include", "sim", "test/cases")]
 
     root = "/".join(re.escape(p) for p in ROOT.parts[1:]).replace("/", r"[/\\]")
-    ours = root + r"[/\\](components|main|sim|test)[/\\]"
+    ours = root + r"[/\\](components|main|sim|test[/\\](cases|host|target[/\\]main))[/\\]"
 
     def check(path):
         r = subprocess.run([tidy, "--quiet", f"--header-filter={ours}", str(path), "--", *common,

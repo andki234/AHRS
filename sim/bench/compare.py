@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Every engine and the ideal filter on the same flights, on seeds nobody tuned on.
 
-  python sim/bench/compare.py [--first 6001] [--count 12] [--only-table]
+  Usage: .venv/Scripts/python sim/bench/compare.py [--first 6001] [--count 12] [--only-table]
 
 Needs sim/out/bench/judge.exe from "sim/run.py --bench". Results: sim/out/bench/compare/{engines,ideal}.csv.
 """
@@ -16,7 +16,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import hostcc  # noqa: E402
+import hostcc  # noqa: E402  the path is set above
 
 OUT = hostcc.ROOT / "sim/out/bench"
 DIR = OUT / "compare"
@@ -34,7 +34,8 @@ def run(first, count):
     if hostcc.build(ideal, [str(HERE / "ideal.c")]):
         sys.exit("build failed")
     seeds = range(first, first + count)
-    names = subprocess.run([str(OUT / "judge.exe"), "--list"], capture_output=True, text=True).stdout
+    names = subprocess.run([str(OUT / "judge.exe"), "--list"], capture_output=True, text=True,
+                           check=True).stdout
     scen = [s for s in SCENARIOS if s in names]
 
     def engine(job):
@@ -42,7 +43,7 @@ def run(first, count):
         d = DIR / f"{sc}_{seed}"
         d.mkdir(exist_ok=True)
         subprocess.run([str(OUT / "judge.exe"), "--scenario", sc, "--seed", str(seed), "--jobs", "1", "--out", str(d)],
-                       capture_output=True)
+                       capture_output=True, check=True)
         with open(d / "results.csv") as f:
             rows = list(csv.DictReader(f))
         for f in d.iterdir():
@@ -52,11 +53,12 @@ def run(first, count):
 
     def bound(job):
         sc, seed, gps, model = job
-        return subprocess.run([str(ideal), "--scenario", sc, "--seed", str(seed), "--gps", str(gps), "--model", str(model)],
-                              capture_output=True, text=True).stdout
+        return subprocess.run([str(ideal), "--scenario", sc, "--seed", str(seed), "--gps", str(gps),
+                               "--model", str(model)], capture_output=True, text=True, check=True).stdout
 
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        text = "".join(pool.map(bound, [(c, s, g, m) for c in scen for s in seeds for g in (1, 0) for m in (0, 1, 2)]))
+        flights = [(c, s, g, m) for c in scen for s in seeds for g in (1, 0) for m in (0, 1, 2)]
+        text = "".join(pool.map(bound, flights))
         (DIR / "ideal.csv").write_text(text)
         rows = [r for part in pool.map(engine, [(c, s) for c in scen for s in seeds]) for r in part]
     with open(DIR / "engines.csv", "w", newline="") as f:
@@ -82,17 +84,19 @@ def table():
     for cal in ("all seeds", "calibrated compass only"):
         for gps in ("1", "0"):
             print(f"\n{'With' if gps == '1' else 'Without'} GPS, {cal}: tilt rms / worst, deg")
-            print(f"{'':11}" + " ".join(f"{s[:9]:>10}" for s in scen) + f" {'no bad_':>10}   p95 hazard s/flight shown%")
+            print(f"{'':11}" + " ".join(f"{s[:9]:>10}" for s in scen) +
+                  f" {'no bad_':>10}   p95 hazard s/flight shown%")
             for e in engines:
                 line, every = "", []
                 for s in (*scen, None):
-                    sel = [r for r in rows if r["engine"] == e and r["gps"] == gps and (s == r["scenario"] or (s is None and not r["scenario"].startswith("bad_")))
+                    sel = [r for r in rows if r["engine"] == e and r["gps"] == gps
+                           and (s == r["scenario"] or (s is None and not r["scenario"].startswith("bad_")))
                            and (cal == "all seeds" or not int(r["seed"]) & 2)]
                     ok = [r for r in sel if float(r["tilt_rms"]) >= 0]
                     if s is None:
                         every = sel
-                    line += (f" {rms([float(r['tilt_rms']) for r in ok]):5.2f}/{max(float(r['tilt_max']) for r in ok):4.0f}"
-                             if ok else f" {'-':>10}")
+                    line += (f" {rms([float(r['tilt_rms']) for r in ok]):5.2f}/"
+                             f"{max(float(r['tilt_max']) for r in ok):4.0f}" if ok else f" {'-':>10}")
                 ok = [float(r["tilt_p95"]) for r in every if float(r["tilt_rms"]) >= 0]
                 print(f"{e:11}{line} {sum(ok) / len(ok) if ok else -1:5.2f}"
                       f" {sum(float(r['hazard_s']) for r in every) / max(1, len(every)):6.1f}"
@@ -109,7 +113,8 @@ def table():
         for e in engines:
             line = ""
             for n in (10, 30, 60):
-                v = sorted(float(r[f"drop{n}_m"]) for r in rows if r["engine"] == e and r["scenario"] == s and r["gps"] == "1"
+                v = sorted(float(r[f"drop{n}_m"]) for r in rows
+                           if r["engine"] == e and r["scenario"] == s and r["gps"] == "1"
                            and float(r[f"drop{n}_m"]) >= 0)
                 line += f" {n:3}s {v[len(v) // 2]:7.1f}/{v[-1]:7.1f} ({len(v)})" if v else f" {n:3}s {'-':>19}"
             print(f"{s:14}{e:11}{line}")

@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compile the proven engines and the ideal filter for sim/run.py --bench. Objects are kept in sim/out/bench_obj/."""
+"""Compile the proven engines and the ideal filter for sim/run.py --bench. Objects are kept in sim/out/bench_obj/.
+
+Not run by itself: "sim/run.py --bench" calls build()."""
 import concurrent.futures
 import hashlib
 import pathlib
@@ -23,8 +25,9 @@ PX4_FLAGS = ["-std=c++17", "-w", "-DMODULE_NAME=\"ekf2\"", *(f"-DCONFIG_EKF2_{f}
 
 AP = TP / "ardupilot/libraries"
 # EKFGSF_yaw is renamed because PX4 has a class of the same name
-AP_FLAGS = ["-std=gnu++17", "-w", "-DEKFGSF_yaw=AP_EKFGSF_yaw", "-DAPM_BUILD_DIRECTORY=APM_BUILD_ArduPlane", "-I", str(HERE / "shim_ap"), "-I", str(AP),
-            "-I", str(AP / "AP_NavEKF3"), "-include", "AP_Common/AP_Common.h"]
+AP_FLAGS = ["-std=gnu++17", "-w", "-DEKFGSF_yaw=AP_EKFGSF_yaw", "-DAPM_BUILD_DIRECTORY=APM_BUILD_ArduPlane",
+            "-I", str(HERE / "shim_ap"), "-I", str(AP), "-I", str(AP / "AP_NavEKF3"),
+            "-include", "AP_Common/AP_Common.h"]
 
 
 def jobs():
@@ -38,7 +41,8 @@ def jobs():
     yield HERE / "bench_px4.cpp", PX4_FLAGS
     for f in (*sorted((AP / "AP_NavEKF3").glob("*.cpp")), *sorted((AP / "AP_NavEKF").glob("*.cpp"))):
         yield f, AP_FLAGS
-    for f in ("AP_Math", "vector2", "vector3", "matrix3", "quaternion", "matrixN", "matrix_alg", "location", "location_double"):
+    for f in ("AP_Math", "vector2", "vector3", "matrix3", "quaternion", "matrixN", "matrix_alg", "location",
+              "location_double"):
         yield AP / f"AP_Math/{f}.cpp", AP_FLAGS
     yield AP / "AP_Common/Location.cpp", AP_FLAGS
     yield HERE / "bench_ekf3.cpp", AP_FLAGS
@@ -59,7 +63,8 @@ def build(extra=()):
         if obj.exists() and obj.stat().st_mtime > max(newest, src.stat().st_mtime):
             return obj, 0
         kind = "c++" if src.suffix == ".cpp" else "cc"
-        r = subprocess.run([sys.executable, "-m", "ziglang", kind, "-c", str(src), "-o", str(obj), *COMMON, *flags, *extra])
+        r = subprocess.run([sys.executable, "-m", "ziglang", kind, "-c", str(src), "-o", str(obj),
+                            *COMMON, *flags, *extra], check=False)  # the caller looks at the return code
         return obj, r.returncode
 
     with concurrent.futures.ThreadPoolExecutor(8) as pool:

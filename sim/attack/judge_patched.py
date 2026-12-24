@@ -8,7 +8,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sim"))
-import hostcc  # noqa: E402
+import hostcc  # noqa: E402  the path is set above
 
 out = ROOT / "sim/out/attack" / sys.argv[1]
 core = ROOT / "components/nav_core"

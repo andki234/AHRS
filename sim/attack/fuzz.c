@@ -11,11 +11,11 @@
 
 #define CANARY 4096
 
-static uint64_t g_s;
+static uint64_t s_seed;
 
 static double uni(void)
 {
-    uint64_t z = (g_s += 0x9E3779B97F4A7C15ULL);
+    uint64_t z = (s_seed += 0x9E3779B97F4A7C15ULL);
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
     return (double)((z ^ (z >> 31)) >> 11) * 0x1.0p-53;
@@ -64,6 +64,9 @@ int main(int argc, char **argv)
     if (argc > 2 && strcmp(argv[1], "long") == 0) { // level, at rest, no GPS: does anything drift or stop?
         for (int e = 0; e < 2; e++) {
             unsigned char *m = calloc(1, E[e]->state_size);
+            if (!m) {
+                abort();
+            }
             E[e]->init(m);
             double worst = 0.0, hidden = 0.0;
             const double hours = atof(argv[2]);
@@ -82,11 +85,15 @@ int main(int argc, char **argv)
         return 0;
     }
     const unsigned first = argc > 1 ? (unsigned)atoi(argv[1]) : 1, count = argc > 2 ? (unsigned)atoi(argv[2]) : 100;
+    bool failed = false;
     for (int e = 0; e < 2; e++) {
         int bad_shown = 0, stuck = 0, wrong = 0, overrun = 0;
         for (unsigned n = first; n < first + count; n++) {
-            g_s = (uint64_t)n * 7919u;
+            s_seed = (uint64_t)n * 7919u;
             unsigned char *m = malloc(E[e]->state_size + CANARY);
+            if (!m) {
+                abort();
+            }
             memset(m, 0xA5, E[e]->state_size + CANARY);
             E[e]->init(m);
             const double p = pow(10.0, -4.0 * uni()); // share of garbage
@@ -142,6 +149,7 @@ int main(int argc, char **argv)
         }
         printf("SUM %s n=%u: unusable output shown %d, not back after 240 s %d, wrong after 240 s %d, overrun %d\n",
                E[e]->name, count, bad_shown, stuck, wrong, overrun);
+        failed = failed || bad_shown || wrong || overrun; // an engine may choose to stay hidden
     }
-    return 0;
+    return failed;
 }

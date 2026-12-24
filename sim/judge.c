@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Runs every linked engine on identical simulated data and compares it with the truth.
 // See README.md for the meaning of the numbers.
+#include <stdarg.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -556,15 +557,27 @@ static double avg(const avg_t *a)
     return a->n > 0 ? a->sum / a->n : -1.0;
 }
 
+// Like snprintf, but a name that does not fit stops the program instead of reaching another file.
+static void path_format(char *out, size_t cap, const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    const int n = vsnprintf(out, cap, format, args);
+    va_end(args);
+    if (n < 0 || (size_t)n >= cap) {
+        abort();
+    }
+}
+
 static const char *num(double x, int digits)
 {
-    static char buf[16][16];
-    static int i;
-    char *b = buf[i++ % 16];
+    static char s_buf[16][16];
+    static int s_next;
+    char *b = s_buf[s_next++ % 16];
     if (x < 0.0) {
-        strcpy(b, "-");
+        (void)snprintf(b, sizeof(s_buf[0]), "-");
     } else {
-        snprintf(b, 16, "%.*f", digits, x);
+        (void)snprintf(b, sizeof(s_buf[0]), "%.*f", digits, x); // a value cut off here is absurd anyway
     }
     return b;
 }
@@ -761,7 +774,7 @@ int main(int argc, char **argv)
 
     char path[600] = {0};
     if (shard >= 0) {
-        snprintf(path, sizeof(path), "%s/part%d.csv", out, shard);
+        path_format(path, sizeof(path), "%s/part%d.csv", out, shard);
         FILE *f = fopen(path, "w");
         if (!f) {
             perror(path);
@@ -773,7 +786,7 @@ int main(int argc, char **argv)
         return fclose(f) == 0 ? 0 : 1;
     }
 
-    snprintf(path, sizeof(path), "%s/results.csv", out);
+    path_format(path, sizeof(path), "%s/results.csv", out);
     FILE *all = fopen(path, "w");
     if (!all) {
         perror(path);
@@ -791,7 +804,7 @@ int main(int argc, char **argv)
         for (int i = 1; i < argc && k < 60; i++) {
             args[k++] = argv[i];
         }
-        snprintf(num_arg[j], sizeof(num_arg[j]), "%d", j);
+        path_format(num_arg[j], sizeof(num_arg[j]), "%d", j);
         args[k++] = "--shard";
         args[k++] = num_arg[j];
         child[j] = _spawnv(_P_NOWAIT, argv[0], args);
@@ -806,7 +819,7 @@ int main(int argc, char **argv)
 #else
     for (int j = 0; j < jobs; j++) { // one after the other; parallel only on Windows
         char part[600] = {0};
-        snprintf(part, sizeof(part), "%s/part%d.csv", out, j);
+        path_format(part, sizeof(part), "%s/part%d.csv", out, j);
         FILE *f = fopen(part, "w");
         for (int i = j; f && i < n; i += jobs) {
             run_case(&cases[i], engine, f, false);
@@ -816,7 +829,7 @@ int main(int argc, char **argv)
 #endif
     for (int j = 0; j < jobs; j++) {
         char line[1024] = {0};
-        snprintf(path, sizeof(path), "%s/part%d.csv", out, j);
+        path_format(path, sizeof(path), "%s/part%d.csv", out, j);
         FILE *f = fopen(path, "r");
         while (f && fgets(line, sizeof(line), f)) {
             if (n_rows < MAX_CASES * N_ENGINES && read_row(line, &rows[n_rows])) {
@@ -831,12 +844,12 @@ int main(int argc, char **argv)
     }
     fclose(all);
     for (int i = 0; i < n; i++) {
-        bool have = false;
-        for (int k = 0; k < n_rows && !have; k++) {
-            have = rows[k].seed == cases[i].seed && rows[k].gps == cases[i].gps &&
+        int have = 0; // one row for each engine
+        for (int k = 0; k < n_rows; k++) {
+            have += rows[k].seed == cases[i].seed && rows[k].gps == cases[i].gps &&
                    strcmp(rows[k].scenario, sim_scenario_name(cases[i].scenario)) == 0;
         }
-        if (!have) {
+        if (have != N_ENGINES) {
             failed = 1;
             printf("MISSING: %s seed %u gps %d\n", sim_scenario_name(cases[i].scenario), cases[i].seed, cases[i].gps);
         }

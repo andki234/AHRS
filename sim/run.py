@@ -50,6 +50,7 @@ def main():
         out = out.with_name(f"{out.name}_{os.getpid()}")
         print(f"another run is active, using {out}", file=sys.stderr)
     exe = out / "judge.exe"
+    left_out = 0
     if args.bench:
         import bench.build
         objects = bench.build.build()
@@ -59,10 +60,12 @@ def main():
         if args.only:
             sys.exit("build failed")
         good = [e for e in engines if build(out / f"try_{e}.exe", [e])]
+        left_out = len(engines) - len(good)  # shown, and still a failure
         print(f"WARNING: left out because they do not build: {sorted(set(engines) - set(good))}", file=sys.stderr)
         if not build(exe, good):
             sys.exit("build failed")
-    sys.exit(subprocess.run([str(exe), "--out", str(out), *rest], check=False).returncode)
+    code = subprocess.run([str(exe), "--out", str(out), *rest], check=False).returncode
+    sys.exit(code or left_out)
 
 
 if __name__ == "__main__":
