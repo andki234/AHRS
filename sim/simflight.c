@@ -5,6 +5,7 @@
 // The turn rate follows from the force balance (lift only, so the turn is coordinated), and the
 // body rates and specific force follow from the exact derivatives of attitude and velocity.
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,7 +14,7 @@
 #define SUBSTEPS 4
 #define H (1.0 / (SIM_RATE_HZ * SUBSTEPS))
 #define DT (1.0 / SIM_RATE_HZ)
-#define MAX_SEGS 700
+#define MAX_SEGS 40000 // a recorded flight has one for each second
 #define GNSS_QUEUE 4
 
 // ---------- random numbers: one stream per purpose, so that GPS on/off does not change the flight ----------
@@ -813,6 +814,55 @@ static void sc_low_run(sim_t *s, seg_t *c) { low_flight(s, c, "run"); }
 static void sc_low_slow(sim_t *s, seg_t *c) { low_flight(s, c, "slow turns"); }
 static void sc_low_turn(sim_t *s, seg_t *c) { low_flight(s, c, "long turn"); }
 
+// A real flight, prepared by igc.py: one line for each second, with airspeed in m/s, bank and climb angle in degrees.
+// Only what the pilot did is real. The sensors, the wind and the small motions are made up as always.
+static void log_flight(sim_t *s, seg_t *c, bool lost)
+{
+    const char *path = getenv("AHS_LOG");
+    FILE *f = path ? fopen(path, "r") : NULL;
+    double v = 0.0, bank = 0.0, gamma = 0.0;
+    char line[80] = {0};
+    if (!f || !fgets(line, sizeof(line), f) || sscanf(line, "%lf %lf %lf", &v, &bank, &gamma) != 3) {
+        fputs("AHS_LOG must name a file made by igc.py\n", stderr);
+        exit(1);
+    }
+    s->v_fly = 0.8 * v;
+    s->alpha_v = 1.3 * v;
+    s->bank_lag = 6.0;
+    phase(s, "start");
+    push(s, c, 90.0);
+    c->v = v;
+    c->v_rate = 2.0;
+    push(s, c, v / c->v_rate);
+    c->wind = 1.0;
+    c->v_rate = 4.0;
+    c->bank_rate = 25.0 * SIM_DEG;
+    c->gamma_rate = 6.0 * SIM_DEG;
+    c->turb = 0.3;
+    c->calm = 0.3;
+    push(s, c, 20.0);
+    static const char *const PART[] = {"hour 1", "hour 2", "hour 3", "hour 4", "hour 5", "hour 6", "hour 7", "hour 8"};
+    int n = 0;
+    do {
+        if (n % 3600 == 0 && n / 3600 < 8) {
+            phase(s, PART[n / 3600]);
+        }
+        c->v = v;
+        c->bank = bank * SIM_DEG;
+        c->gamma = gamma * SIM_DEG;
+        push(s, c, 1.0);
+        n++;
+    } while (fgets(line, sizeof(line), f) && sscanf(line, "%lf %lf %lf", &v, &bank, &gamma) == 3);
+    (void)fclose(f); // it was only read
+    if (lost) {
+        const double t = 0.3 * script_time(s);
+        drop(s, t, script_time(s));
+    }
+}
+
+static void sc_log(sim_t *s, seg_t *c) { log_flight(s, c, false); }
+static void sc_log_lost(sim_t *s, seg_t *c) { log_flight(s, c, true); }
+
 static const struct {
     const char *name, *text;
     void (*build)(sim_t *, seg_t *);
@@ -853,6 +903,8 @@ static const struct {
     {"any_iron", "tow, compass disturbed on the ground and in flight", sc_any_iron, true, true},
     {"any_i_run", "winch, compass disturbed twice, GPS lost in the take-off run", sc_any_iron_lost, true, false},
     {"bumps", "turbulence with bumps of 5 to 8 g every 15 s", sc_bumps, false, true},
+    {"any_log", "a recorded flight, see igc.py", sc_log, true, true},
+    {"any_log_lost", "the same, GPS lost after a third of it", sc_log_lost, true, false},
 };
 
 int sim_scenario_count(void)

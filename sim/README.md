@@ -15,6 +15,16 @@ Runs every engine that implements `ahrs_engine_t` on the same simulated flights 
 sim/out/all/judge.exe --scenario turn --engine baseline --seed 3 --csv > trace.csv
 ```
 
+```
+.venv/Scripts/python sim/phases.py [any|low]         whole flights, the largest errors in each part
+.venv/Scripts/python sim/display_heading.py          the heading on the screen in the same flights
+.venv/Scripts/python sim/igc.py FILE.igc             real glider flights from a flight recorder, simulated sensors
+```
+
+`phases.py any` has aircraft that lift off anywhere from 40 to 130 km/h: a low wing at rest and at the start, tow and
+winch, circling, still air, strong wind, landing. No engine is told which. `--bench` runs the engines of `bench/`.
+Recorder files name the pilot: do not add them to the project.
+
 `--scenario`, `--engine`, `--seed`, `--gps 0|1`, `--seeds N`, `--jobs N` limit a run; `--list` shows the scenarios.
 Every run also writes `results.csv` (one line per flight and engine) in the output folder.
 
@@ -61,7 +71,8 @@ Engines are not told.
 - Bumps of 5 to 8 g for 0.3 s (`bumps`), in the accelerometer only: the true path does not follow, so without GPS.
 - LSM6DSOX: noise, offset, bias random walk, drift with warm-up, scale, misalignment, quantisation, saturation, engine
   tones with aliasing, rectification, gyro sensitivity to acceleration.
-- LIS3MDL at 80 Hz: hard and soft iron, noise.
+- LIS3MDL at 80 Hz: hard and soft iron, noise. In `any_iron` a car, winch or door (0.05 to 0.15 gauss) comes and goes.
+- In `any_` a headwind of up to 80 % of the lift-off speed, so that the speed over the ground can be below 40 km/h.
 - GPS at 5 Hz: slowly drifting position error, velocity noise, 80-150 ms latency given in `age_s`, late first fix,
   antenna up to 0.7 m per axis away from the IMU (engines are not told), dropouts with silence or with invalid messages.
 - Faults: NaN, frozen IMU, spikes, missing samples, GPS jump and slow pull-off, magnetic disturbance.
