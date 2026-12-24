@@ -18,6 +18,7 @@ LADDER = 112           # the pitch ladder ends here, above the heading box
 ARC_R = 178
 ROSE_Y, ROSE_SCALE = 578, 0.86
 TOP, KEYS_Y = 44, 734
+KEYS_H = H - KEYS_Y
 SLIP_PX = 232          # per g; one mark width is about 6.5 degrees, like one ball width
 YELLOW, GREEN, GREY = QColor("#ffff3c"), QColor("#40f060"), QColor("#9aa3b0")
 BOX = QColor(0, 0, 0, 235)
@@ -30,10 +31,10 @@ RIGHT = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight
 KEYS = ("BUG SYNC", "FREE", "SET CMPS", "GPS SIM", "LEVEL", "", "DIM", "BRIGHT", "", "SETTINGS")
 
 
-def key_at(x, y):
-    """Name of the soft key at a logical position, or None."""
-    if 0 <= x < W and KEYS_Y <= y < H:
-        return KEYS[int(x * len(KEYS) / W)] or None
+def key_at(x, y, names=KEYS, width=W, top=KEYS_Y):
+    """Name of the soft key at a logical position, or None. The other styles have their own row of keys."""
+    if 0 <= x < width and top <= y < top + KEYS_H:
+        return names[int(x * len(names) / width)] or None
     return None
 
 
@@ -82,7 +83,7 @@ def draw(g, v):
     g.restore()
     _top(g, v)
     if not v.unusual:
-        _keys(g, {"FREE": v.free, "GPS SIM": bool(v.gps)})
+        draw_keys(g, {"FREE": v.free, "GPS SIM": bool(v.gps)})
 
 
 def _horizon(g, roll, pitch):
@@ -328,12 +329,12 @@ def _top(g, v):
         g.drawText(QRectF(904, 0, 110, TOP), RIGHT, v.clock)
 
 
-def _keys(g, active):
-    g.fillRect(QRectF(0, KEYS_Y, W, H - KEYS_Y), QColor("#000000"))
-    w = W / len(KEYS)
+def draw_keys(g, active, names=KEYS, width=W, top=KEYS_Y):
+    g.fillRect(QRectF(0, top, width, KEYS_H), QColor("#000000"))
+    w = width / len(names)
     g.setFont(font(14, True))
-    for i, name in enumerate(KEYS):
-        r = QRectF(i * w, KEYS_Y, w, H - KEYS_Y)
+    for i, name in enumerate(names):
+        r = QRectF(i * w, top, w, KEYS_H)
         on = active.get(name, False)
         if on:
             g.fillRect(r, QColor("#c8ccd2"))

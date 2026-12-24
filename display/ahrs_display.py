@@ -41,6 +41,9 @@ W, H = 640, 480
 H_ALL = 874  # with the heading rose below the horizon
 CELL = 400  # classic style: four places, each this wide and high
 DG_X, DG_Y = 1.5 * CELL, 1.5 * CELL
+KEYS = {"full": pfd_full.KEYS,  # soft keys at the bottom; the classic instruments have no heading bug
+        "glass": ("BUG SYNC", "FREE", "SET CMPS", "GPS SIM", "LEVEL", "DIM", "BRIGHT", "SETTINGS"),
+        "classic": ("FREE", "SET CMPS", "GPS SIM", "LEVEL", "DIM", "BRIGHT", "SETTINGS")}
 CX, CY = 319, 269  # aircraft symbol
 PX_PER_DEG = 6.15
 ARC_Y, ARC_R = 301, 205
@@ -383,9 +386,10 @@ class Display(QWidget):
     def show_style(self, style):
         """Change the style without remembering it."""
         self.gyro_style = style
-        self.logical = {"full": (pfd_full.W, pfd_full.H), "glass": (W, H_ALL), "classic": (2 * CELL, 2 * CELL)}[style]
+        self.logical = {"full": (pfd_full.W, pfd_full.H), "glass": (W, H_ALL + pfd_full.KEYS_H),
+                        "classic": (2 * CELL, 2 * CELL + pfd_full.KEYS_H)}[style]
         if not (self.isFullScreen() or self.isMaximized()):
-            self.resize(*{"full": (1024, 768), "glass": (600, 820), "classic": (800, 800)}[style])
+            self.resize(*{"full": (1024, 768), "glass": (590, 837), "classic": (800, 834)}[style])
 
     def to_logical(self, pos):
         w, h = self.logical
@@ -425,9 +429,10 @@ class Display(QWidget):
     def mousePressEvent(self, e):
         if e.button() != Qt.MouseButton.LeftButton:
             return
-        if self.gyro_style == "full":
-            name = None if self.unusual() else pfd_full.key_at(*self.to_logical(e.position()))
-            if name:
+        w, h = self.logical
+        name = pfd_full.key_at(*self.to_logical(e.position()), KEYS[self.gyro_style], w, h - pfd_full.KEYS_H)
+        if name:
+            if not (self.gyro_style == "full" and self.unusual()):  # the full screen hides its keys then
                 self.soft_key(name)
         elif self.gyro_style == "classic" and self.on_knob(e.position()):
             self.gyro.align(*self.gyro_input())
@@ -456,6 +461,10 @@ class Display(QWidget):
             self.panels(g, status, att, hdg, speed, alt)
         else:
             self.classic(g, status, att, hdg, speed, alt)
+        if self.gyro_style != "full":  # the full screen draws its own keys
+            g.setClipping(False)
+            pfd_full.draw_keys(g, {"FREE": self.gyro.free, "GPS SIM": bool(self.state.gps)},
+                               KEYS[self.gyro_style], w, h - pfd_full.KEYS_H)
         self.warn(g, status, w)
         if self.brightness < 1.0:
             g.setClipping(False)

@@ -2,15 +2,21 @@
 """Run: .venv/Scripts/python -m unittest discover -s display"""
 import math
 import struct
+import time
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
+import ahrs_display
 import classic_panel
 import pfd_full
 from ahrs_display import State, level_attitude
 from ahrs_link import ATT, HEADER, MAG, RAW, VERSION, Att, Decoder, Health, Mag, Raw, crc16, heading
 from gps_sim import ESSP, GpsSim, distance_bearing
 from heading_gyro import HeadingGyro
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QImage, QPainter
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 
@@ -227,6 +233,36 @@ class Shown(unittest.TestCase):
         self.assertEqual(pfd_full.key_at(1020, 750), "SETTINGS")
         for x, y in ((5, 700), (600, 750), (-1, 750), (1024, 750)):  # above, empty key, outside
             self.assertIsNone(pfd_full.key_at(x, y))
+
+    def test_level_and_gps_sim_in_every_style(self):
+        QApplication.instance() or QApplication([])
+        saved = {}
+        store = SimpleNamespace(value=lambda k, default: saved.get(k, default), setValue=saved.__setitem__)
+        with mock.patch.object(ahrs_display, "QSettings", return_value=store):  # not the user's own settings
+            for style, keys in ahrs_display.KEYS.items():
+                saved.clear()
+                s = State()
+                d = ahrs_display.Display(s, SimpleNamespace(status=""))
+                d.show_style(style)
+                d.resize(1500, 1000)  # another shape than the picture, so there are borders
+                now = time.monotonic()
+                for i in range(60):
+                    s.packet(self.att(t=i / 50, roll=3, pitch=-4), now - 1.18 + i / 50)
+
+                def click(name, d=d, keys=keys):
+                    w, h = d.logical
+                    k = min(d.width() / w, d.height() / h)
+                    x, y = (keys.index(name) + 0.5) * w / len(keys), h - pfd_full.KEYS_H / 2
+                    QTest.mouseClick(d, Qt.MouseButton.LeftButton, pos=QPoint(
+                        round((d.width() - w * k) / 2 + x * k), round((d.height() - h * k) / 2 + y * k)))
+                with self.subTest(style):
+                    click("LEVEL")
+                    self.assertAlmostEqual(s.view()[1].roll, 0, delta=0.01)
+                    self.assertAlmostEqual(s.view()[1].pitch, 0, delta=0.01)
+                    click("GPS SIM")
+                    self.assertTrue(s.gps)
+                    click("GPS SIM")
+                    self.assertFalse(s.gps)
 
     def test_unusual_attitude(self):
         for roll, pitch in ((0, 31), (0, -21), (66, 0), (-66, 0)):

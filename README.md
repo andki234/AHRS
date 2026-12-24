@@ -75,7 +75,7 @@ display must show a right bank. Point the Y arrow in a known direction and compa
 ## Use the display
 
 There are three styles. Choose one in the settings, or at start with `--style full`, `glass` or `classic`. All show the
-same data and warnings. The first picture on this page shows `full`.
+same data and warnings, and have a row of buttons at the bottom. The first picture on this page shows `full`.
 
 | `glass`: glass heading gyro | `classic`: classic instruments |
 |---|---|
@@ -87,7 +87,7 @@ same data and warnings. The first picture on this page shows `full`.
 | `S` or right click | Settings: display style, brightness, level, heading sync |
 | `H` | Heading bug to the present heading |
 | `G`, `C` | Heading gyro free or slaved; set the free gyro to the compass |
-| `M` | GPS simulator on or off |
+| `M` or GPS SIM | GPS simulator on or off |
 | Up, Down, `F` | Brightness, full screen |
 
 | Warning | Means |
