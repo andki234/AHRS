@@ -39,7 +39,15 @@ void eskf_heading_predict(eskf_t *s, float dt)
     s->ydrift_cov += s->ydrift_var * dt;
     s->ydrift_var += sq(2.0f * BG_WALK) * dt;
     // Gyro scale error adds up in one direction through a turn
-    s->yoff_var = sq(sqrtf(fmaxf(s->yoff_var, 0.0f)) + 0.007f * s->rate * dt);
+    s->yoff_var = sq(sqrtf(fmaxf(s->yoff_var, 0.0f)) + GYRO_SCALE_YAW * s->rate * dt);
+}
+
+// The same scale error when the azimuth came from GPS and GPS is lost. The noise in P grows with the square root of
+// time only, so after many circles it would claim far too much.
+void eskf_turn_doubt(eskf_t *s, float dt)
+{
+    const float sigma = sqrtf(fmaxf(s->P[PHI + 2][PHI + 2], 0.0f));
+    s->P[PHI + 2][PHI + 2] = sq(sigma + GYRO_SCALE_YAW * s->rate * dt);
 }
 
 // ---------------------------------------------------------------- magnetometer
@@ -56,6 +64,34 @@ static void mag_forget(eskf_t *s)
     s->hb_n = 0;
     s->anc_on = false;
     s->mag_rej_t = 0.0f;
+    s->odd_t = 0.0f;
+}
+
+// It has disagreed for too long. The gyro keeps the heading, but nobody can say any more which of them is right
+static void mag_give_up(eskf_t *s)
+{
+    mag_forget(s);
+    s->dec_on = false; // our azimuth stays
+    s->yoff_var += sq(MAG_AGAIN_SIGMA);
+    s->yoff_abs += sq(MAG_AGAIN_SIGMA);
+}
+
+// The gyro is right for a minute, and the compass must turn as it says. If not, something magnetic came or went.
+// The offset of the compass hardly matters for a small turn, so this sees far less than the heading itself could.
+static bool mag_follows(const eskf_t *s, const float m[3], const float R[3][3])
+{
+    float miss = 0.0f, turned = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        float x = m[i], own = 0.0f;
+        for (int j = 0; j < 3; j++) {
+            const float h = (i == j ? 1.0f : 0.0f) - R[i][j];
+            x -= R[i][j] * s->anc_m[j] + h * s->hb[j];
+            own += sq(h) * s->Pb[j][j];
+            turned += sq(h);
+        }
+        miss = fmaxf(miss, fabsf(x) - 3.0f * sqrtf(own));
+    }
+    return miss < 0.02f + 0.06f * sqrtf(turned);
 }
 
 // Compass offset from turning alone (gyro against field): m2 - R m1 = (I - R) b.
@@ -73,6 +109,14 @@ static void mag_offset_step(eskf_t *s, const float m[3])
             }
             tr += R[i][i];
         }
+        if (!mag_follows(s, m, R)) {
+            s->odd_t += 0.1f;
+            if (s->odd_t > MAG_ODD_S) {
+                mag_give_up(s);
+            }
+            return; // the anchor stays: it is from before the change
+        }
+        s->odd_t = 0.0f;
         if (tr > 1.0f + 2.0f * 0.77f && s->anc_t < 60.0f) { // turned less than 40 degrees
             return;
         }
@@ -89,8 +133,7 @@ static void mag_offset_step(eskf_t *s, const float m[3])
                     S += h[j] * ph[j];
                 }
                 if (z * z > 9.0f * S) { // disturbed, or the offset changed: learn again
-                    mag_forget(s);
-                    s->yoff_on = false;
+                    mag_give_up(s);
                     return;
                 }
                 for (int j = 0; j < 3; j++) {
@@ -114,31 +157,6 @@ static void mag_offset_step(eskf_t *s, const float m[3])
     memcpy(s->anc_C, s->C, sizeof(s->anc_C));
 }
 
-// Compare with the Earth's field at this place (tilted dipole, good to about 10 %). A field that fits in
-// strength and in both its parts cannot contain a large offset. No fit proves nothing: then the
-// offset has to be learned by turning.
-static void mag_check_place(eskf_t *s, float F, float down, float hor)
-{
-    if (s->gps_age > 5.0f || s->Pb[0][0] < sq(0.04f) || eskf_tilt_var(s) > sq(3.0f * DEG)) {
-        return;
-    }
-    const float la = (float)s->gps.lat_deg * DEG, lo = (float)s->gps.lon_deg * DEG;
-    const float x = cosf(la) * cosf(lo), y = cosf(la) * sinf(lo), z = sinf(la);
-    // IGRF degree 1, gauss; the field is -grad of the potential of this dipole
-    const float d = -0.2935f * z - 0.0141f * x + 0.0454f * y;
-    const float e_down = -2.0f * d, m2 = 0.2935f * 0.2935f + 0.0141f * 0.0141f + 0.0454f * 0.0454f;
-    const float e_hor = sqrtf(fmaxf(0.0f, m2 - d * d));
-    if (fabsf(F - sqrtf(e_down * e_down + e_hor * e_hor)) < 0.05f && fabsf(down - e_down) < 0.05f &&
-        fabsf(hor - e_hor) < 0.05f) {
-        for (int i = 0; i < 3; i++) {
-            for (int j = 0; j < 3; j++) {
-                s->Pb[i][j] = i == j ? fminf(s->Pb[i][i], sq(0.03f)) : 0.0f;
-            }
-        }
-        s->hb_n = 4;
-    }
-}
-
 static void mag_heading_step(eskf_t *s, const float m[3], float interval)
 {
     float c[3] = {0}, n[3] = {0};
@@ -153,7 +171,6 @@ static void mag_heading_step(eskf_t *s, const float m[3], float interval)
         s->mag_rej_t += interval;
         return;
     }
-    mag_check_place(s, F, n[2], hor);
     if (!s->field_ok) {
         s->field = F;
         s->dip_down = n[2];
@@ -218,8 +235,8 @@ static void mag_heading_step(eskf_t *s, const float m[3], float interval)
 
     // Azimuth of the frame is not known: hold the compass result beside the filter
     const float z = wrap_pi(-az - s->yoff);
-    // A much better measurement replaces the old value. Once the compass offset is known, only if the two agree
-    const bool agrees = s->hb_n < 4 || z * z < 9.0f * (s->yoff_var + s->yoff_abs + var);
+    // A much better measurement replaces the old value, but only if the two agree
+    const bool agrees = z * z < 9.0f * (s->yoff_var + s->yoff_abs + var);
     if (ok && (!s->yoff_on || (var < 0.5f * s->yoff_abs && agrees))) {
         s->yoff = -az;
         s->yaw_adj = wrap_pi(s->yaw_adj + z);
@@ -243,13 +260,12 @@ static void mag_heading_step(eskf_t *s, const float m[3], float interval)
         s->ydrift_var -= gd * s->ydrift_cov;
         s->ydrift_cov *= 1.0f - g;
         s->yoff_var *= 1.0f - g;
-        s->yoff_abs = var;
+        s->yoff_abs = fminf(s->yoff_abs, var); // after a new start the old heading keeps its worth
         s->mag_rej_t = 0.0f;
     } else {
         s->mag_rej_t += interval;
         if (s->mag_rej_t > 30.0f) {
-            s->yoff_on = false;
-            mag_forget(s);
+            mag_give_up(s);
         }
     }
 }
@@ -302,6 +318,9 @@ void eskf_mag(void *ctx, const ahrs_mag_t *m)
         return;
     }
     mag_offset_step(s, a);
+    if (s->odd_t > 0.0f) { // wait and see; meanwhile the gyro has the heading
+        return;
+    }
     if (++s->mag_n >= 5 || !s->yoff_on) { // every fifth: errors are slow, work is not free
         s->mag_n = 0;
         mag_heading_step(s, a, 0.5f);

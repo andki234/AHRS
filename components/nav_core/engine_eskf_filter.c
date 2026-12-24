@@ -292,6 +292,15 @@ void eskf_body_velocity_row(const eskf_t *s, int axis, const float u[3], bool wi
     }
 }
 
+// What a statement about our speed may correct. After GPS is lost it must not turn the heading that GPS gave: the wind
+// is not measured any more, and in a long turn the small errors of the speed all pull the same way. (Without a heading
+// from GPS, eskf_inject() keeps them apart.)
+static uint32_t speed_mask(const eskf_t *s)
+{
+    const bool lost = s->yaw_gps && s->gps_age >= GNSS_FRESH_S;
+    return lost ? ALL_STATES & ~((1u << (PHI + 2)) | (1u << DEC)) : ALL_STATES;
+}
+
 // A rule that is true on average: a quantity with this mean, spread and correlation time. Repeated use
 // is weakened by correlation time / interval, so the information in total is right. But whatever the
 // filter has forgotten, the spread itself always holds: the variance is brought back to it.
@@ -310,7 +319,27 @@ static void fuse_rule(eskf_t *s, const float h[NX], float z, float sigma, float 
     if (pu > 1.001f * s2) {
         var = fminf(var, s2 * pu / (pu - s2));
     }
-    eskf_fuse(s, h, z, var, ALL_STATES, 0.0f);
+    eskf_fuse(s, h, z, var, speed_mask(s), 0.0f);
+}
+
+// Is it proved that we fly? Back to FL_GROUND only by standing still, see eskf_rest_check().
+static void flight_state(eskf_t *s, float interval)
+{
+    const bool gps = s->gps_age < GNSS_FRESH_S;
+    const float climb = gps ? fabsf(s->climb) : fabsf(s->v[2]) - 3.0f * sqrtf(s->P[VEL + 2][VEL + 2]);
+    s->climb_t = climb > CLIMB_MPS ? s->climb_t + interval : 0.0f;
+    const float bank = s->C[2][1]; // sine of the bank, seen from the body
+    const bool balanced = fabsf(bank) > TURN_BANK && fabsf(s->f_lp[1]) < TURN_SIDE * G0 * fabsf(bank) &&
+                          eskf_tilt_var(s) < sq(4.0f * DEG);
+    s->turn_t = balanced ? s->turn_t + interval : 0.0f;
+    s->hover_t = gps && norm3(s->gps.vel_ned) < HOVER_MPS ? s->hover_t + interval : 0.0f;
+    if (s->at_rest) {
+        s->flight = FL_GROUND;
+    } else if (s->climb_t > CLIMB_S || s->turn_t > TURN_S) {
+        s->flight = FL_AIR;
+    } else if (s->flight == FL_GROUND || s->hover_t > HOVER_S) {
+        s->flight = FL_UNSURE; // it moves, or an aircraft that flew has almost stopped
+    }
 }
 
 // The aeroplane moves along its nose, at a usual airspeed.
@@ -323,33 +352,26 @@ void eskf_fuse_motion_rule(eskf_t *s, float interval)
     const bool gps = s->gps_age < GNSS_FRESH_S;
     const float wu[3] = {s->v[0] - s->wind[0], s->v[1] - s->wind[1], s->v[2]};
     float h[NX] = {0};
-    // In the air or on the ground: with GPS by its speed, else by our own when that is certain enough
-    const float est = norm3(wu);
-    const bool sure = s->P[VEL][VEL] + s->P[VEL + 1][VEL + 1] < sq(FLYING_MPS / 3.0f);
-    if (s->at_rest || (gps && norm3(s->gps.vel_ned) < ROLLING_MPS)) {
-        s->airborne = false;
-    } else if (est > (sure ? FLYING_MPS : FLYING_UNSURE_MPS) || (gps && norm3(s->gps.vel_ned) > FLYING_MPS)) {
-        s->airborne = true;
-    } else if (est < ROLLING_MPS && sure) {
-        s->airborne = false;
-    }
-    const bool air = s->airborne;
-    const float u[3] = {air ? wu[0] : s->v[0], air ? wu[1] : s->v[1], s->v[2]};
+    flight_state(s, interval);
+    const bool air = s->flight == FL_AIR, ground = s->flight == FL_GROUND;
+    const float u[3] = {ground ? s->v[0] : wu[0], ground ? s->v[1] : wu[1], s->v[2]};
     float ub[3] = {0};
     for (int i = 0; i < 3; i++) {
         ub[i] = s->C[0][i] * u[0] + s->C[1][i] * u[1] + s->C[2][i] * u[2];
     }
-    // Without GPS our own speed can be far too low, and too small a doubt would follow from it
-    const float speed = air ? fmaxf(norm3(u), gps ? FLYING_MPS : FLYING_UNSURE_MPS) : norm3(u);
-    // Side force shows a slip and its direction: 0.01 to 0.03 g per degree, depending on aeroplane and speed
-    const float side = air ? s->f_lp[1] / G0 : 0.0f;
-    eskf_body_velocity_row(s, 1, u, air, h);
-    fuse_rule(s, h, -speed * side - ub[1], 0.5f + speed * (0.025f + 0.7f * fabsf(side)), 8.0f, interval);
+    const float speed = air && !gps ? fmaxf(norm3(u), DOUBT_MPS) : norm3(u);
+    // Side force shows a slip and its direction: 0.01 to 0.03 g per degree, depending on aeroplane and speed. On the
+    // ground it shows a low wing and says nothing about the motion. If we do not know which, both must fit
+    const float side = ground ? 0.0f : s->f_lp[1] / G0;
+    const float spread_y = 0.025f + (air ? 0.7f : 1.7f) * fabsf(side);
+    const float drift = air || ground ? 0.0f : sqrtf(sq(s->wind[0]) + sq(s->wind[1]));
+    eskf_body_velocity_row(s, 1, u, !ground, h);
+    fuse_rule(s, h, (air ? -speed * side : 0.0f) - ub[1], 0.5f + drift + speed * spread_y, 8.0f, interval);
 
     // With GPS the vertical rule would only pull pitch towards the flight path, wrong by the angle of
     // attack. Without GPS it is needed, with that angle as learned: it goes with lift / speed squared.
     if (gps && s->yaw_gps) {
-        if (air && speed > FLYING_MPS && fabsf(n - 1.0f) < 0.15f && eskf_tilt_var(s) < sq(1.5f * DEG)) {
+        if (air && speed > SLOW_MPS && fabsf(n - 1.0f) < 0.15f && eskf_tilt_var(s) < sq(1.5f * DEG)) {
             const float k = ub[2] * speed / n;
             s->aoa_n += s->aoa_n < 1000;
             s->aoa += (k - s->aoa) * fmaxf(interval / 60.0f, 1.0f / (float)s->aoa_n);
@@ -357,19 +379,20 @@ void eskf_fuse_motion_rule(eskf_t *s, float interval)
     } else {
         const bool known = s->aoa_n > 60;
         const float wz = known && air ? s->aoa * n / speed : 0.0f;
-        eskf_body_velocity_row(s, 2, u, air, h);
+        eskf_body_velocity_row(s, 2, u, !ground, h);
         const float spread = (known ? 0.02f : 0.05f) + 0.06f * fabsf(n - 1.0f);
         fuse_rule(s, h, wz - ub[2], 0.5f + speed * spread, 60.0f, interval);
         // Only the usual airspeed keeps the forward velocity, and so the pitch, bounded
-        float mean = 0.0f, sig = USUAL_SIGMA;
+        float mean = ground ? 0.0f : 0.5f * USUAL_MPS, sig = ground ? USUAL_SIGMA : USUAL_SIGMA + 0.25f * USUAL_MPS;
         if (air) {
             // The pilot may have changed the speed since GPS was lost
             const float known_sig = 0.05f * s->vcruise + 8.0f, old = 1.0f - expf(-s->aid_age / USUAL_TAU);
             mean = s->vcruise_ok ? s->vcruise + old * (USUAL_MPS - s->vcruise) : USUAL_MPS;
             sig = s->vcruise_ok ? sqrtf(sq(known_sig) + old * (sq(USUAL_SIGMA) - sq(known_sig))) : USUAL_SIGMA;
         }
-        eskf_body_velocity_row(s, 0, u, air, h);
-        fuse_rule(s, h, mean - ub[0], sig, 60.0f, interval);
+        eskf_body_velocity_row(s, 0, u, !ground, h);
+        // No aircraft flies backwards: then the filter is wrong and the rule gets its full weight
+        fuse_rule(s, h, mean - ub[0], sig, air && ub[0] < 0.0f ? 0.5f * interval : 60.0f, interval);
     }
     eskf_inject(s);
 }
@@ -378,7 +401,7 @@ void eskf_fuse_vel_component(eskf_t *s, int i, float z, float var)
 {
     float h[NX] = {0};
     h[VEL + i] = 1.0f;
-    eskf_fuse(s, h, z - s->v[i], var, ALL_STATES, 0.0f);
+    eskf_fuse(s, h, z - s->v[i], var, speed_mask(s), 0.0f);
 }
 
 void eskf_reset_velocity(eskf_t *s, const float v[3], float var)

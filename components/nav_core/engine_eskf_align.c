@@ -190,7 +190,7 @@ void eskf_static_align(eskf_t *s, const float g[3], const float a[3], float dt)
     eskf_p_set(s, BG, 3, sq(0.03f * DEG));
     eskf_p_set(s, VEL, 3, sq(silent || gps_rest ? 0.1f : 2.0f));
     s->moved = false;
-    s->airborne = false;
+    s->flight = FL_GROUND;
     const float an[2] = {0.0f, 0.0f};
     fuse_levelling(s, an, 0.002f * G0 + 0.05f * as * G0);
     s->settling = false;
@@ -246,9 +246,19 @@ void eskf_rest_check(eskf_t *s, const float g[3], const float a[3], float dt)
     }
     s->quiet_n = quiet && level ? s->quiet_n + 1 : 0;
     s->at_rest = false;
-    // Gliding in calm air is just as silent: once moved and without GPS, ask for ten seconds of it
-    if (s->quiet_n < (s->moved && !gps ? 20u : 2u)) {
+    // Gliding in calm air is just as silent, for as long as the air is calm. With GPS we must also stay over one place;
+    // without, ask for ten seconds once we have moved. If we may fly, silence proves nothing at all, unless there is a
+    // side force: that is a low wing on the ground, because nobody slips without a tremor.
+    const bool slow = sq(s->v[0]) + sq(s->v[1]) < sq(SLOW_MPS) && s->P[VEL][VEL] + s->P[VEL + 1][VEL + 1] < sq(4.0f);
+    const bool may_fly = s->flight == FL_AIR || (s->flight == FL_UNSURE && !slow);
+    const bool low_wing = silent && fabsf(am[1]) > LOW_WING;
+    const uint32_t wait = gps ? (s->flight == FL_AIR ? 10u : 2u) : (s->moved || may_fly ? 20u : 2u);
+    if (s->quiet_n < wait || (may_fly && !gps && !low_wing)) {
         return;
+    }
+    const bool landed = !gps && may_fly;
+    if (landed) {
+        s->flight = FL_UNSURE;
     }
     const float zero[3] = {0.0f, 0.0f, 0.0f};
     // Is zero a likely value of our velocity? Squared distance in units of its own uncertainty
@@ -258,15 +268,9 @@ void eskf_rest_check(eskf_t *s, const float g[3], const float a[3], float dt)
     // Rolling steadily looks like rest to the IMU. With the engine running, constant readings prove zero
     // velocity only until we have moved for the first time; after that they prove only that we do not turn.
     // If we are believed to be moving, a long silence of the sensor can still prove us wrong.
-    if (s->airborne && !gps) { // smooth air is just as quiet: neither speed nor turn is proved zero by it
-        if (s->quiet_n < 240) {
-            return;
-        }
-        s->airborne = false; // two minutes of it: landed
-    }
     bool stands = gps || (d2 < 6.0f && (silent || !s->moved));
     s->silent_n = silent && !stands ? s->silent_n + 1 : 0;
-    if (s->silent_n >= 40) {
+    if (s->silent_n >= 40 || landed) {
         eskf_reset_velocity(s, zero, 1.0f);
         stands = true;
     }

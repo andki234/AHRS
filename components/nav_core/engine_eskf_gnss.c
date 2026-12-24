@@ -174,10 +174,16 @@ static void free_frame_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], c
     }
     s->track_t = speed > ALIGN_MPS ? s->track_t + interval : 0.0f;
     if (s->track_t > 15.0f) {
-        // Flying straight, no acceleration to compare: take the track, with the doubt that wind gives
-        const float ub = atan2f(s->C[1][0], s->C[0][0]);
-        a = wrap_pi(atan2f(m->vel_ned[1], m->vel_ned[0]) - ub);
-        yaw_adopt(s, a, 40.0f * DEG, m->vel_ned, pnow, m->pos_sigma_m);
+        // Straight and steady, no acceleration to compare: take the compass, or without a good one the track, with the
+        // doubt that wind gives
+        a = wrap_pi(atan2f(m->vel_ned[1], m->vel_ned[0]) - atan2f(s->C[1][0], s->C[0][0]));
+        sig = 40.0f * DEG;
+        const float compass = sqrtf(s->yoff_var + s->yoff_abs + sq(DECLINATION_SIGMA));
+        if (s->yoff_on && compass < sig) {
+            a = s->yoff;
+            sig = compass;
+        }
+        yaw_adopt(s, a, sig, m->vel_ned, pnow, m->pos_sigma_m);
         float h[NX] = {0};
         eskf_body_velocity_row(s, 1, s->v, true, h);
         eskf_fuse(s, h, 0.0f, sq(1.0f + 0.04f * speed), ALL_STATES, 0.0f);
@@ -303,7 +309,7 @@ static void aided_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], const 
     }
 
     const float vh = sqrtf(sq(s->v[0]) + sq(s->v[1]));
-    if (vh > FLYING_MPS && s->P[WND][WND] < sq(6.0f)) {
+    if (s->flight == FL_AIR && vh > SLOW_MPS && s->P[WND][WND] < sq(6.0f)) {
         const float va = sqrtf(sq(s->v[0] - s->wind[0]) + sq(s->v[1] - s->wind[1]));
         s->vcruise = s->vcruise_ok ? s->vcruise + 0.004f * (va - s->vcruise) : va;
         s->vcruise_ok = true;
@@ -393,6 +399,7 @@ void eskf_gnss(void *ctx, const ahrs_gnss_t *m)
     const bool gap = s->gps_age > GNSS_FRESH_S;
     s->gps = *m;
     s->gps_age = 0.0f;
+    s->climb = gap ? 0.0f : s->climb + interval / (2.0f + interval) * (m->vel_ned[2] - s->climb);
     if (gap) {
         s->ym_on = false;
         s->mo_on = false;

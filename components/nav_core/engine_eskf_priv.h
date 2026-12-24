@@ -32,6 +32,7 @@ enum { PHI = 0, VEL = 3, POS = 6, BG = 9, BA = 12, WND = 15, DEC = 17, TC = 18, 
 #define BA_SIGMA0 (0.020f * G0)
 #define LEVER_ARM 0.5f               // m, GPS antenna to IMU: not told to the engine
 #define SENSOR_AXES (0.45f * DEG)    // sensor axes against the airframe: no measurement shows this
+#define RULES_TILT (1.5f * DEG)      // in motion without GPS the horizon rests on rules, true on average only
 #define HARD_IRON_SIGMA 0.25f        // gauss per axis, uncalibrated
 #define WIND_SIGMA 8.0f              // m/s per axis
 #define WIND_TAU 1800.0f             // s
@@ -44,14 +45,23 @@ enum { PHI = 0, VEL = 3, POS = 6, BG = 9, BA = 12, WND = 15, DEC = 17, TC = 18, 
 #define COAST_S 30.5f                // 30 s, plus the time in which the next fix was due
 #define GNSS_FRESH_S 1.0f
 
-// ---- Speed range of the aeroplane, m/s: flies at 50 to 300 km/h ----
-// Between the first two it stays what it was. To take rolling for flying costs little, because the rule for the air
-// allows more; to take flying for rolling turns the heading into the wind.
-#define FLYING_MPS 12.0f
-#define ROLLING_MPS 6.0f
-#define FLYING_UNSURE_MPS 24.0f      // by our own velocity when that is uncertain
+// ---- On the ground or in the air ----
+// No speed decides this: one aircraft flies at 40 km/h, another still rolls at 120, and against the wind the speed over
+// the ground says nothing. Only what is true of every aircraft counts, and without proof it stays FL_UNSURE.
+#define CLIMB_MPS 1.5f               // up or down for CLIMB_S: no runway is so steep
+#define CLIMB_S 3.0f
+#define TURN_BANK 0.17f              // sine of a bank (10 deg) that the accelerometer does not feel: only a turn in the
+#define TURN_S 3.0f                  // air is balanced. A low wing on the ground pulls sideways with its whole sine
+#define TURN_SIDE 0.25f              // share of that sine that may be felt
+#define HOVER_MPS 3.0f               // over the ground in any direction: perhaps landed, perhaps a strong headwind
+#define HOVER_S 5.0f
+#define LOW_WING 0.08f               // g to the side; in silence that is a low wing on the ground, not a slip
+
+// ---- Speeds, m/s ----
+#define DOUBT_MPS 24.0f              // without GPS our own speed can be far too low: count at least this for the doubt
+#define SLOW_MPS 6.0f                // our own speed when it is known: about to stop
 #define ALIGN_MPS 13.0f              // for alignment in motion and for a first azimuth from the track
-#define USUAL_MPS 48.0f              // before GPS has shown the usual airspeed
+#define USUAL_MPS 48.0f              // before GPS has shown the usual airspeed: the middle of 0 to 300 km/h
 #define USUAL_SIGMA 20.0f            // covers the whole range
 #define USUAL_TAU 300.0f             // s without GPS after which the usual airspeed is mostly forgotten
 
@@ -59,9 +69,13 @@ enum { PHI = 0, VEL = 3, POS = 6, BG = 9, BA = 12, WND = 15, DEC = 17, TC = 18, 
 #define TILT_FAIL_DEG 8.0f           // sigma; above this the attitude is not shown
 #define TILT_OK_DEG 5.0f             // sigma to show it again
 #define HEADING_VALID_DEG 15.0f
+#define GYRO_SCALE_YAW 0.007f        // adds up in one direction through a turn: ten circles can give 25 degrees
+#define MAG_ODD_S 60.0f              // a disturbance that stays so long belongs to the aircraft: learn anew
+#define MAG_AGAIN_SIGMA (15.0f * DEG) // doubt about the heading after that
 #define DECLINATION_SIGMA (6.0f * DEG) // unknown to this engine until GPS manoeuvres show it
 
 typedef enum { PH_ALIGN, PH_RUN, PH_FAULT } phase_t;
+typedef enum { FL_UNSURE, FL_GROUND, FL_AIR } flight_t;
 
 typedef struct {
     float v[3], p[3], w;          // w: size of the body rate
@@ -149,7 +163,9 @@ typedef struct {
     float ym_vi[3], ym_vg[3], ym_w, ym_t, ym_A, ym_B, ym_I, ym_G, ym_S;
     float track_t;
 
-    bool airborne;
+    flight_t flight;
+    float climb, climb_t;         // GPS: vertical speed (2 s low pass), and how long it was large, s
+    float turn_t, hover_t;        // s of a balanced turn, and of almost no speed over the ground
     float al_load;                // |f| at an alignment without GPS, g; 0 = confirmed
     int al_low;                   // windows with less load than that
     bool acc_cal;
@@ -168,6 +184,7 @@ typedef struct {
     int hb_n;                     // turns of 40 degrees that agreed on it
     bool anc_on;
     float anc_m[3], anc_C[3][3], anc_t;
+    float odd_t;                  // s for which the compass has changed without the gyro having seen a turn
     float field, dip_down;        // learned total field and its down part
     bool field_ok;
     float yoff, yoff_var, yoff_abs; // heading = frame azimuth + yoff while !yaw_gps
@@ -299,4 +316,5 @@ void eskf_gnss(void *ctx, const ahrs_gnss_t *m);
 
 // engine_eskf_mag.c
 void eskf_heading_predict(eskf_t *s, float dt);
+void eskf_turn_doubt(eskf_t *s, float dt);
 void eskf_mag(void *ctx, const ahrs_mag_t *m);

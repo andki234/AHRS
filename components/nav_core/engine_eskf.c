@@ -228,6 +228,9 @@ static void imu(void *ctx, const ahrs_imu_t *m)
         if (s->yoff_on && !s->yaw_gps) {
             eskf_heading_predict(s, interval);
         }
+        if (s->yaw_gps && !eskf_gps_fresh(s)) {
+            eskf_turn_doubt(s, interval);
+        }
         const float sig = sqrtf(eskf_tilt_var(s)) / DEG;
         s->tilt_bad = s->tilt_bad ? sig > TILT_OK_DEG : sig > TILT_FAIL_DEG;
         if (s->settling) {
@@ -312,7 +315,8 @@ static void get(const void *ctx, ahrs_output_t *out)
     }
     // If GPS innovations are larger than P explains, P is too small: say so
     const float k = fresh ? sqrtf(fmaxf(1.0f, 0.5f * s->nis)) : 1.0f;
-    out->tilt_sigma_deg = sqrtf(eskf_tilt_var(s) * k * k + sq(SENSOR_AXES)) / DEG;
+    const float rules = fresh || s->at_rest ? 0.0f : sq(RULES_TILT);
+    out->tilt_sigma_deg = sqrtf(eskf_tilt_var(s) * k * k + sq(SENSOR_AXES) + rules) / DEG;
 
     float hv = 0.0f;
     if (s->yaw_gps) {
