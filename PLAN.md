@@ -164,6 +164,45 @@ Algorithm work stops when all of these hold on held-out flights:
 
 After that, better sensors give more than better maths. Airspeed comes first, because it is what is missing in long turns without GPS.
 
+### No speed limits in the filter
+
+The same program must fit every aircraft from 0 to 300 km/h. The filter, the display and the app neither know nor ask
+for a stall speed, a lift-off speed or a type.
+
+| State | Proved by | What the filter then assumes |
+|---|---|---|
+| Ground | Standing still | No wind on the speed. A side force is a low wing, not a slip |
+| Air | 3 s of climb or sink above 1.5 m/s, or 3 s of bank above 10° that is not felt as a side force | It moves along its nose, relative to the air |
+| Unsure | Anything else, also GPS speed near zero for 5 s in flight | Both must fit, with more doubt |
+
+Without GPS the vertical speed is the filter's own, and counts only beyond three times its uncertainty. Quiet sensors are
+no proof of a landing: a glider in still air is as quiet.
+
+### Later: airspeed (nothing is built)
+
+Without GPS nothing limits the filter's speed, and a wrong speed makes a wrong pitch and bank in long turns. Airspeed
+gives that limit, the wind, and a proof of flight against a strong headwind. The filter must work without it.
+
+MS4525DO, 1 psi differential, from its data sheet (TE, 07/2023):
+
+| Property | Value | Meaning here |
+|---|---|---|
+| Range | ±1 psi = ±6895 Pa | To about 380 km/h |
+| Total error band | ±1 % of span | About 70 to 140 Pa: 38 to 54 km/h at standstill, 5 to 9 km/h at 150 km/h. Zero it before each flight |
+| Supply | A 3.3 V and a 5 V version | Take the 3.3 V one. Many finished boards are 5 V: measure SDA and SCL first, the S3 stands 3.3 V only |
+| Resolution, rate | 14 bits, 0.5 ms | Enough |
+
+It also needs a pitot and a static tube outside the cabin.
+
+### Bench test: a tilt must not turn the heading
+
+1. Away from the desk, speakers and steel. Calibrate the compass, wait 1 minute after the start, note the heading.
+2. Tip the sensor 20° to the side in about 2 s along a fixed edge, so that it does not turn. Hold 1 minute. Tip back.
+3. Repeat to the other side.
+
+Allowed: 3° at once (the gyro alone), 8° after the minute (the compass has had its say), 3° when back. More at once is a
+fault in the program; more after the minute is the calibration or iron nearby.
+
 ## 10. Approvals and open points
 
 1. **Python packages:** OK to use PySide6-Essentials and pyserial?

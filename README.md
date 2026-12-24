@@ -19,7 +19,7 @@ it over USB to an instrument display on a PC.
 | Heading from gyro and compass | Works on the board, needs calibration where it is mounted |
 | Display, alarms, calibration tool | Work |
 | GPS (u-blox NEO-M9N) | Works on the board, standing still. Not tested in motion. `GPS SIM` in the display is invented data |
-| Speed, altitude, position | In the PC display, not in the app. Tested standing still only |
+| Speed, altitude, position | In the PC display and in the app. Tested standing still only |
 | Test in a car or an aircraft | Not done |
 
 ## Hardware
@@ -141,6 +141,10 @@ Also:
 - A strong magnetic field near the sensor can turn the heading far off. `COMPASS DISTURBED` and
   `HEADING UNCERTAIN` catch many such cases but not all. In straight flight, or before the first turn of 60°, a
   disturbed compass is not noticed.
+- When the compass suddenly disagrees by more than 10°, the gyro carries the heading for up to a minute and
+  `COMPASS DISTURBED` is shown. If the compass does not come back, the heading then follows it slowly.
+- Without GPS the horizon can be 5° off for minutes, and the heading 15 to 20° (simulated). A small error in pitch
+  makes about three times that error in the compass heading at our latitude.
 - After a landing without GPS the horizon can be up to about 2.5° off for some minutes.
 - GPS velocity that arrives 0.5 s late without the filter knowing gives a wrong horizon. The age is therefore measured
   with the time pulse: 51 to 66 ms on the bench.
