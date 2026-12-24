@@ -17,6 +17,11 @@ ALARM_S = 10  # how long a passing fault stays on the screen
 MAX_VIBRATION_G = 0.3  # RMS per axis; in the simulator 0.25 is harmless, at 0.5 the horizon can go wrong unnoticed
 MAX_DOUBT_DEG = 4.0  # the filter's own 1-sigma; it hides the horizon at 8
 MAX_HEADING_ERROR = 15.0  # degrees between the heading shown and the filter's own; its limit for a valid heading
+COMPASS_S = 2.0  # smoothing of the compass, for checking it
+FOLLOW_S = 20.0  # the heading shown is carried by the gyro and follows the compass this slowly
+DISTURBED_DEG = 10.0  # compass this far from the heading shown: something magnetic came or went, or the gyro drifts
+HOLD_S = 60.0  # so long the gyro is believed instead
+TURN_DEG = 12.0  # turning this much costs the gyro as much of its accuracy as a second does
 GAP_S = 1.5  # board time without attitudes; it may have started again meanwhile
 MAX_LEVEL_TURN = 1.0  # deg/s; a steady turn is not level
 LEVEL_MAX = 15.0  # degrees; more is a mounting error, not something to correct here
@@ -42,10 +47,15 @@ def level_attitude(att, level):
         return att
     r, p, r0, p0 = (math.radians(x) for x in (att.roll, att.pitch, *level))
     down = (-math.sin(p), math.cos(p) * math.sin(r), math.cos(p) * math.cos(r))  # seen from the sensor
+    # The nose of the aircraft does not point where the sensor does, except when level
+    ahead = (math.cos(p0), math.sin(p0) * math.sin(r0), math.sin(p0) * math.cos(r0))  # the nose, seen from the sensor
+    turn = math.degrees(math.atan2(math.cos(r) * ahead[1] - math.sin(r) * ahead[2], math.cos(p) * ahead[0] +
+                                   math.sin(p) * (math.sin(r) * ahead[1] + math.cos(r) * ahead[2])))
     x = math.cos(p0) * down[0] + math.sin(p0) * (math.sin(r0) * down[1] + math.cos(r0) * down[2])
     y = math.cos(r0) * down[1] - math.sin(r0) * down[2]
     z = -math.sin(p0) * down[0] + math.cos(p0) * (math.sin(r0) * down[1] + math.cos(r0) * down[2])
     return att._replace(roll=math.degrees(math.atan2(y, z)), pitch=math.degrees(-math.asin(max(-1.0, min(1.0, x)))),
+                        yaw=(att.yaw + turn) % 360, gyro_yaw=(att.gyro_yaw + turn) % 360,
                         slip=att.slip - math.sin(r0) * math.cos(p0))
 
 
@@ -58,7 +68,10 @@ class State:
         self.att_time = self.mag_time = -1e9
         self.mag_calibrated = False
         self.epoch = 0  # changes whenever gyro yaw starts again
-        self.offset = None  # magnetic heading minus gyro yaw
+        self.measured = None  # magnetic heading minus gyro yaw, lightly smoothed
+        self.offset = None  # the same for the heading shown: follows slowly, and not into a disturbance
+        self.mag_yaw = 0.0  # gyro yaw at the last compass sample
+        self.compass_age = self.held = 0.0  # s with a compass; s that it has been too far off
         self.clock = None  # PC time minus board time of the fastest packet
         self.check = CompassCheck()
         self.level = (0.0, 0.0)  # roll and pitch the sensor shows when the aircraft is level
@@ -125,11 +138,31 @@ class State:
                 up = (-math.sin(r) * math.cos(t), math.sin(t), math.cos(r) * math.cos(t))  # sensor axes
                 h = heading(up, (p.x, p.y, p.z))
                 if h is not None:
-                    # The gyro gives fast motion, the compass pulls slowly (2 s at 80 Hz)
-                    diff = h - self.att.gyro_yaw
-                    self.offset = diff if self.offset is None else self.offset + wrap180(diff - self.offset) / 160
+                    turned = abs(wrap180(self.att.gyro_yaw - self.mag_yaw))
+                    self._follow(h - self.att.gyro_yaw, min(0.5, max(0.0, now - self.mag_time)), turned)
+                    self.mag_yaw = self.att.gyro_yaw
                     self.mag_time, self.mag_calibrated = now, bool(p.calibrated)
-                    self.check.add(now, self.att.roll, self.att.pitch, self.att.gyro_yaw, self.offset)
+                    self.check.add(now, self.att.roll, self.att.pitch, self.att.gyro_yaw, self.measured)
+
+    def _follow(self, diff, dt, turned):
+        """diff: compass heading minus gyro yaw, dt seconds and `turned` degrees after the last one."""
+        if self.offset is None:
+            self.measured = self.offset = diff
+            self.compass_age = self.held = 0.0
+            return
+        if dt == 0.0:
+            return
+        self.measured += wrap180(diff - self.measured) * dt / COMPASS_S
+        dt += turned / TURN_DEG  # from here on it is the gyro that ages
+        self.compass_age += dt
+        gap = wrap180(self.measured - self.offset)
+        self.held = self.held + dt if abs(gap) > DISTURBED_DEG and self.compass_age > FOLLOW_S else 0.0
+        if self.held == 0.0 or self.held > HOLD_S:
+            self.offset += gap * dt / min(FOLLOW_S, self.compass_age)  # a mean value at first
+        self.offset = wrap180(self.offset)
+
+    def _disturbed(self):
+        return self.check.disturbed or self.held > COMPASS_S
 
     def _rates(self, samples, now):
         """After a movement that the gyro could not follow, attitude and heading are wrong."""
@@ -158,7 +191,7 @@ class State:
     def heading_proved(self):
         """The filter trusts its heading, and the compass heading on the screen agrees with it."""
         with self.lock:
-            return bool(self.att and self.att.heading_valid) and self._heading_agrees() and not self.check.disturbed
+            return bool(self.att and self.att.heading_valid) and self._heading_agrees() and not self._disturbed()
 
     def alarms(self, link_lost=0, now=None):
         """Texts to warn with. link_lost: packets lost or damaged on the way from the board so far."""
@@ -176,7 +209,7 @@ class State:
                 return sorted(out, key=importance)  # the horizon itself shows that it is gone
             if now - max(self.mag_time, self.valid_since) > 2.0:
                 out.append("COMPASS LOST")
-            elif self.check.disturbed and self.mag_calibrated:
+            elif self._disturbed() and self.mag_calibrated:
                 out.append("COMPASS DISTURBED")
             if self.att.tilt_sigma > MAX_DOUBT_DEG:
                 out.append("HORIZON UNCERTAIN")
@@ -215,7 +248,9 @@ class State:
 
     def _compass(self, now):
         fresh = self.att and self.att.mode in VALID and now - self.att_time <= STALE_S and now - self.mag_time < 1.0
-        return (self.att.gyro_yaw + self.offset) % 360 if fresh and self.offset is not None else None
+        if not fresh or self.offset is None:
+            return None
+        return (level_attitude(self.att, self.level).gyro_yaw + self.offset) % 360
 
     def compass(self, now=None):
         """Measured heading without the user's correction, also while GPS is simulated."""

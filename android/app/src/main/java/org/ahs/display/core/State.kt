@@ -33,12 +33,16 @@ fun levelAttitude(att: Att, level: Level): Att {
     val dx = -sin(p) // down, seen from the sensor
     val dy = cos(p) * sin(r)
     val dz = cos(p) * cos(r)
+    val ny = sin(p0) * sin(r0) // the nose of the aircraft, seen from the sensor, together with cos(p0)
+    val nz = sin(p0) * cos(r0)
+    val turn = deg(atan2(cos(r) * ny - sin(r) * nz, cos(p) * cos(p0) + sin(p) * (sin(r) * ny + cos(r) * nz)))
     val across = sin(r0) * dy + cos(r0) * dz
     val x = cos(p0) * dx + sin(p0) * across
     val y = cos(r0) * dy - sin(r0) * dz
     val z = -sin(p0) * dx + cos(p0) * across
     return att.copy(
-        roll = deg(atan2(y, z)), pitch = deg(-asin(x.coerceIn(-1.0, 1.0))), slip = att.slip - sin(r0) * cos(p0),
+        roll = deg(atan2(y, z)), pitch = deg(-asin(x.coerceIn(-1.0, 1.0))), yaw = (att.yaw + turn).mod(360.0),
+        gyroYaw = (att.gyroYaw + turn).mod(360.0), slip = att.slip - sin(r0) * cos(p0),
     )
 }
 
@@ -66,7 +70,11 @@ class State {
     private var health: Health? = null
     private var attTime = LONG_AGO
     private var magTime = LONG_AGO
-    private var offset: Double? = null // magnetic heading minus gyro yaw
+    private var measured = 0.0 // magnetic heading minus gyro yaw, lightly smoothed
+    private var offset: Double? = null // the same for the heading shown: follows slowly, and not into a disturbance
+    private var magYaw = 0.0 // gyro yaw at the last compass sample
+    private var compassAge = 0.0 // s with a compass
+    private var held = 0.0 // s that it has been too far off
     private var clock: Double? = null // phone time minus board time of the fastest packet
     private val check = CompassCheck()
     private val recent = ArrayDeque<Tilt>() // the last second
@@ -172,14 +180,34 @@ class State {
         val r = rad(a.roll)
         val t = rad(a.pitch)
         val h = magneticHeading(doubleArrayOf(-sin(r) * cos(t), sin(t), cos(r) * cos(t)), p.field) ?: return
-        // The gyro gives fast motion, the compass pulls slowly (2 s at 80 Hz)
-        val diff = h - a.gyroYaw
-        val new = offset?.let { it + wrap180(diff - it) / 160 } ?: diff
-        offset = new
+        follow(h - a.gyroYaw, (now - magTime).coerceIn(0.0, 0.5), abs(wrap180(a.gyroYaw - magYaw)))
+        magYaw = a.gyroYaw
         magTime = now
         magCalibrated = p.calibrated
-        check.add(now, a.roll, a.pitch, a.gyroYaw, new)
+        check.add(now, a.roll, a.pitch, a.gyroYaw, measured)
     }
+
+    /** [diff]: compass heading minus gyro yaw, [dt] seconds and [turned] degrees after the last one. */
+    private fun follow(diff: Double, dt: Double, turned: Double) {
+        val old = offset
+        if (old == null) {
+            measured = diff
+            offset = diff
+            compassAge = 0.0
+            held = 0.0
+            return
+        }
+        if (dt == 0.0) return
+        measured += wrap180(diff - measured) * dt / COMPASS_S
+        val aged = dt + turned / TURN_DEG // of the gyro
+        compassAge += aged
+        val gap = wrap180(measured - old)
+        held = if (abs(gap) > DISTURBED_DEG && compassAge > FOLLOW_S) held + aged else 0.0
+        val pull = if (held == 0.0 || held > HOLD_S) gap * aged / min(FOLLOW_S, compassAge) else 0.0
+        offset = wrap180(old + pull)
+    }
+
+    private fun disturbed() = check.disturbed || held > COMPASS_S
 
     private fun headingAgrees(): Boolean {
         val a = att ?: return false
@@ -189,7 +217,7 @@ class State {
 
     /** The filter trusts its heading, and the compass heading on the screen agrees with it. */
     @Synchronized
-    fun headingProved() = att?.headingValid == true && headingAgrees() && !check.disturbed
+    fun headingProved() = att?.headingValid == true && headingAgrees() && !disturbed()
 
     /** Texts to warn with, most important first. [lost]: packets lost or damaged on the way so far. */
     @Synchronized
@@ -207,7 +235,7 @@ class State {
         if (a != null && since != null && now - attTime <= STALE_S) {
             if (now - max(magTime, since) > 2.0) {
                 out += "COMPASS LOST"
-            } else if (check.disturbed && magCalibrated) {
+            } else if (disturbed() && magCalibrated) {
                 out += "COMPASS DISTURBED"
             }
             if (a.tiltSigma > MAX_DOUBT_DEG) out += "HORIZON UNCERTAIN"
@@ -246,7 +274,7 @@ class State {
         val a = att ?: return null
         val o = offset ?: return null
         val fresh = a.mode in VALID && now - attTime <= STALE_S && now - magTime < 1.0
-        return if (fresh) (a.gyroYaw + o).mod(360.0) else null
+        return if (fresh) (levelAttitude(a, level).gyroYaw + o).mod(360.0) else null
     }
 
     @Synchronized
@@ -270,6 +298,11 @@ class State {
         const val MAX_VIBRATION_G = 0.3
         const val MAX_DOUBT_DEG = 4.0
         const val MAX_HEADING_ERROR = 15.0
+        const val COMPASS_S = 2.0
+        const val FOLLOW_S = 20.0
+        const val DISTURBED_DEG = 10.0
+        const val HOLD_S = 60.0
+        const val TURN_DEG = 12.0
         const val GAP_S = 1.5
         const val MAX_LEVEL_TURN = 1.0
         const val LEVEL_MAX = 15.0

@@ -223,8 +223,43 @@ class Shown(unittest.TestCase):
             s.packet(Mag(0, 1, 0, 0, 0, 1, *((-0.16, 0) if i < 80 else (0, 0.16)), -0.49), 10 + i / 80)
             if i == 79:
                 self.assertEqual(s.alarms(now=11), [])
-        self.assertEqual(s.alarms(now=15), ["HEADING UNCERTAIN"])
+        self.assertEqual(s.alarms(now=15), ["HEADING UNCERTAIN"], "so soon after the start nobody knows which is right")
         self.assertFalse(s.heading_proved())
+
+    def straight(self, s, start, seconds, error):
+        """Fly straight to the north while the compass shows `error` degrees. The largest heading error on the way."""
+        x, y, worst = -0.16 * math.sin(math.radians(error)), 0.16 * math.cos(math.radians(error)), 0.0
+        for i in range(int(seconds * 50)):
+            now = start + i / 50
+            s.packet(self.att(yaw=0, heading_valid=1), now)
+            s.packet(Mag(0, 1, 0, 0, 0, 1, x, y, -0.45), now)
+            worst = max(worst, abs((s.view(now)[2] + 180) % 360 - 180))
+        return worst
+
+    def test_gyro_carries_the_heading_past_a_disturbance(self):
+        s = Board()
+        self.assertLess(self.straight(s, 0, 40, 0), 0.1)
+        self.assertLess(self.straight(s, 40, 40, 50), 2)
+        self.assertIn("COMPASS DISTURBED", s.alarms(now=80))
+        self.assertLess(self.straight(s, 80, 20, 0), 2)
+        self.assertEqual(s.alarms(now=100), [])
+
+    def test_compass_wins_over_the_gyro_in_long_turns(self):
+        s, worst = Board(), 0.0
+        for i in range(120 * 50):  # circling; the gyro shows 1.5 % too little
+            now, true = i / 50, 30 * i / 50
+            x, y = math.sin(math.radians(true)), math.cos(math.radians(true))
+            s.packet(self.att(yaw=true * 0.985 % 360), now)
+            s.packet(Mag(0, 1, 0, 0, 0, 1, -0.16 * x, 0.16 * y, -0.45), now)
+            worst = max(worst, abs((s.view(now)[2] - true + 180) % 360 - 180))
+        self.assertLess(worst, 5)
+
+    def test_lasting_change_is_followed_slowly(self):
+        s = Board()
+        self.straight(s, 0, 40, 0)
+        self.straight(s, 40, 160, 50)  # the gyro cannot be right for ever
+        self.assertAlmostEqual(s.view(200)[2], 50, delta=2)
+        self.assertIn("HEADING UNCERTAIN", s.alarms(now=200))
 
     def test_uncalibrated_compass_has_its_own_text(self):
         s = Board()
@@ -290,6 +325,23 @@ class Shown(unittest.TestCase):
         shown = level_attitude(att, (0.0, -10.0))
         self.assertAlmostEqual(shown.roll, 60)
         self.assertAlmostEqual(shown.pitch, 0)
+
+    def test_level_corrects_the_heading_too(self):
+        """The sensor is mounted askew. The aircraft tips to the side and up, and its nose points the same way."""
+        def body(roll, pitch, yaw):  # rows: north, east, down
+            angles = [math.radians(x) for x in (roll, pitch, yaw)]
+            (a, b), (c, d), (e, f) = ((math.cos(x), math.sin(x)) for x in angles)
+            return ((c * e, b * d * e - a * f, a * d * e + b * f), (c * f, b * d * f + a * e, a * d * f - b * e),
+                    (-d, b * c, a * c))
+        mount = body(8, -10, 0)
+        for roll, pitch, yaw in ((0, 0, 70), (20, 0, 70), (-20, 5, 70), (60, -10, 300)):
+            m = [[sum(a * b for a, b in zip(row, col, strict=True)) for col in zip(*mount, strict=True)]
+                 for row in body(roll, pitch, yaw)]
+            sensor = self.att(roll=math.degrees(math.atan2(m[2][1], m[2][2])), pitch=math.degrees(-math.asin(m[2][0])),
+                              yaw=math.degrees(math.atan2(m[1][0], m[0][0])) % 360)
+            shown = level_attitude(sensor, (8, -10))
+            for name, want in (("roll", roll), ("pitch", pitch), ("yaw", yaw), ("gyro_yaw", yaw)):
+                self.assertAlmostEqual(getattr(shown, name), want, msg=f"{name} at {roll, pitch, yaw}")
 
     def test_heading_sync(self):
         s = Board()
