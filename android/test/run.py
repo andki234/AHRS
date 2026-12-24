@@ -58,7 +58,7 @@ class Board:
         if self.t > self.until:
             self.until = self.t + rng.uniform(1, 12)
             self.fault = rng.choice(["", "", "", "iron", "fast", "vibration", "doubt", "no mag", "heading", "count",
-                                     "noise", "version", "nan", "restart", "gap", "silent", "still", "still"])
+                                     "noise", "version", "nan", "restart", "gap", "silent", "still", "still", "no gps"])
             self.turn = rng.choice([0, 0, 3, -3, 12, 25])
             self.mode = 0 if self.fault == "restart" else rng.choice([1, 1, 1, 3, 4] + [2] * (rng.random() < 0.2))
             self.iron = 0.08 if self.fault == "iron" else 0.0
@@ -89,9 +89,13 @@ class Board:
         if self.fault != "no mag":
             m = self.field()
             out += self.frame(link.MAG, link._MAG.pack(1, *m, int(self.t % 100 > 5), *m))
-        if rng.random() < 0.2:  # the app reads past these
-            out += self.frame(link.NAV, link._NAV.pack(1, 585000000, 162500000, 900, 30, 40, 0, 3))
-            out += self.frame(link.GNSS, link._GNSS.pack(1, 3, 1, 12, 1, 0, 0, *[0.0] * 8))
+        if rng.random() < 0.2 and self.fault != "no gps":
+            v = 1.0 if self.fault == "still" else 40.0
+            lat, lon = int(rng.uniform(-91e7, 91e7)), int(rng.uniform(-181e7, 181e7))
+            out += self.frame(link.NAV, link._NAV.pack(
+                rng.random() < 0.95, lat, lon, rng.uniform(-50, 4000), rng.gauss(0, v), rng.gauss(0, v), 0, 3))
+            out += self.frame(link.GNSS, link._GNSS.pack(
+                rng.random() < 0.95, 3, 1, rng.randrange(30), 1, 0, 0, *[0.0] * 8))
         if rng.random() < 0.05:
             a, b, c, d, e, f = self.counts
             out += self.frame(link.HEALTH, link._HEALTH.pack(
@@ -155,8 +159,10 @@ def expected(steps):
             gyro.align(*inputs(now))
         elif op == TURN:
             gyro.turn(value)
-        status, att, hdg, *_ = state.view(now)
-        numbers = (att.roll, att.pitch, att.slip, hdg, gyro.heading(*inputs(now))) if att else (None,) * 5
+        status, att, hdg, speed, alt = state.view(now)
+        numbers = (att.roll, att.pitch, att.slip, hdg, gyro.heading(*inputs(now)), att.yaw) if att else (None,) * 6
+        nav = state.navigation() if status != "NO DATA" else None
+        numbers += (speed, alt, *((nav.track, nav.lat, nav.lon, nav.sigma) if nav else (None,) * 4), state.satellites())
         yield (status.replace(" ", "_"), numbers, "+".join(state.alarms(decoder.lost + decoder.bad, now)),
                str(state.heading_proved()).lower(), str(state.mag_calibrated).lower(), str(state.epoch),
                str(decoder.bad), str(decoder.lost),
@@ -168,7 +174,7 @@ def same(want, line):
     if (want[0], *want[2:]) != (status, *rest):
         return False
     for a, b in zip(want[1], numbers.split(","), strict=True):
-        if (a is None) != (b == "-") or (a is not None and abs(wrap180(a - float(b))) > 1e-4):
+        if (a is None) != (b == "-") or (a is not None and min(abs(a - float(b)), abs(wrap180(a - float(b)))) > 1e-4):
             return False
     return True
 
@@ -202,13 +208,17 @@ def main():
             seen.update([want[0], *(want[2].split("+") if want[2] else ()), want[9] or "-"])
             seen["heading shown"] += want[1][3] is not None
             seen["free gyro shown"] += want[1][4] not in (None, want[1][3])
+            seen["position shown"] += want[1][9] is not None
+            seen["standing"] += want[1][9] is not None and want[1][8] is None
+            seen["no position"] += want[1][0] is not None and want[1][9] is None
             seen["heading proved"] += want[3] == "true"
         total += len(lines)
     # A situation that never came up has not been compared
     for name in ("OK", "ALIGN", "FAIL", "NO_DATA", "COMPASS LOST", "COMPASS DISTURBED", "HORIZON UNCERTAIN",
                  "HIGH VIBRATION", "HEADING UNCERTAIN", "SENSOR OVERLOAD", "SENSOR DATA LOST", "SENSOR RESTARTED",
                  "LINK DATA LOST", "ROLL TOO FAST", "LEVEL: HOLD STILL", "LEVEL: NO ATTITUDE",
-                 "LEVEL: HORIZON UNCERTAIN", "heading shown", "free gyro shown", "heading proved"):
+                 "LEVEL: HORIZON UNCERTAIN", "heading shown", "free gyro shown", "heading proved",
+                 "position shown", "standing", "no position"):
         if not seen[name]:
             sys.exit(f"FAILED: the flights never showed {name}: {dict(seen)}")
     print(f"{flights} flights, {total} steps: the app and the Python display agree")

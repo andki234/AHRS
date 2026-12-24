@@ -10,6 +10,14 @@ fun threeDigits(deg: Double) = String.format(Locale.ROOT, "%03d", (Math.rint(deg
 
 private fun signed(deg: Double) = String.format(Locale.ROOT, "%+.0f°", deg)
 
+/** 58.58633 -> N58°35.18' */
+fun angleText(value: Double, digits: Int, signs: String): String {
+    val hundredths = Math.rint(abs(value) * 6000).toInt()
+    return String.format(
+        Locale.ROOT, "%s%0${digits}d°%05.2f'", signs[if (value < 0) 1 else 0], hundredths / 6000, hundredths % 6000 / 100.0,
+    )
+}
+
 /** What the pilot can set, and the texts that say so. Used by the user interface thread only. */
 class Instrument(val state: State) {
     val gyro = HeadingGyro()
@@ -64,6 +72,13 @@ class Instrument(val state: State) {
     }
 
     fun syncText() = if (abs(state.headingSync) > 0.05) "HDG SYNC ${signed(state.headingSync)}" else ""
+
+    /** What the horizon has to manage without. */
+    fun gpsNote(view: View) = when {
+        view.att == null || view.att.mode == INS -> ""
+        view.nav != null -> "GPS LOST: LAST KNOWN SPEED"
+        else -> "NO GPS: ATT DEGRADED IN TURNS"
+    }
 
     /** Where the heading comes from and what is wrong with it. */
     fun headingNote(view: View) = when {

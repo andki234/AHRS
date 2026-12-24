@@ -30,6 +30,15 @@ data class Health(
 
 data class Mag(val ok: Boolean, val calibrated: Boolean, val field: DoubleArray) : Packet
 
+/** Position and velocity of the aircraft, from GPS and the filter together. Degrees, metres, metres per second. */
+data class Nav(
+    val t: Double, val valid: Boolean, val lat: Double, val lon: Double, val alt: Double, val north: Double,
+    val east: Double, val sigma: Double,
+) : Packet
+
+/** The GPS receiver. ok: it answers. */
+data class Gnss(val t: Double, val ok: Boolean, val satellites: Int) : Packet
+
 class BadPacket(text: String) : Exception(text)
 
 fun crc16(data: ByteArray, length: Int): Int {
@@ -127,7 +136,9 @@ class Decoder {
             2 -> raw(b)
             3 -> health(b, t)
             4 -> mag(b)
-            5, 6, 7 -> null // calibration, GPS receiver, position
+            5 -> null // calibration
+            6 -> gnss(b, t)
+            7 -> nav(b, t)
             else -> throw BadPacket("type")
         }
     }
@@ -186,6 +197,39 @@ class Decoder {
         val gaps = count(b)
         count(b) // lost milliseconds
         return Health(t, overruns, i2c, pair, saturated, gaps, count(b), number(b))
+    }
+
+    /** Degrees, from an integer in units of 1e-7. */
+    private fun angle(b: ByteBuffer, limit: Int): Double {
+        val v = b.getInt() / 1e7
+        if (abs(v) > limit) throw BadPacket("position out of range")
+        return v
+    }
+
+    /** struct "<5B2i8f" in ahrs_link.py */
+    private fun gnss(b: ByteBuffer, t: Double): Gnss {
+        need(b, 45)
+        val ok = b.get() != 0.toByte()
+        b.getShort() // kind of fix, and whether the filter uses it
+        val satellites = b.get().toInt() and 0xFF
+        b.get() // time pulse
+        angle(b, 90)
+        angle(b, 180)
+        repeat(8) { number(b) }
+        return Gnss(t, ok, satellites)
+    }
+
+    /** struct "<B2i5f" in ahrs_link.py */
+    private fun nav(b: ByteBuffer, t: Double): Nav {
+        need(b, 29)
+        val valid = b.get() != 0.toByte()
+        val lat = angle(b, 90)
+        val lon = angle(b, 180)
+        val alt = number(b)
+        val north = number(b)
+        val east = number(b)
+        number(b) // down
+        return Nav(t, valid, lat, lon, alt, north, east, number(b))
     }
 
     private fun mag(b: ByteBuffer): Mag {

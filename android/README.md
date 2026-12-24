@@ -20,6 +20,12 @@ It serves one phone at a time. The PC display can be connected by USB at the sam
 
 The app only listens to the board. Calibrate with the PC display; the board keeps the calibration.
 
+## GPS
+
+Speed over the ground (knots), GPS altitude (feet), true track, position, accuracy and satellites come from the board, not
+from the phone. They disappear when they are old. `NO GPS: ATT DEGRADED IN TURNS` and `GPS LOST: LAST KNOWN SPEED` say
+what the horizon has to do without.
+
 ## Use
 
 | Key | Function |

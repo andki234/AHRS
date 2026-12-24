@@ -10,7 +10,9 @@ import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 import org.ahs.display.core.Instrument
+import org.ahs.display.core.Navigation
 import org.ahs.display.core.Status
+import org.ahs.display.core.angleText
 import org.ahs.display.core.threeDigits
 import org.ahs.display.core.wrap180
 import kotlin.math.atan2
@@ -96,13 +98,14 @@ class GlassView(
             else -> source.status
         }
         heading(view.att?.turn ?: 0.0, now)
+        view.nav?.let(::position)
         canvas.save()
         canvas.clipRect(0f, 0f, W, HORIZON_H)
         horizon.draw(view, detail)
         if (source.simulated) {
             horizon.note("SIMULATION", 0, right = false)
-        } else if (view.att != null) {
-            horizon.note("NO GPS: ATT DEGRADED IN TURNS", 0, right = false)
+        } else {
+            horizon.note(instrument.gpsNote(view), 0, right = false)
         }
         horizon.note(instrument.levelText(now), 1, right = false)
         horizon.note(instrument.headingNote(view), 0, right = true)
@@ -124,10 +127,20 @@ class GlassView(
         side(W - 142, "SOURCE", if (free) "FREE GYRO" else "MAG", if (free) AMBER else Color.WHITE)
     }
 
-    private fun side(x: Float, title: String, text: String, color: Int) {
-        brush.round(x, HORIZON_H + 14, 130f, 56f, 5f, 0xEB080C12.toInt())
-        brush.text(title, x + 65, HORIZON_H + 29, 14f, 0xFF9AA3B0.toInt())
-        brush.text(text, x + 65, HORIZON_H + 52, if (text.length < 6) 24f else 19f, color, true)
+    private fun position(nav: Navigation) {
+        val y = logicalH - KEYS_H - 66
+        side(12f, "TRK TRUE", nav.track?.let { threeDigits(it) + "°" } ?: "---", MAGENTA, y)
+        brush.round(W - 142, y, 130f, 56f, 5f, SIDE)
+        val accuracy = "±${Math.rint(nav.sigma).toInt()} M  ${instrument.state.satellites() ?: 0} SAT"
+        brush.text(accuracy, W - 77, y + 11, 12f, GREY)
+        brush.text(angleText(nav.lat, 2, "NS"), W - 77, y + 28, 17f, Color.WHITE, true)
+        brush.text(angleText(nav.lon, 3, "EW"), W - 77, y + 46, 17f, Color.WHITE, true)
+    }
+
+    private fun side(x: Float, title: String, text: String, color: Int, y: Float = HORIZON_H + 14) {
+        brush.round(x, y, 130f, 56f, 5f, SIDE)
+        brush.text(title, x + 65, y + 15, 14f, GREY)
+        brush.text(text, x + 65, y + 38, if (text.length < 6) 24f else 19f, color, true)
     }
 
     private fun keys() {
@@ -212,6 +225,8 @@ class GlassView(
     }
 
     private companion object {
+        const val SIDE = 0xEB080C12.toInt()
+        const val GREY = 0xFF9AA3B0.toInt()
         const val ROSE_MIN_H = 380f
         const val MARGIN = 10f
         const val KEYS_PER_ROW = 4

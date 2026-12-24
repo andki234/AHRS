@@ -43,8 +43,8 @@ class Horizon(private val b: Brush) {
             aircraft()
             slip(att)
         }
-        tape(0f, 62f, "KTS", "GS", 19f)
-        tape(577f, 63f, "FEET", "GPS ALT", 14f)
+        tape(0f, 62f, "KTS", "GS", 19f, view.nav?.speedKt, 10)
+        tape(577f, 63f, "FEET", "GPS ALT", 14f, view.nav?.altFt, 100)
         headingTape(view.heading)
     }
 
@@ -93,11 +93,24 @@ class Horizon(private val b: Brush) {
     }
 
     /** Speed and altitude come with GPS. */
-    private fun tape(x: Float, w: Float, unit: String, name: String, nameSize: Float) {
+    private fun tape(x: Float, w: Float, unit: String, name: String, nameSize: Float, value: Double?, step: Int) {
         val middle = x + w / 2
         b.text(unit, middle, 115f, 19f, white(0.75f))
         b.text(name, middle, 430f, nameSize, white(0.75f))
-        b.box(x, 131f, w, 278f, PANEL)
+        b.box(x, TAPE_TOP, w, 2 * TAPE_HALF, PANEL)
+        if (value != null) {
+            val y0 = TAPE_TOP + TAPE_HALF
+            val nearest = Math.rint(value / step).toInt()
+            for (n in nearest - 3..nearest + 3) {
+                if (n < 0 && value >= 0) continue // there is no negative speed
+                val y = y0 - ((n - value / step) * TAPE_STEP).toFloat()
+                if (abs(y - y0) < TAPE_HALF - 8 && abs(y - y0) > 24) b.text("${n * step}", middle, y, 17f, white(0.8f))
+            }
+            b.box(x, y0 - 17, w, 34f, 0xFF050A18.toInt())
+            b.frame(x, y0 - 17, w, 34f, Color.WHITE, 1.5f)
+            b.text("${Math.rint(value).toInt()}", middle, y0, if (abs(value) < 9999.5) 23f else 19f, Color.WHITE, true)
+            return
+        }
         b.text("NO", middle, 258f, 17f, AMBER, true)
         b.text("GPS", middle, 281f, 17f, AMBER, true)
     }
@@ -142,6 +155,9 @@ class Horizon(private val b: Brush) {
         const val PX_PER_DEG = 6.15f
         const val ARC_R = 205f
         const val FAR = 2000f
+        const val TAPE_TOP = 131f
+        const val TAPE_HALF = 139f
+        const val TAPE_STEP = 45.0 // px between two numbers
         val POINTER = floatArrayOf(320f, 96f, 331f, 118f, 320f, 112f, 309f, 118f)
         val LEFT_WING = floatArrayOf(199f, 264f, 290f, 264f, 290f, 288f, 280f, 288f, 280f, 274f, 199f, 274f)
         val RIGHT_WING = floatArrayOf(438f, 264f, 347f, 264f, 347f, 288f, 357f, 288f, 357f, 274f, 438f, 274f)

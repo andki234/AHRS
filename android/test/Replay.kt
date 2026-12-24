@@ -36,7 +36,11 @@ fun main(args: Array<String>) {
             }
             val view = state.view(now)
             val a = view.att
-            val numbers = listOf(a?.roll, a?.pitch, a?.slip, view.heading, instrument.shownHeading(now))
+            val n = view.nav
+            val numbers = listOf(
+                a?.roll, a?.pitch, a?.slip, view.heading, instrument.shownHeading(now), a?.yaw,
+                n?.speedKt, n?.altFt, n?.track, n?.lat, n?.lon, n?.sigma, state.satellites()?.toDouble(),
+            )
                 .joinToString(",") { it?.let { v -> String.format(Locale.ROOT, "%.6f", v) } ?: "-" }
             val alarms = state.alarms(decoder.lost + decoder.bad, now).joinToString("+")
             out.append(

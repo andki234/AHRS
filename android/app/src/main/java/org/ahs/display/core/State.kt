@@ -14,8 +14,16 @@ import kotlin.math.sqrt
 
 enum class Status(val text: String) { OK(""), ALIGN("ALIGN"), FAIL("ATT FAIL"), NO_DATA("NO DATA") }
 
-/** Attitude and heading are null when they must not be shown. */
-data class View(val status: Status, val att: Att?, val heading: Double?)
+/** Attitude, heading and position are null when they must not be shown. */
+data class View(val status: Status, val att: Att?, val heading: Double?, val nav: Navigation? = null)
+
+/** Position and motion over the ground. track: true, not magnetic; null when standing. sigma in metres. */
+data class Navigation(
+    val lat: Double, val lon: Double, val altFt: Double, val speedKt: Double, val track: Double?, val sigma: Double,
+)
+
+/** Mode of the board: the horizon is held by GPS. */
+const val INS = 3
 
 /** Roll and pitch in degrees. */
 data class Level(val roll: Double, val pitch: Double)
@@ -68,6 +76,8 @@ class State {
     private var att: Att? = null
     private var shown: Att? = null
     private var health: Health? = null
+    private var nav: Nav? = null
+    private var gnss: Gnss? = null
     private var attTime = LONG_AGO
     private var magTime = LONG_AGO
     private var measured = 0.0 // magnetic heading minus gyro yaw, lightly smoothed
@@ -110,6 +120,8 @@ class State {
             is Raw -> rates(p.gyro, now)
             is Health -> health(p, now)
             is Mag -> mag(p, now)
+            is Nav -> nav = p
+            is Gnss -> gnss = p
         }
     }
 
@@ -277,14 +289,30 @@ class State {
         return if (fresh) (levelAttitude(a, level).gyroYaw + o).mod(360.0) else null
     }
 
+    private fun navigation(): Navigation? {
+        val a = att ?: return null
+        val n = nav ?: return null
+        if (!n.valid || abs(a.t - n.t) >= NAV_STALE_S) return null
+        val speed = hypot(n.north, n.east) / KT
+        val track = if (speed >= MIN_TRACK_KT) deg(atan2(n.east, n.north)).mod(360.0) else null
+        return Navigation(n.lat, n.lon, n.alt / FT, speed, track, n.sigma)
+    }
+
+    /** Used by the receiver, or null when it does not answer. */
+    @Synchronized
+    fun satellites(): Int? {
+        val a = att ?: return null
+        return gnss?.takeIf { it.ok && abs(a.t - it.t) < 2.5 }?.satellites
+    }
+
     @Synchronized
     fun view(now: Double): View {
         val a = att
         return when {
             a == null || now - attTime > STALE_S -> View(Status.NO_DATA, null, null)
-            a.mode == ALIGN -> View(Status.ALIGN, null, null)
-            a.mode !in VALID -> View(Status.FAIL, null, null)
-            else -> View(Status.OK, shown, compass(now)?.let { (it + headingSync).mod(360.0) })
+            a.mode == ALIGN -> View(Status.ALIGN, null, null, navigation())
+            a.mode !in VALID -> View(Status.FAIL, null, null, navigation())
+            else -> View(Status.OK, shown, compass(now)?.let { (it + headingSync).mod(360.0) }, navigation())
         }
     }
 
@@ -292,8 +320,11 @@ class State {
         const val LONG_AGO = -1e9
         const val STALE_S = 0.2
         const val ALIGN = 0
-        const val INS = 3
         val VALID = setOf(1, 3, 4) // without GPS, with GPS, GPS just lost
+        const val NAV_STALE_S = 0.5 // board time; it comes ten times a second
+        const val KT = 0.514444 // m/s
+        const val FT = 0.3048 // m
+        const val MIN_TRACK_KT = 3.0 // slower, the direction of the velocity is mostly noise
         const val ALARM_S = 10.0
         const val MAX_VIBRATION_G = 0.3
         const val MAX_DOUBT_DEG = 4.0
