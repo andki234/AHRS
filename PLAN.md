@@ -178,7 +178,16 @@ for a stall speed, a lift-off speed or a type.
 Without GPS the vertical speed is the filter's own, and counts only beyond three times its uncertainty. Quiet sensors are
 no proof of a landing: a glider in still air is as quiet.
 
-### Later: airspeed (nothing is built)
+### Wind and airspeed without a sensor
+
+The filter's wind and the airspeed that follows from it are shown, marked `EST`. They are not a guard against a stall.
+The limit of 2.5 m/s for the doubt was chosen with `sim/air.py`: at 3 m/s they are shown more often, but the worst error
+doubles.
+
+Tried and rejected: remembering the airspeed longer than 300 s after GPS is lost. Gliders gain almost nothing, and an
+aeroplane that changes speed gets a worse horizon (up to 6.6° at two hours, partly without a warning; 3.3° now).
+
+### Later: airspeed sensor (nothing is built)
 
 Without GPS nothing limits the filter's speed, and a wrong speed makes a wrong pitch and bank in long turns. Airspeed
 gives that limit, the wind, and a proof of flight against a strong headwind. The filter must work without it.

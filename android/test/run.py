@@ -14,6 +14,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "display"))
 import ahrs_link as link  # noqa: E402  the path is set above
+from gps_nav import airspeed_text, wind_text  # noqa: E402  the path is set above
 from gps_sim import wrap180  # noqa: E402  the path is set above
 from heading_gyro import HeadingGyro  # noqa: E402  the path is set above
 from state import State  # noqa: E402  the path is set above
@@ -93,7 +94,8 @@ class Board:
             v = 1.0 if self.fault == "still" else 40.0
             lat, lon = int(rng.uniform(-91e7, 91e7)), int(rng.uniform(-181e7, 181e7))
             out += self.frame(link.NAV, link._NAV.pack(
-                rng.random() < 0.95, lat, lon, rng.uniform(-50, 4000), rng.gauss(0, v), rng.gauss(0, v), 0, 3))
+                rng.random() < 0.95, lat, lon, rng.uniform(-50, 4000), rng.gauss(0, v), rng.gauss(0, v), 0, 3,
+                rng.random() < 0.8, rng.gauss(0, 5), rng.gauss(0, 5), rng.uniform(5, 80)))
             out += self.frame(link.GNSS, link._GNSS.pack(
                 rng.random() < 0.95, 3, 1, rng.randrange(30), 1, 0, 0, *[0.0] * 8))
         if rng.random() < 0.05:
@@ -162,11 +164,13 @@ def expected(steps):
         status, att, hdg, speed, alt = state.view(now)
         numbers = (att.roll, att.pitch, att.slip, hdg, gyro.heading(*inputs(now)), att.yaw) if att else (None,) * 6
         nav = state.navigation() if status != "NO DATA" else None
-        numbers += (speed, alt, *((nav.track, nav.lat, nav.lon, nav.sigma) if nav else (None,) * 4), state.satellites())
+        numbers += (speed, alt, *((nav.track, nav.lat, nav.lon, nav.sigma, nav.tas_kt, nav.wind_kt, nav.wind_from)
+                                  if nav else (None,) * 7), state.satellites())
         yield (status.replace(" ", "_"), numbers, "+".join(state.alarms(decoder.lost + decoder.bad, now)),
                str(state.heading_proved()).lower(), str(state.mag_calibrated).lower(), str(state.epoch),
                str(decoder.bad), str(decoder.lost),
-               "-" if decoder.other_version is None else str(decoder.other_version), note)
+               "-" if decoder.other_version is None else str(decoder.other_version), note,
+               wind_text(nav) if nav else "-", airspeed_text(nav) if nav else "-")
 
 
 def same(want, line):

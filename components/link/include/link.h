@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define LINK_VERSION 7
+#define LINK_VERSION 8
 #define LINK_MAX_PAYLOAD 200
 #define LINK_MAX_FRAME (LINK_MAX_PAYLOAD + 12 + 2 + 3)
 
@@ -95,6 +95,9 @@ typedef struct __attribute__((packed)) {
     float alt_m;
     float vel_ned[3]; // m/s, true north
     float pos_sigma_m;
+    uint8_t air_valid;  // 0: wind and airspeed must not be shown
+    float wind_ned[2];  // m/s, where the air moves to
+    float airspeed_mps; // true, worked out from GPS and wind, not measured: never a guard against a stall
 } link_nav_t;
 
 /** CRC-16/CCITT-FALSE. */

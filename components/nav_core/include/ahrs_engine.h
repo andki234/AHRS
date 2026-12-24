@@ -57,6 +57,11 @@ typedef struct {
     float alt_m;
     float vel_ned[3];
     float pos_sigma_m;
+    bool air_valid;          // wind and airspeed usable. They are worked out from GPS and heading, not measured: too
+                             // slow and too coarse to tell how close the aircraft is to a stall
+    float wind_ned[2];       // m/s, where the air moves to; the average of many minutes
+    float airspeed_mps;      // true airspeed: speed over the ground without that wind
+    float air_sigma_mps;     // of both, in the worst direction
 } ahrs_output_t;
 
 typedef struct {

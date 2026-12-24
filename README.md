@@ -20,6 +20,7 @@ it over USB or Bluetooth to an instrument display on a PC, or to an [app on an A
 | Display, alarms, calibration tool | Work |
 | GPS (u-blox NEO-M9N) | Works on the board, standing still. Not tested in motion. `GPS SIM` in the display is invented data |
 | Speed, altitude, position | In the PC display and in the app. Tested standing still only |
+| Wind and airspeed, worked out | Simulated flights only. Not measured: there is no airspeed sensor |
 | Android app | Works over Bluetooth on a Samsung S25+ with Android 17, standing still. The cable is not tested with a phone |
 | Test in a car or an aircraft | Not done |
 
@@ -159,6 +160,19 @@ do not pair. Only one receiver at a time can use Bluetooth, but the PC can be co
 **Keys.** LEVEL, LEVEL CLR and HDG SYNC must be held for one second, so that a touch by mistake changes nothing. The answer
 stands above the keys. These corrections are kept in the phone and are not shared with the PC. All keys, and the
 connection by cable, are described in [android/README.md](android/README.md).
+
+## Wind and airspeed
+
+`WIND` and `TAS` are worked out by the filter from GPS, heading and turns. They are marked `EST` because no sensor
+measures them. The wind is the direction it blows from, relative to true north; TAS is the true airspeed.
+
+**Never use this airspeed to stay clear of a stall.** It assumes a steady wind, so it misses gusts and wind shear, which
+are what matters then. It is also not the indicated airspeed, which is lower the higher you fly.
+
+- It is only shown in the air, with GPS, and while the filter's own doubt is below 2.5 m/s (5 knots). Otherwise `---`.
+- It needs turns. After a few minutes straight ahead it goes back to `---`; a turn or two brings it back.
+- In simulated flights 95 % of the shown airspeeds were within 5 km/h, the worst was 12 km/h off. With real glider
+  flights and simulated sensors, 95 % were within 3 km/h and the worst was 9 km/h off.
 
 ## Known limits
 

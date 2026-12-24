@@ -27,6 +27,8 @@ def distance_bearing(lat, lon, to_lat, to_lon):
 
 
 class GpsSim:
+    tas_kt = wind_kt = wind_from = None  # there is no wind here to show
+
     def __init__(self):
         self.lat, self.lon = ESSP[:2]
         self.speed_kt, self.alt_ft, self.track = SPEED_KT, ALT_FT, HEADING

@@ -133,6 +133,11 @@ class GlassView(
     private fun position(nav: Navigation) {
         val y = logicalH - KEYS_H - 66
         side(12f, "TRK TRUE", nav.track?.let { threeDigits(it) + "°" } ?: "---", MAGENTA, y)
+        val middle = (horizon.h + 14 + y) / 2
+        if (y - middle > 60) { // a short screen has no room for them
+            side(12f, "WIND EST", nav.windText(), Color.WHITE, middle)
+            side(W - 142, "TAS EST", nav.airspeedText(), Color.WHITE, middle)
+        }
         brush.round(W - 142, y, 130f, 56f, 5f, SIDE)
         val accuracy = "±${Math.rint(nav.sigma).toInt()} M  ${instrument.state.satellites() ?: 0} SAT"
         brush.text(accuracy, W - 77, y + 11, 12f, GREY)

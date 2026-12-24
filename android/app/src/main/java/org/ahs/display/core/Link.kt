@@ -6,7 +6,7 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 
 /** The packets of components/link/include/link.h, in the form of display/ahrs_link.py. */
-const val LINK_VERSION = 7
+const val LINK_VERSION = 8
 private const val HEADER_SIZE = 12
 private const val MAX_FRAME = 1024
 
@@ -33,8 +33,11 @@ data class Mag(val ok: Boolean, val calibrated: Boolean, val field: DoubleArray)
 /** Position and velocity of the aircraft, from GPS and the filter together. Degrees, metres, metres per second. */
 data class Nav(
     val t: Double, val valid: Boolean, val lat: Double, val lon: Double, val alt: Double, val north: Double,
-    val east: Double, val sigma: Double,
+    val east: Double, val sigma: Double, val air: Air? = null,
 ) : Packet
+
+/** Worked out from GPS and heading, not measured. The wind is where the air moves to; the airspeed is true. */
+data class Air(val windNorth: Double, val windEast: Double, val airspeed: Double)
 
 /** The GPS receiver. ok: it answers. */
 data class Gnss(val t: Double, val ok: Boolean, val satellites: Int) : Packet
@@ -219,9 +222,9 @@ class Decoder {
         return Gnss(t, ok, satellites)
     }
 
-    /** struct "<B2i5f" in ahrs_link.py */
+    /** struct "<B2i5fB3f" in ahrs_link.py */
     private fun nav(b: ByteBuffer, t: Double): Nav {
-        need(b, 29)
+        need(b, 42)
         val valid = b.get() != 0.toByte()
         val lat = angle(b, 90)
         val lon = angle(b, 180)
@@ -229,7 +232,10 @@ class Decoder {
         val north = number(b)
         val east = number(b)
         number(b) // down
-        return Nav(t, valid, lat, lon, alt, north, east, number(b))
+        val sigma = number(b)
+        val airValid = b.get() != 0.toByte()
+        val air = Air(number(b), number(b), number(b))
+        return Nav(t, valid, lat, lon, alt, north, east, sigma, air.takeIf { airValid })
     }
 
     private fun mag(b: ByteBuffer): Mag {

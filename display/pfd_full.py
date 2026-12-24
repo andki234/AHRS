@@ -7,6 +7,7 @@ import math
 
 import heading_glass
 import soft_keys
+from gps_nav import airspeed_text, wind_text
 from gps_sim import ESSP, distance_bearing
 from heading_glass import AMBER, CENTER, CYAN, MAGENTA, RED, WHITE, font, three_digits
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -287,7 +288,7 @@ def angle(value, digits, signs):
 def _position(g, v):
     gps = v.gps
     miles, bearing = distance_bearing(gps.lat, gps.lon, *ESSP[:2])
-    r = QRectF(746, 570, 264, 156)
+    r = QRectF(746, 512, 264, 214)
     g.setPen(QPen(QColor(255, 255, 255, 170), 1.4))
     g.setBrush(QColor(0, 0, 0, 190))
     g.drawRect(r)
@@ -296,6 +297,8 @@ def _position(g, v):
     rows = (("GPS", *source),
             ("POS", angle(gps.lat, 2, "NS"), WHITE), ("", angle(gps.lon, 3, "EW"), WHITE),
             ("TRK", track, MAGENTA),
+            ("WIND", wind_text(gps) + ("" if gps.wind_kt is None else "  EST"), WHITE),
+            ("TAS", airspeed_text(gps) + ("" if gps.tas_kt is None else "  EST"), WHITE),  # not measured
             ("ESSP", f"{miles:.1f} NM   " + (three_digits(bearing) + "°" if miles >= 0.05 else "---"), MAGENTA))
     for i, (name, text, color) in enumerate(rows):
         y = r.top() + 6 + i * 29

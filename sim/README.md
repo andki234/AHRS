@@ -19,6 +19,7 @@ sim/out/all/judge.exe --scenario turn --engine baseline --seed 3 --csv > trace.c
 .venv/Scripts/python sim/phases.py [any|low]         whole flights, the largest errors in each part
 .venv/Scripts/python sim/display_heading.py          the heading on the screen in the same flights
 .venv/Scripts/python sim/igc.py FILE.igc             real glider flights from a flight recorder, simulated sensors
+.venv/Scripts/python sim/air.py                      the wind and the airspeed that the filter works out
 ```
 
 `phases.py any` has aircraft that lift off anywhere from 40 to 130 km/h: a low wing at rest and at the start, tow and

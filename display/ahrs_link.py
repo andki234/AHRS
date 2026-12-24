@@ -9,7 +9,7 @@ from collections import deque, namedtuple
 import serial
 from serial.tools import list_ports
 
-VERSION = 7
+VERSION = 8
 HEADER = struct.Struct("<BBHQ")
 ATT, RAW, HEALTH, MAG, CALIB, GNSS, NAV, SET_CALIB = 1, 2, 3, 4, 5, 6, 7, 16
 Att = namedtuple("Att", "t mode roll pitch yaw turn slip tilt_sigma heading_valid heading_sigma gyro_yaw",
@@ -24,13 +24,15 @@ Mag = namedtuple("Mag", "t ok raw_x raw_y raw_z calibrated x y z")
 Calib = namedtuple("Calib", "acc_ok mag_ok acc_offset acc_scale mag_offset mag_matrix")
 # Degrees, m, m/s; track and velocity are relative to true north, unlike the compass
 Gnss = namedtuple("Gnss", "t ok fix_type usable satellites pps lat lon alt north east down hacc vacc sacc age")
-Nav = namedtuple("Nav", "t valid lat lon alt north east down sigma")
+# The wind is where the air moves to. Wind and airspeed are worked out, not measured
+Nav = namedtuple("Nav", "t valid lat lon alt north east down sigma air_valid wind_north wind_east airspeed",
+                 defaults=(0, 0.0, 0.0, 0.0))
 _ATT = struct.Struct("<B6fB2f")
 _HEALTH = struct.Struct("<BB4B6I2f3f2H3If")
 _MAG = struct.Struct("<B3fB3f")
 _CALIB = struct.Struct("<2B18f")
 _GNSS = struct.Struct("<5B2i8f")
-_NAV = struct.Struct("<B2i5f")
+_NAV = struct.Struct("<B2i5fB3f")
 _RAW = struct.Struct("<IB")
 _SAMPLE = struct.Struct("<6h")
 GYRO_DPS = 0.0175

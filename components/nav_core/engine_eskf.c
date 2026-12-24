@@ -281,6 +281,17 @@ static void init(void *ctx)
     }
 }
 
+// Wind and airspeed need turns, or a compass and GPS, seen from the air. Until then the doubt is large
+static void get_air(const eskf_t *s, ahrs_output_t *out)
+{
+    const float a = s->P[WND][WND], b = s->P[WND + 1][WND + 1], c = s->P[WND][WND + 1];
+    out->wind_ned[0] = s->wind[0];
+    out->wind_ned[1] = s->wind[1];
+    out->airspeed_mps = sqrtf(sq(s->v[0] - s->wind[0]) + sq(s->v[1] - s->wind[1]) + sq(s->v[2]));
+    out->air_sigma_mps = sqrtf(0.5f * (a + b + sqrtf(sq(a - b) + 4.0f * c * c)) + sq(AIR_GUST));
+    out->air_valid = s->flight == FL_AIR && out->mode == AHRS_INS && s->yaw_gps && out->air_sigma_mps < AIR_VALID_MPS;
+}
+
 static void get(const void *ctx, ahrs_output_t *out)
 {
     const eskf_t *s = ctx;
@@ -350,6 +361,7 @@ static void get(const void *ctx, ahrs_output_t *out)
     } else {
         out->mode = out->nav_valid ? AHRS_COAST : AHRS_DEGRADED;
     }
+    get_air(s, out);
 }
 
 const ahrs_engine_t ahrs_engine_eskf = {

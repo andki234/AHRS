@@ -57,6 +57,11 @@ void telemetry_nav(const ahrs_output_t *o)
         p.alt_m = o->alt_m;
         memcpy(p.vel_ned, o->vel_ned, sizeof(p.vel_ned));
         p.pos_sigma_m = o->pos_sigma_m;
+        if (o->air_valid && isfinite(o->wind_ned[0] + o->wind_ned[1] + o->airspeed_mps)) {
+            p.air_valid = 1;
+            memcpy(p.wind_ned, o->wind_ned, sizeof(p.wind_ned));
+            p.airspeed_mps = o->airspeed_mps;
+        }
     }
     telemetry_send(LINK_NAV, &p, sizeof(p));
 }

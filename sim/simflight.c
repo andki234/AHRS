@@ -1102,6 +1102,9 @@ static void truth_step(sim_t *s, double t)
     memcpy(s->tr.w, ws, sizeof(ws));
     memcpy(s->tr.f, fs, sizeof(fs));
     s->tr.airspeed = s->v.x;
+    s->tr.wind[0] = s->wind[0];
+    s->tr.wind[1] = s->wind[1];
+    s->tr.windy = s->airborne.x;
     s->tr.roll = atan2(s->tr.r[2][1], s->tr.r[2][2]);
     s->tr.pitch = -asin(fmin(1.0, fmax(-1.0, s->tr.r[2][0])));
     s->tr.yaw = atan2(s->tr.r[1][0], s->tr.r[0][0]);

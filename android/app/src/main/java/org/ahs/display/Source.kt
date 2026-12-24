@@ -4,6 +4,7 @@ package org.ahs.display
 import org.ahs.display.core.Att
 import org.ahs.display.core.Gnss
 import org.ahs.display.core.Mag
+import org.ahs.display.core.Air
 import org.ahs.display.core.Nav
 import org.ahs.display.core.State
 import kotlin.concurrent.thread
@@ -44,8 +45,12 @@ class DemoFlight(private val state: State) : Source {
                     Att(t, 1, roll, 6 * sin(t / 5), yaw, roll / 7, 0.05 * sin(t / 2), 1.0, true, 2.0, yaw), seconds(),
                 )
                 val v = 28.0 // m/s
-                val course = Math.toRadians(yaw + 7)
-                state.packet(Nav(t, true, 58.5863 + t * 1e-5, 16.2505, 900 + 5 * t, v * cos(course), v * sin(course), 3.0), seconds())
+                val nose = Math.toRadians(yaw)
+                val air = Air(windNorth = 0.0, windEast = 6.0, airspeed = v)
+                state.packet(
+                    Nav(t, true, 58.5863 + t * 1e-5, 16.2505, 900 + 5 * t, v * cos(nose), v * sin(nose) + air.windEast, 3.0, air),
+                    seconds(),
+                )
                 state.packet(Gnss(t, true, 18), seconds())
                 state.packet(Mag(ok = true, calibrated = true, field(roll, 6 * sin(t / 5), yaw)), seconds())
                 Thread.sleep((STEP_S * 1000).toLong())

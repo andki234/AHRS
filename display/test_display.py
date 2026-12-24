@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run: .venv/Scripts/python -m unittest discover -s display"""
+import gc
 import math
 import struct
 import time
@@ -9,6 +10,7 @@ from unittest import mock
 
 import ahrs_display
 import classic_panel
+import gps_nav
 import pfd_full
 import soft_keys
 from ahrs_link import (
@@ -37,6 +39,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
+from qt_garbage import collect_in_this_thread
 from settings_dialog import Settings
 from state import State, level_attitude
 
@@ -527,6 +530,14 @@ def nav(t, valid=1, north=30.0, east=40.0, down=-2.54, lat=58.0):
     return Nav(t, valid, lat, 16.0, 304.8, north, east, down, 3.0)
 
 
+class Garbage(unittest.TestCase):
+    def test_only_the_window_clears_objects(self):
+        app = QApplication.instance() or QApplication([])
+        self.addCleanup(gc.enable)
+        collect_in_this_thread(app)
+        self.assertFalse(gc.isenabled(), "the reader's thread must not clear what the window draws with")
+
+
 class RealGps(unittest.TestCase):
     def test_values(self):
         s = Board()
@@ -539,6 +550,20 @@ class RealGps(unittest.TestCase):
         self.assertAlmostEqual(real.vs_fpm, 500)
         s.packet(nav(5.1, north=0.1, east=0), 1.1)
         self.assertIsNone(real.track)  # standing: the direction means nothing
+
+    def test_wind_and_airspeed(self):
+        s = Board()
+        s.packet(Att(5, 3, 0, 0, 0, 0, 0), 1)
+        s.packet(nav(5)._replace(air_valid=1, wind_north=0.0, wind_east=6.0, airspeed=40.0), 1)
+        real = s.navigation()
+        self.assertEqual(gps_nav.wind_text(real), "270°/12 KT")
+        self.assertEqual(gps_nav.airspeed_text(real), "78 KT")
+        s.packet(nav(5.1)._replace(air_valid=1, wind_north=-6.0, wind_east=0.1, airspeed=40.0), 1.1)
+        self.assertEqual(gps_nav.wind_text(real), "360°/12 KT")
+        s.packet(nav(5.2)._replace(air_valid=1, wind_north=-1.0, airspeed=40.0), 1.2)
+        self.assertEqual(gps_nav.wind_text(real), "< 5 KT")
+        s.packet(nav(5.3)._replace(wind_north=6.0, airspeed=40.0), 1.3)  # the filter does not vouch for them
+        self.assertEqual((gps_nav.wind_text(real), gps_nav.airspeed_text(real)), ("---", "---"))
 
     def test_old_or_invalid_values_are_not_shown(self):
         s = Board()
@@ -581,7 +606,7 @@ class RealGps(unittest.TestCase):
 
     def test_impossible_position_is_dropped(self):
         d = Decoder()
-        self.assertEqual(list(d.feed(frame(NAV, 1, struct.pack("<B2i5f", 1, 910000000, 0, 0, 0, 0, 0, 1)))), [])
+        self.assertEqual(list(d.feed(frame(NAV, 1, struct.pack("<B2i5fB3f", 1, 910000000, *[0] * 10)))), [])
         self.assertEqual(d.bad, 1)
 
     def test_drawing(self):

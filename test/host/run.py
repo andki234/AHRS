@@ -30,7 +30,8 @@ def check_packets(exe):
         "Mag": (mag.ok, mag.calibrated, mag.z) == (1, 1, -0.5),
         "Gnss": (gnss.usable, gnss.satellites, gnss.lat, gnss.lon, gnss.alt, gnss.sacc, gnss.age)
         == (1, 21, 58.5, -16.25, 32, 0.25, 0.125),
-        "Nav": (nav.valid, nav.lat, nav.lon, nav.alt, nav.down, nav.sigma) == (1, 58.5, -16.25, 900, -2, 3),
+        "Nav": (nav.valid, nav.lat, nav.lon, nav.alt, nav.down, nav.sigma, nav.air_valid, nav.wind_north, nav.wind_east,
+                nav.airspeed) == (1, 58.5, -16.25, 900, -2, 3, 1, 5, -4, 48),
         "Calib": link.pack_calib(got["Calib"]) == link.pack_calib(CALIB),
     }
     sent = link.encode(link.SET_CALIB, link.pack_calib(CALIB))

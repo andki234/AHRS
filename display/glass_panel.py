@@ -3,6 +3,7 @@
 import math
 
 import heading_glass
+from gps_nav import airspeed_text, wind_text
 from heading_glass import AMBER, CENTER, RED, WHITE, font
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainterPath, QPen, QPolygonF
@@ -55,6 +56,9 @@ def _heading_rose(g, v):
     heading_glass.draw(g, v.shown, v.att.turn if v.att else 0.0, v.bug, v.free,
                        source="GPS SIM" if v.sim else "MAG")
     g.restore()
+    if v.gps and v.att and not v.sim:
+        for x, title, text in ((20, "WIND EST", wind_text(v.gps)), (510, "TAS EST", airspeed_text(v.gps))):
+            heading_glass.side_box(g, x, H_ALL - 60, title, text, WHITE)
 
 
 def _horizon(g, roll, pitch):

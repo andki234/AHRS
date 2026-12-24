@@ -17,10 +17,30 @@ enum class Status(val text: String) { OK(""), ALIGN("ALIGN"), FAIL("ATT FAIL"), 
 /** Attitude, heading and position are null when they must not be shown. */
 data class View(val status: Status, val att: Att?, val heading: Double?, val nav: Navigation? = null)
 
-/** Position and motion over the ground. track: true, not magnetic; null when standing. sigma in metres. */
+/**
+ * Position and motion over the ground. track: true, not magnetic; null when standing. sigma in metres.
+ * Airspeed and wind are worked out, not measured; null when the filter does not vouch for them.
+ */
 data class Navigation(
     val lat: Double, val lon: Double, val altFt: Double, val speedKt: Double, val track: Double?, val sigma: Double,
-)
+    val tasKt: Double? = null, val windKt: Double? = null, val windFrom: Double? = null,
+) {
+    /** Where the true wind comes from, and its speed. */
+    fun windText(): String {
+        val from = windFrom ?: return "---"
+        val speed = windKt ?: return "---"
+        // It is only known to a few knots: in a light wind the direction means nothing
+        if (speed < LIGHT_KT) return "< ${LIGHT_KT.toInt()} KT"
+        val tens = (Math.rint(from / 10).toInt() - 1).mod(36) * 10 + 10
+        return "${tens.toString().padStart(3, '0')}°/${Math.rint(speed).toInt()} KT"
+    }
+
+    fun airspeedText() = tasKt?.let { "${Math.rint(it).toInt()} KT" } ?: "---"
+
+    private companion object {
+        const val LIGHT_KT = 5.0
+    }
+}
 
 /** Mode of the board: the horizon is held by GPS. */
 const val INS = 3
@@ -295,7 +315,11 @@ class State {
         if (!n.valid || abs(a.t - n.t) >= NAV_STALE_S) return null
         val speed = hypot(n.north, n.east) / KT
         val track = if (speed >= MIN_TRACK_KT) deg(atan2(n.east, n.north)).mod(360.0) else null
-        return Navigation(n.lat, n.lon, n.alt / FT, speed, track, n.sigma)
+        val air = n.air ?: return Navigation(n.lat, n.lon, n.alt / FT, speed, track, n.sigma)
+        return Navigation(
+            n.lat, n.lon, n.alt / FT, speed, track, n.sigma, air.airspeed / KT, hypot(air.windNorth, air.windEast) / KT,
+            deg(atan2(-air.windEast, -air.windNorth)).mod(360.0),
+        )
     }
 
     /** Used by the receiver, or null when it does not answer. */

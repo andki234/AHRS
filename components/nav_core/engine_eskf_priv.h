@@ -68,6 +68,8 @@ enum { PHI = 0, VEL = 3, POS = 6, BG = 9, BA = 12, WND = 15, DEC = 17, TC = 18, 
 #define TILT_FAIL_DEG 8.0f           // sigma; above this the attitude is not shown
 #define TILT_OK_DEG 5.0f             // sigma to show it again
 #define HEADING_VALID_DEG 15.0f
+#define AIR_GUST 1.0f                // m/s that the wind of the moment differs from its average
+#define AIR_VALID_MPS 2.5f           // sigma to show wind and airspeed
 #define GYRO_SCALE_YAW 0.007f        // adds up in one direction through a turn: ten circles can give 25 degrees
 #define MAG_ODD_S 60.0f              // a disturbance that stays so long belongs to the aircraft: learn anew
 #define MAG_AGAIN_SIGMA (15.0f * DEG) // doubt about the heading after that

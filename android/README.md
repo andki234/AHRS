@@ -27,6 +27,9 @@ Speed over the ground (knots), GPS altitude (feet), true track, position, accura
 from the phone. They disappear when they are old. `NO GPS: ATT DEGRADED IN TURNS` and `GPS LOST: LAST KNOWN SPEED` say
 what the horizon has to do without.
 
+`WIND EST` and `TAS EST` are worked out, not measured: see "Wind and airspeed" in the main README.
+**Never use this airspeed to stay clear of a stall.**
+
 ## Use
 
 The horizon has 60 % of the screen, the heading gyro and the keys the rest.

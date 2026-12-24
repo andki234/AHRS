@@ -389,6 +389,35 @@ static void run_display(const case_t *c, const char *engine)
     run_end(&run);
 }
 
+// Wind and airspeed against the truth, once a second: air.py reads it
+static void run_air(const case_t *c, const char *engine)
+{
+    run_t run = {0};
+    for (int e = 0; e < N_ENGINES && !run.e; e++) {
+        if (engine_wanted(ENGINES[e], engine)) {
+            run_start(&run, ENGINES[e]);
+        }
+    }
+    if (!run.e) {
+        return;
+    }
+    sim_t *sim = sim_open(c->scenario, c->seed, c->gps);
+    sim_sample_t s = {0};
+    for (unsigned k = 1; sim_step(sim, &s); k++) {
+        feed(run.e, run.mem, &s);
+        if (k % (unsigned)SIM_RATE_HZ != 0) {
+            continue;
+        }
+        ahrs_output_t o = {0};
+        run.e->get(run.mem, &o);
+        printf("%.0f,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\n", s.t, o.air_valid, (double)o.airspeed_mps,
+               (double)o.wind_ned[0], (double)o.wind_ned[1], (double)o.air_sigma_mps, s.truth.airspeed,
+               s.truth.wind[0], s.truth.wind[1], s.truth.windy);
+    }
+    sim_close(sim);
+    run_end(&run);
+}
+
 static void run_phases(const case_t *c, const char *engine)
 {
     typedef struct {
@@ -814,13 +843,14 @@ static int usage(void)
          "judge --scenario NAME --engine NAME --seed N [--gps 0|1] --csv    time trace on standard output\n"
          "judge --scenario low_... --engine NAME --seed N [--gps 0|1] --phases    see phases.py\n"
          "judge --scenario low_... --engine NAME --seed N [--gps 0|1] --display   see display_heading.py\n"
+         "judge --scenario low_... --engine NAME --seed N [--gps 0|1] --air       see air.py\n"
          "judge --selftest | --list");
     return 2;
 }
 
 int main(int argc, char **argv)
 {
-    bool quick = false, final = false, csv = false, phases = false, display = false;
+    bool quick = false, final = false, csv = false, phases = false, display = false, air = false;
     int seeds = 0, jobs = MAX_JOBS, gps_only = -1, only = -1, shard = -1;
     unsigned seed = 0;
     const char *engine = NULL, *scenario = NULL, *out = "sim/out";
@@ -836,6 +866,8 @@ int main(int argc, char **argv)
             phases = true;
         } else if (strcmp(a, "--display") == 0) {
             display = true;
+        } else if (strcmp(a, "--air") == 0) {
+            air = true;
         } else if (strcmp(a, "--selftest") == 0) {
             return selftest();
         } else if (strcmp(a, "--list") == 0) {
@@ -883,7 +915,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "no scenario %s, see --list\n", scenario);
         return 2;
     }
-    if (csv || phases || display) {
+    if (csv || phases || display || air) {
         if (only < 0 || !engine) {
             return usage();
         }
@@ -893,6 +925,8 @@ int main(int argc, char **argv)
             run_phases(&c, engine);
         } else if (display) {
             run_display(&c, engine);
+        } else if (air) {
+            run_air(&c, engine);
         } else {
             run_case(&c, engine, NULL, true);
         }

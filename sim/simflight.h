@@ -24,6 +24,8 @@ typedef struct {
     double w[3];          // rad/s, mean over the sample interval
     double f[3];          // specific force in g, mean over the sample interval
     double airspeed;      // m/s
+    double wind[2];       // m/s, north and east, without gusts
+    double windy;         // share of it that acts: 0 on the ground, where the simulator has none, 1 in the air
 } sim_truth_t;
 
 typedef struct {

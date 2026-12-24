@@ -36,7 +36,7 @@ static bool frames(void)
     const link_gnss_t gnss = {.ok = 1, .fix_type = 3, .usable = 1, .satellites = 21, .pps = 1, .lat_e7 = 585000000,
                               .lon_e7 = -162500000, .alt_m = 32.0f, .hacc_m = 3.0f, .vacc_m = 4.0f, .sacc_mps = 0.25f,
                               .age_s = 0.125f};
-    const link_nav_t nav = {1, 585000000, -162500000, 900.0f, {40.0f, 30.0f, -2.0f}, 3.0f};
+    const link_nav_t nav = {1, 585000000, -162500000, 900.0f, {40.0f, 30.0f, -2.0f}, 3.0f, 1, {5.0f, -4.0f}, 48.0f};
     return put(LINK_ATT, &att, sizeof(att)) && put(LINK_RAW, &raw, offsetof(link_raw_t, s) + sizeof(raw.s[0])) &&
            put(LINK_HEALTH, &health, sizeof(health)) && put(LINK_MAG, &mag, sizeof(mag)) &&
            put(LINK_CALIB, &CALIB, sizeof(CALIB)) && put(LINK_GNSS, &gnss, sizeof(gnss)) &&

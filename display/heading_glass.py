@@ -131,15 +131,19 @@ def _boxes(g, hdg, bug, free, sides, source):
     for x, title, text, c in ((-300, "HDG BUG", three_digits(bug) + "°", CYAN),
                               (190, "SOURCE", "FREE GYRO" if free else source,
                                WHITE if source == "MAG" and not free else AMBER)):
-        g.setPen(Qt.PenStyle.NoPen)
-        g.setBrush(QColor(8, 12, 18, 235))
-        g.drawRoundedRect(QRectF(x, -R - 40, 110, 48), 5, 5)
-        g.setPen(QColor("#9aa3b0"))
-        g.setFont(font(12))
-        g.drawText(QRectF(x, -R - 38, 110, 16), CENTER, title)
-        g.setPen(c)
-        g.setFont(font(20 if len(text) < 6 else 16, True))
-        g.drawText(QRectF(x, -R - 22, 110, 28), CENTER, text)
+        side_box(g, x, -R - 40, title, text, c)
+
+
+def side_box(g, x, y, title, text, color):
+    g.setPen(Qt.PenStyle.NoPen)
+    g.setBrush(QColor(8, 12, 18, 235))
+    g.drawRoundedRect(QRectF(x, y, 110, 48), 5, 5)
+    g.setPen(QColor("#9aa3b0"))
+    g.setFont(font(12))
+    g.drawText(QRectF(x, y + 2, 110, 16), CENTER, title)
+    g.setPen(color)
+    g.setFont(font(20 if len(text) < 6 else 16, True))
+    g.drawText(QRectF(x, y + 18, 110, 28), CENTER, text)
 
 
 def _failed(g):
