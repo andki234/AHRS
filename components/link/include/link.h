@@ -2,6 +2,7 @@
 // Packet format to and from the PC. Plain C, no ESP-IDF includes.
 // Frame: COBS(header, payload, CRC-16/CCITT-FALSE little endian) + 0x00.
 // display/ahrs_link.py decodes these structs; change both together.
+// No function here blocks or keeps state of its own, so all may be called from any task.
 #pragma once
 
 #include <stddef.h>
@@ -11,7 +12,7 @@
 extern "C" {
 #endif
 
-#define LINK_VERSION 5
+#define LINK_VERSION 6
 #define LINK_MAX_PAYLOAD 200
 #define LINK_MAX_FRAME (LINK_MAX_PAYLOAD + 12 + 2 + 3)
 
@@ -39,6 +40,7 @@ typedef struct __attribute__((packed)) {
     float tilt_sigma_deg; // the filter's own 1-sigma doubt about roll and pitch
     uint8_t heading_valid; // the filter trusts the heading in yaw_deg
     float heading_sigma_deg;
+    float gyro_yaw_deg; // yaw without the corrections from compass and GPS: drifts, but never jumps
 } link_att_t;
 
 #define LINK_RAW_MAX 8
@@ -70,15 +72,25 @@ typedef struct __attribute__((packed)) {
     float field[3]; // gauss, after calibration; same as raw without one
 } link_mag_t;
 
+/** CRC-16/CCITT-FALSE. */
 uint16_t link_crc16(const uint8_t *data, size_t len);
 
 /** Build a complete frame. Returns its length, or 0 if it does not fit. */
 size_t link_frame(uint8_t *out, size_t cap, link_type_t type, uint16_t seq, uint64_t t_us, const void *payload,
                   size_t len);
 
+typedef struct {
+    uint8_t frame[LINK_MAX_FRAME];
+    size_t len;
+} link_rx_t; // all zero is the start
+
+/** Collect received bytes. Returns the payload length when b completes a good frame, otherwise -1.
+ * payload is valid until the next call. */
+int link_rx_byte(link_rx_t *rx, uint8_t b, link_header_t *header, const uint8_t **payload);
+
 /** Check and decode one frame without its final 0x00, in place.
- * Returns the payload length, or -1 if it is damaged. header and payload point into frame. */
-int link_unframe(uint8_t *frame, size_t len, const link_header_t **header, const uint8_t **payload);
+ * Returns the payload length, or -1 if it is damaged or of another version. payload points into frame. */
+int link_unframe(uint8_t *frame, size_t len, link_header_t *header, const uint8_t **payload);
 
 #ifdef __cplusplus
 }

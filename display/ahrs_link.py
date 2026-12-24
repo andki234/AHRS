@@ -9,11 +9,11 @@ from collections import deque, namedtuple
 import serial
 from serial.tools import list_ports
 
-VERSION = 5
+VERSION = 6
 HEADER = struct.Struct("<BBHQ")
 ATT, RAW, HEALTH, MAG, CALIB, SET_CALIB = 1, 2, 3, 4, 5, 16
-Att = namedtuple("Att", "t mode roll pitch yaw turn slip tilt_sigma heading_valid heading_sigma",
-                 defaults=(0.0, 0, 180.0))
+Att = namedtuple("Att", "t mode roll pitch yaw turn slip tilt_sigma heading_valid heading_sigma gyro_yaw",
+                 defaults=(0.0, 0, 180.0, 0.0))  # gyro_yaw: not corrected by compass or GPS, so it never jumps
 Raw = namedtuple("Raw", "t first samples")
 Health = namedtuple(
     "Health",
@@ -22,7 +22,7 @@ Health = namedtuple(
 )
 Mag = namedtuple("Mag", "t ok raw_x raw_y raw_z calibrated x y z")
 Calib = namedtuple("Calib", "acc_ok mag_ok acc_offset acc_scale mag_offset mag_matrix")
-_ATT = struct.Struct("<B6fBf")
+_ATT = struct.Struct("<B6fB2f")
 _HEALTH = struct.Struct("<BB4B6I2f3f2H3If")
 _MAG = struct.Struct("<B3fB3f")
 _CALIB = struct.Struct("<2B18f")
@@ -57,6 +57,13 @@ def encode(kind, body):
     return b"".join(bytes([len(b) + 1]) + b for b in p.split(b"\0")) + b"\0"
 
 
+def finite(values):
+    """The same values, if all of them are numbers that can be shown."""
+    if not all(map(math.isfinite, values)):
+        raise ValueError("not finite")
+    return values
+
+
 def cobs_decode(block):
     out, i = bytearray(), 0
     while i < len(block):
@@ -77,6 +84,7 @@ class Decoder:
         self.buf = bytearray()
         self.bad = self.lost = 0
         self.seq = None
+        self.other_version = None  # of the last packet that this program cannot read
 
     def feed(self, data):
         self.buf += data
@@ -94,19 +102,27 @@ class Decoder:
             raise ValueError("CRC")
         version, kind, seq, t_us = HEADER.unpack_from(p)
         if version != VERSION:
+            self.other_version = version
             raise ValueError("version")
+        self.other_version = None
         if self.seq is not None:
             self.lost += (seq - self.seq - 1) & 0xFFFF
         self.seq = seq
         body, t = p[HEADER.size : -2], t_us / 1e6
         if kind == ATT:
-            return Att(t, *_ATT.unpack(body))
+            att = Att(t, *finite(_ATT.unpack(body)))
+            if abs(att.roll) > 180.1 or abs(att.pitch) > 90.1 or att.tilt_sigma < 0 or att.heading_sigma < 0:
+                raise ValueError("attitude out of range")
+            return att
         if kind == HEALTH:
-            return Health(t, *_HEALTH.unpack(body))
+            health = Health(t, *_HEALTH.unpack(body))
+            finite(health._replace(temp_c=0.0))  # the temperature is not a number until it has been read
+            return health
         if kind == CALIB:
+            finite(_CALIB.unpack(body))
             return unpack_calib(body)
         if kind == MAG:
-            return Mag(t, *_MAG.unpack(body))
+            return Mag(t, *finite(_MAG.unpack(body)))
         if kind == RAW:
             first, n = _RAW.unpack_from(body)
             if len(body) != _RAW.size + n * _SAMPLE.size:
@@ -159,6 +175,7 @@ class Reader(threading.Thread):
                     self.status = port
                     self.decoder.buf.clear()
                     self.decoder.seq = None
+                    self.outbox.clear()  # what was asked for before the board was gone must not reach it now
                     settled = time.monotonic() + 0.5  # the board first sends what it had buffered
                     while self.running:
                         if settled and time.monotonic() > settled:
@@ -166,7 +183,10 @@ class Reader(threading.Thread):
                             settled = None
                         while self.outbox:
                             s.write(self.outbox.popleft())
-                        for p in self.decoder.feed(s.read(s.in_waiting or 1)):
+                        packets = list(self.decoder.feed(s.read(s.in_waiting or 1)))
+                        other = self.decoder.other_version
+                        self.status = port if other is None else f"Board sends version {other}, not {VERSION}"
+                        for p in packets if settled is None else ():
                             self.on_packet(p)
             except (serial.SerialException, OSError) as e:
                 self.status = f"{port}: {'busy or unavailable' if 'Permission' in str(e) else 'disconnected'}"

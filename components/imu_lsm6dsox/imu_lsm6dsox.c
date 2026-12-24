@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Register numbers from ST DS12814 Rev 3.
-#include "imu_lsm6dsox.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
 
 #include "esp_check.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include <string.h>
+
+#include "imu_lsm6dsox.h"
 
 static const char *TAG = "imu";
 
@@ -52,15 +55,16 @@ esp_err_t imu_attach(imu_t *imu, i2c_master_bus_handle_t bus, uint8_t addr)
 esp_err_t imu_start(imu_t *imu)
 {
     imu->have = 0;
+    imu->who_am_i = 0; // no old answer if there is no new one
     ESP_RETURN_ON_ERROR(rd(imu, REG_WHO_AM_I, &imu->who_am_i, 1), TAG, "no answer");
     ESP_RETURN_ON_FALSE(imu->who_am_i == WHO_AM_I_VALUE, ESP_ERR_NOT_FOUND, TAG, "WHO_AM_I 0x%02x", imu->who_am_i);
 
     ESP_RETURN_ON_ERROR(wr(imu, REG_CTRL3_C, 0x01), TAG, "reset");
     vTaskDelay(pdMS_TO_TICKS(10));
 
-    int8_t trim;
-    ESP_RETURN_ON_ERROR(rd(imu, REG_FREQ_FINE, (uint8_t *)&trim, 1), TAG, "trim");
-    imu->rate_hz = 6667.0f / 16.0f * (1.0f + 0.0015f * (float)trim);
+    uint8_t trim = 0;
+    ESP_RETURN_ON_ERROR(rd(imu, REG_FREQ_FINE, &trim, 1), TAG, "trim");
+    imu->rate_hz = 6667.0f / 16.0f * (1.0f + 0.0015f * (float)(int8_t)trim);
 
     static const uint8_t setup[][2] = {
         {REG_CTRL9_XL, 0xE2},   // I3C off, as the data sheet recommends
@@ -74,17 +78,24 @@ esp_err_t imu_start(imu_t *imu)
     for (size_t i = 0; i < sizeof(setup) / sizeof(setup[0]); i++) {
         ESP_RETURN_ON_ERROR(wr(imu, setup[i][0], setup[i][1]), TAG, "setup 0x%02x", setup[i][0]);
     }
-    uint8_t check[2];
-    ESP_RETURN_ON_ERROR(rd(imu, REG_CTRL1_XL, check, 2), TAG, "verify");
-    ESP_RETURN_ON_FALSE(check[0] == 0x64 && check[1] == 0x64, ESP_ERR_INVALID_RESPONSE, TAG, "setup did not stick");
+    for (size_t i = 0; i < sizeof(setup) / sizeof(setup[0]); i++) {
+        uint8_t got = 0;
+        ESP_RETURN_ON_ERROR(rd(imu, setup[i][0], &got, 1), TAG, "verify");
+        const bool replaced = setup[i][0] == REG_FIFO_CTRL4 && setup[i][1] == 0; // written twice
+        ESP_RETURN_ON_FALSE(replaced || got == setup[i][1], ESP_ERR_INVALID_RESPONSE, TAG, "0x%02x is 0x%02x",
+                            setup[i][0], got);
+    }
     return ESP_OK;
 }
 
 esp_err_t imu_read(imu_t *imu, imu_sample_t *out, int *count)
 {
     *count = 0;
-    uint8_t st[2];
-    ESP_RETURN_ON_ERROR(rd(imu, REG_FIFO_STATUS1, st, 2), TAG, "status");
+    uint8_t st[2] = {0};
+    esp_err_t err = rd(imu, REG_FIFO_STATUS1, st, 2);
+    if (err != ESP_OK) {
+        return err;
+    }
     if (st[1] & 0x48) { // overrun, now or latched
         imu->overruns++;
     }
@@ -95,9 +106,13 @@ esp_err_t imu_read(imu_t *imu, imu_sample_t *out, int *count)
     if (words == 0) {
         return ESP_OK;
     }
-    uint8_t buf[IMU_BATCH_MAX * FIFO_WORD];
+    uint8_t buf[IMU_BATCH_MAX * FIFO_WORD] = {0};
     // The address wraps from 0x7E back to 0x78, so one burst reads many words
-    ESP_RETURN_ON_ERROR(rd(imu, REG_FIFO_DATA_TAG, buf, (size_t)words * FIFO_WORD), TAG, "fifo");
+    err = rd(imu, REG_FIFO_DATA_TAG, buf, (size_t)words * FIFO_WORD);
+    if (err != ESP_OK) {
+        imu->have = 0; // words may be gone: do not join halves from different times
+        return err;
+    }
 
     for (int i = 0; i < words; i++) {
         const uint8_t *w = &buf[i * FIFO_WORD];
@@ -106,12 +121,13 @@ esp_err_t imu_read(imu_t *imu, imu_sample_t *out, int *count)
             imu->pair_errors++;
             continue;
         }
-        const uint8_t bit = tag == TAG_GYRO ? 1 : 2;
-        if (imu->have & bit) { // the partner sample went missing
+        const uint8_t bit = tag == TAG_GYRO ? 1 : 2, slot = (w[0] >> 1) & 3;
+        if ((imu->have & bit) || (imu->have && slot != imu->slot)) { // the partner sample went missing
             imu->pair_errors++;
             imu->have = 0;
         }
-        int16_t *dst = tag == TAG_GYRO ? imu->part.gyro : imu->part.acc;
+        imu->slot = slot;
+        int16_t *dst = &imu->part.raw[tag == TAG_GYRO ? 0 : 3];
         for (int k = 0; k < 3; k++) {
             dst[k] = (int16_t)(w[1 + 2 * k] | w[2 + 2 * k] << 8);
         }
@@ -126,8 +142,10 @@ esp_err_t imu_read(imu_t *imu, imu_sample_t *out, int *count)
 
 esp_err_t imu_temperature(imu_t *imu, float *celsius)
 {
-    uint8_t b[2];
-    ESP_RETURN_ON_ERROR(rd(imu, REG_OUT_TEMP_L, b, 2), TAG, "temp");
-    *celsius = 25.0f + (float)(int16_t)(b[0] | b[1] << 8) / 256.0f;
-    return ESP_OK;
+    uint8_t b[2] = {0};
+    const esp_err_t err = rd(imu, REG_OUT_TEMP_L, b, 2);
+    if (err == ESP_OK) {
+        *celsius = 25.0f + (float)(int16_t)(b[0] | b[1] << 8) / 256.0f;
+    }
+    return err;
 }

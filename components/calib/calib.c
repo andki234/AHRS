@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Plain C, no ESP-IDF includes.
-#include "calib.h"
-
 #include <math.h>
+#include <string.h>
+
+#include "calib.h"
 
 static bool within(float v, float lo, float hi)
 {
@@ -28,6 +29,36 @@ bool calib_valid(const calib_t *c)
             return false;
         }
     }
+    return true;
+}
+
+static float get_f32(const uint8_t *b)
+{
+    const uint32_t bits = b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+    float v = 0.0f;
+    memcpy(&v, &bits, sizeof(v));
+    return v;
+}
+
+bool calib_decode(calib_t *c, const uint8_t *b, size_t len)
+{
+    if (len != sizeof(calib_t)) {
+        return false;
+    }
+    calib_t t = {.acc_ok = b[0], .mag_ok = b[1]};
+    b += 2;
+    for (int i = 0; i < 3; i++) {
+        t.acc_offset[i] = get_f32(b + 4 * i);
+        t.acc_scale[i] = get_f32(b + 12 + 4 * i);
+        t.mag_offset[i] = get_f32(b + 24 + 4 * i);
+    }
+    for (int i = 0; i < 9; i++) {
+        t.mag_matrix[i] = get_f32(b + 36 + 4 * i);
+    }
+    if (!calib_valid(&t)) {
+        return false;
+    }
+    *c = t;
     return true;
 }
 

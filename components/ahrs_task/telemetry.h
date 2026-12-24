@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Private to ahrs_task: packets to and from the PC over the USB driver that main has installed.
+// Nothing here waits: with no PC listening the sensor loop must still run. Only the sensor task may call it.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "ahrs_engine.h"
+#include "ahrs_view.h"
+#include "imu_lsm6dsox.h"
+#include "link.h"
+
+/** Send one packet, or count it as dropped when there is no room. */
+void telemetry_send(link_type_t type, const void *payload, size_t len);
+
+/** Send attitude, its uncertainty and its status as one packet. Values are left out unless the mode is valid. */
+void telemetry_att(const ahrs_output_t *o, const ahrs_view_t *v);
+
+/** Send n raw samples. first is the running number of the first one. */
+void telemetry_raw(const imu_sample_t *s, int n, uint32_t first);
+
+/** Read received bytes. Returns how many. */
+size_t telemetry_read(uint8_t *b, size_t cap);
+
+/** Packets dropped since the start. */
+uint32_t telemetry_dropped(void);

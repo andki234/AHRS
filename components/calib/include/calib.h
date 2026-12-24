@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Accelerometer and compass calibration, in sensor axes. display/calibrate.py calculates it.
+// No function here blocks or keeps state, so all may be called from any task. They use float: not for ISRs.
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -20,6 +22,9 @@ typedef struct __attribute__((packed)) {
 
 /** Reject values that no working sensor could need. */
 bool calib_valid(const calib_t *c);
+
+/** Decode a calib_t as it is sent over USB. False, and c unchanged, if it is not usable. */
+bool calib_decode(calib_t *c, const uint8_t *b, size_t len);
 
 /** corrected = (raw - offset) * scale */
 void calib_acc(const calib_t *c, float a[3]);
