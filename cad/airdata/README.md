@@ -36,7 +36,7 @@ Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 
 ## Order
 
-Prices and stock change. All 28 parts on the list were in stock at JLCPCB on 2026-12-24.
+Prices and stock change. All 29 parts on the list were in stock at JLCPCB on 2026-12-24.
 
 **1. Board with parts (JLCPCB, PCB assembly)**
 
@@ -125,7 +125,7 @@ wrong pressure.
 - Hose size: [Winter instrument tubing, 5 mm inside, 1.5 mm wall](https://www.cumulus-soaring.com/store/winter-tubing-connectors-and-miscellaneous). Names of the ports: LXNAV manuals
 - G1/8 thread: ISO 228-1
 - Bosch BST-BMP581-DS004-13: pins (table 28), land pattern (figure 32), 10 Ω in the supply (6.2.5), soldering (8.4)
-- TI TCA9548A: pins from the KiCad library
+- [TI TCA9548A data sheet](https://www.ti.com/lit/ds/symlink/tca9548a.pdf), SCPS207H: pins and the resistor at RESET (table 4-1)
 - [JLCCNC design guideline](https://jlccnc.com/help/article/CNC-Machining-Design-Guideline) and
   [thread guideline](https://jlccnc.com/help/article/Threaded-Hole-Guideline)
 - This is an own design: no schematic, layout or code was copied.
