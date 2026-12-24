@@ -9,12 +9,12 @@
 //   attack.exe trace name=value ...     one case as CSV, 5 lines per second
 //
 // simflight.c is included, not linked, to reach its sensor models with other flights and faults.
-#include "../simflight.c"
+#include <stdio.h>
 
 #include "engine_eskf.h"
 #include "engine_robust.h"
 
-#include <stdio.h>
+#include "../simflight.c"
 
 // ---------- case parameters ----------
 
@@ -84,7 +84,7 @@ static void rot_small(double r[3][3], const double w[3], double h)
     const double t2 = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
     const double k1 = 1.0 - t2 / 6.0, k2 = 0.5 - t2 / 24.0;
     const double k[3][3] = {{0, -a[2], a[1]}, {a[2], 0, -a[0]}, {-a[1], a[0], 0}};
-    double o[3][3];
+    double o[3][3] = {0};
     for (int i = 0; i < 3; i++) {
         for (int j = 0; j < 3; j++) {
             double e = i == j ? 1.0 : 0.0;
@@ -95,7 +95,7 @@ static void rot_small(double r[3][3], const double w[3], double h)
             o[i][j] = e;
         }
     }
-    double q[3][3];
+    double q[3][3] = {0};
     for (int i = 0; i < 3; i++) {
         for (int j = 0; j < 3; j++) {
             q[i][j] = r[i][0] * o[0][j] + r[i][1] * o[1][j] + r[i][2] * o[2][j];
@@ -132,7 +132,7 @@ static void free_step(atk_t *a, double t)
     double ws[3] = {0}, fs[3] = {0};
     for (int k = 0; k < SUBSTEPS; k++) {
         const double phi = atan2(f->r[2][1], f->r[2][2]), gam = -asin(fmin(1, fmax(-1, f->r[2][0])));
-        double nc, pc;
+        double nc = 0.0, pc = 0.0;
         if (f->leg % 2 == 1) {
             nc = load;
             pc = pr;
@@ -156,7 +156,7 @@ static void free_step(atk_t *a, double t)
         f->n += H * 3.0 * (nc - f->n);
         f->fx += H * 1.0 * (fmax(-0.3, fmin(0.3, 0.05 * (a->p[P_v] - f->v))) - f->fx);
         const double fp[3] = {f->fx, 0.0, -f->n};
-        double acc[3], ab[3];
+        double acc[3] = {0}, ab[3] = {0};
         for (int i = 0; i < 3; i++) {
             acc[i] = SIM_G * (f->r[i][0] * fp[0] + f->r[i][2] * fp[2] + (i == 2));
         }
@@ -423,7 +423,7 @@ static void truth_step2(atk_t *a, double t)
     }
     const double dv_n[3] = {0.35 * g, 0.35 * g, 1.2 * g};
     const double shear = t > a->t_ev + a->p[P_sht] ? a->p[P_shear] : 0.0;
-    double w0[3], f0[3], v0[3], ws[3] = {0}, fs[3] = {0};
+    double w0[3] = {0}, f0[3] = {0}, v0[3] = {0}, ws[3] = {0}, fs[3] = {0};
     for (int k = 0; k < SUBSTEPS; k++) {
         memcpy(w0, s->w_now, sizeof(w0));
         memcpy(f0, s->f_now, sizeof(f0));
@@ -476,7 +476,7 @@ static bool in_burst(double x, double t0, double len, double n, double period, d
 static bool gps_fault(atk_t *a, double x, ahrs_gnss_t *m) // false: no message
 {
     const double *p = a->p;
-    double q;
+    double q = 0.0;
     if (in_burst(x, p[P_dt0], p[P_dtd], p[P_dn], p[P_dp], &q)) {
         return false;
     }
@@ -588,7 +588,7 @@ static bool atk_step(atk_t *a, sim_sample_t *o)
     if (s->mag_phase >= 1.0) {
         s->mag_phase -= 1.0;
         o->has_mag = p[P_mag] > 0.5;
-        double b[3], e[3];
+        double b[3] = {0}, e[3] = {0};
         for (int j = 0; j < 3; j++) {
             b[j] = s->tr.r[0][j] * s->earth[0] + s->tr.r[1][j] * s->earth[1] + s->tr.r[2][j] * s->earth[2];
         }
@@ -611,11 +611,11 @@ static bool atk_step(atk_t *a, sim_sample_t *o)
 
     if (s->gps && t >= s->next_fix) {
         s->next_fix += 0.2;
-        ahrs_gnss_t m;
+        ahrs_gnss_t m = {0};
         gnss_measure(s, t, &m);
         const double real = (double)m.age_s;
         if (gps_fault(a, x, &m) && s->qn < GNSS_QUEUE) {
-            double q, extra = in_burst(x, p[P_gt], p[P_gd], p[P_gn], p[P_gp], &q) ? p[P_gext] : 0.0;
+            double q = 0.0, extra = in_burst(x, p[P_gt], p[P_gd], p[P_gn], p[P_gp], &q) ? p[P_gext] : 0.0;
             m.age_s += p[P_glate] > 0.5 ? 0.0f : (float)extra; // glate: the extra latency is not reported
             s->queue[s->qn] = m;
             s->due[s->qn++] = t + real + extra;
@@ -689,7 +689,7 @@ static void run_case(const par_t p, pair_t *res, bool trace)
         printf("t,x,roll,pitch,yaw,v,mode_e,err_e,sig_e,hv_e,herr_e,hsig_e,mode_r,err_r,sig_r,hv_r,herr_r,hsig_r,dis,"
                "bex,bey,bez,pose,posr,psig_e\n");
     }
-    sim_sample_t o;
+    sim_sample_t o = {0};
     for (unsigned k = 1; atk_step(&a, &o); k++) {
         for (int i = 0; i < 2; i++) {
             if (o.has_imu) {
@@ -706,9 +706,9 @@ static void run_case(const par_t p, pair_t *res, bool trace)
             continue;
         }
         const double step = 8.0 * DT;
-        double d[2][3], err[2], herr[2], pe[2], dis = 0.0;
-        bool sh[2], haz[2];
-        ahrs_output_t out[2];
+        double d[2][3] = {0}, err[2] = {0}, herr[2] = {0}, pe[2] = {0}, dis = 0.0;
+        bool sh[2] = {0}, haz[2] = {0};
+        ahrs_output_t out[2] = {0};
         for (int i = 0; i < 2; i++) {
             res_t *r = &res->e[i];
             ENG[i]->get(mem[i], &out[i]);
@@ -818,7 +818,7 @@ static bool make_case(const char *fam, unsigned n, par_t p)
         return false;
     }
 #define IS(x) (strcmp(fam, x) == 0)
-    rng_t rr, *r = &rr;
+    rng_t rr = {0}, *r = &rr;
     rng_init(r, 1000u + (unsigned)f, n, 7);
     memcpy(p, NEUTRAL, sizeof(par_t));
     p[P_seed] = n;
@@ -1067,7 +1067,7 @@ static void print_result(const pair_t *r)
 // Set numbers back to neutral, or halfway, while the hazard (at least a third of it) stays
 static void shrink(par_t p, int eng, double want)
 {
-    pair_t r;
+    pair_t r = {0};
     for (int pass = 0; pass < 2; pass++) {
         for (int i = 1; i < NPAR; i++) {
             if (p[i] == NEUTRAL[i]) {
@@ -1093,8 +1093,8 @@ static void shrink(par_t p, int eng, double want)
 
 int main(int argc, char **argv)
 {
-    par_t p;
-    pair_t r;
+    par_t p = {0};
+    pair_t r = {0};
     if (argc >= 2 && (strcmp(argv[1], "run") == 0 || strcmp(argv[1], "trace") == 0)) {
         memcpy(p, NEUTRAL, sizeof(p));
         for (int a = 2; a < argc; a++) {

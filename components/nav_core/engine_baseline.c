@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The simple attitude filter (att.c) behind the common engine interface.
+#include <string.h>
+
 #include "ahrs_engine.h"
 #include "att.h"
-
-#include <string.h>
 
 static void init(void *s)
 {

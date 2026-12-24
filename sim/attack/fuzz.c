@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Numerical attack: garbage of every kind, then a healthy sensor at rest. Does each engine come back, and
 // is nothing unusable ever shown?   fuzz.exe [FIRST [COUNT]]     fuzz.exe long HOURS
-#include "engine_eskf.h"
-#include "engine_robust.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "engine_eskf.h"
+#include "engine_robust.h"
 
 #define CANARY 4096
 
@@ -70,7 +70,7 @@ int main(int argc, char **argv)
             for (unsigned k = 0; k < hours * 3600.0 * 417.0; k++) {
                 healthy(E[e], m, k, 1.0f / 417.0f);
                 if (k % 417 == 0 && k > 417 * 20) {
-                    ahrs_output_t o;
+                    ahrs_output_t o = {0};
                     E[e]->get(m, &o);
                     hidden += !shown(&o);
                     worst = fmax(worst, tilt(&o));
@@ -112,7 +112,7 @@ int main(int argc, char **argv)
                 if (k % 83 == 0) {
                     E[e]->gnss(m, &f);
                 }
-                ahrs_output_t o;
+                ahrs_output_t o = {0};
                 E[e]->get(m, &o);
                 const double q2 = (double)(o.q[0] * o.q[0] + o.q[1] * o.q[1] + o.q[2] * o.q[2] + o.q[3] * o.q[3]);
                 bs = bs || (shown(&o) && (!(fabs(q2 - 1.0) < 0.01) || !isfinite(o.tilt_sigma_deg)));
@@ -121,7 +121,7 @@ int main(int argc, char **argv)
             for (unsigned k = 0; k < 417 * 240; k++) {
                 healthy(E[e], m, k, 1.0f / 417.0f);
             }
-            ahrs_output_t o;
+            ahrs_output_t o = {0};
             E[e]->get(m, &o);
             bad_shown += bs;
             stuck += !shown(&o);

@@ -5,11 +5,12 @@
 //   dev trace SCENARIO SEED GPS [STEP [FROM [TO]]]
 //   dev extra                       cases the judge does not have: declination, GPS outliers, random garbage
 //   dev soak HOURS                  long run: covariance health
-#include "../../components/nav_core/engine_eskf.c"
-#include "simflight.h"
-
 #include <stdio.h>
 #include <stdlib.h>
+
+#include "simflight.h"
+
+#include "../../components/nav_core/engine_eskf.c"
 
 static float rnd(void)
 {
@@ -42,7 +43,7 @@ static void perturb(eskf_t *s, int k, float d)
 static void difference(const eskf_t *a, const eskf_t *b, float e[NX])
 {
     const float qi[4] = {a->q[0], -a->q[1], -a->q[2], -a->q[3]};
-    float dq[4];
+    float dq[4] = {0};
     q_mul(b->q, qi, dq);
     for (int i = 0; i < 3; i++) {
         e[PHI + i] = 2.0f * dq[1 + i] * (dq[0] < 0.0f ? -1.0f : 1.0f);
@@ -76,7 +77,7 @@ static int test_jacobians(void)
                 propagate(&a, w, f, 0.0024f);
                 propagate(&b, w, f, 0.0024f);
             }
-            float e[NX];
+            float e[NX] = {0};
             difference(&a, &b, e);
             memset(a.P, 0, sizeof(a.P));
             a.P[k][k] = 1e-6f; // small, so that no limit acts
@@ -95,11 +96,11 @@ static int test_jacobians(void)
             }
         }
         for (int axis = 0; axis < 3; axis++) {
-            float h[NX];
+            float h[NX] = {0};
             const float u[3] = {s.v[0] - s.wind[0], s.v[1] - s.wind[1], s.v[2]};
             body_velocity_row(&s, axis, u, true, h);
             for (int k = 0; k < NX; k++) {
-                float ub[2];
+                float ub[2] = {0};
                 for (int side = 0; side < 2; side++) {
                     b = s;
                     perturb(&b, k, (side ? 0.1f : -0.1f) * step[k]);
@@ -126,7 +127,7 @@ typedef struct {
 
 static double quad(const float P[NX][NX], const int *ix, const double *e, int n)
 {
-    double a[3][4];
+    double a[3][4] = {0};
     for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
             a[i][j] = (double)P[ix[i]][ix[j]];
@@ -154,7 +155,7 @@ static void check(const eskf_t *s, const sim_truth_t *t, const double bias[3], c
 {
     // phi of C_true = exp(phi) C_est, in the frame of the estimate. Its azimuth may be free, so take the
     // truth of "down" only: tilt error = d_est x d_true, seen in the estimated nav frame.
-    double de[3];
+    double de[3] = {0};
     for (int i = 0; i < 3; i++) { // true down, body axes, turned by the estimate
         de[i] = (double)s->C[i][0] * t->r[2][0] + (double)s->C[i][1] * t->r[2][1] + (double)s->C[i][2] * t->r[2][2];
     }
@@ -170,7 +171,7 @@ static void check(const eskf_t *s, const sim_truth_t *t, const double bias[3], c
     c->tilt_e[1] = e[1];
     c->tilt_err = sqrt(e[0] * e[0] + e[1] * e[1]) / SIM_DEG;
     c->tilt_sig = (double)sqrtf(tilt_var(s)) / SIM_DEG;
-    double eb[3];
+    double eb[3] = {0};
     for (int i = 0; i < 3; i++) {
         eb[i] = bias[i] - (double)(s->bg[i] + s->tc[i] * s->dtemp);
         c->bias_e[i] = eb[i] / SIM_DEG;
@@ -200,7 +201,7 @@ static void run(int sc, unsigned seed, bool gps, bool trace, double step, double
     memset(&s, 0xA5, sizeof(s));
     init(&s);
     sim_t *sim = sim_open(sc, seed, gps);
-    sim_sample_t m;
+    sim_sample_t m = {0};
     double bias[3] = {0}, next = t0;
     for (unsigned k = 0; sim_step(sim, &m); k++) {
         if (m.has_imu) {
@@ -221,7 +222,7 @@ static void run(int sc, unsigned seed, bool gps, bool trace, double step, double
         if (s.phase != PH_RUN || s.settling) {
             continue;
         }
-        check_t c;
+        check_t c = {0};
         if (trace && m.t >= next && m.t < t1) {
             check(&s, &m.truth, bias, &c);
             next = m.t + step;
@@ -339,13 +340,13 @@ static void extra_run(const char *what, int sc, unsigned seed, double decl, int 
     static eskf_t s;
     init(&s);
     sim_t *sim = sim_open(sc, seed, true);
-    sim_sample_t m;
+    sim_sample_t m = {0};
     double worst = 0, hworst = 0, hsum = 0, shown = 0, n = 0, bad = 0;
     unsigned g = 0;
     for (unsigned k = 0; sim_step(sim, &m); k++) {
         imu(&s, &m.imu);
         if (m.has_mag && decl != 0) { // turn the field about the vertical
-            double f[3], c[3];
+            double f[3] = {0}, c[3] = {0};
             for (int i = 0; i < 3; i++) {
                 f[i] = m.truth.r[i][0] * (double)m.mag.field[0] + m.truth.r[i][1] * (double)m.mag.field[1] +
                        m.truth.r[i][2] * (double)m.mag.field[2];
@@ -373,7 +374,7 @@ static void extra_run(const char *what, int sc, unsigned seed, double decl, int 
             gnss(&s, &m.gnss);
         }
         if (k % 40 == 0 && m.t > sim_info(sim)->t_eval) {
-            ahrs_output_t o;
+            ahrs_output_t o = {0};
             get(&s, &o);
             n++;
             if (o.mode == AHRS_ALIGN || o.mode == AHRS_FAIL) {
@@ -381,7 +382,7 @@ static void extra_run(const char *what, int sc, unsigned seed, double decl, int 
             }
             shown++;
             double d = 0;
-            float C[3][3];
+            float C[3][3] = {0};
             q_to_c(o.q, C);
             for (int i = 0; i < 3; i++) {
                 d += (double)C[2][i] * m.truth.r[2][i];
@@ -440,7 +441,7 @@ static int test_garbage(void)
         if (k % 83 == 0) {
             gnss(&s, &g);
         }
-        ahrs_output_t o;
+        ahrs_output_t o = {0};
         get(&s, &o);
         const float q2 = o.q[0] * o.q[0] + o.q[1] * o.q[1] + o.q[2] * o.q[2] + o.q[3] * o.q[3];
         if (!(q2 > 0.99f && q2 < 1.01f) || !isfinite(o.tilt_sigma_deg) || !isfinite(o.pos_sigma_m) ||

@@ -27,10 +27,10 @@
 //     Engineering Practice 18(7), 2010: GPS velocity as the acceleration reference.
 //   G. Troni, L. Whitcomb, "Adaptive estimation of measurement bias in three-dimensional field
 //     sensors with angular rate sensors", RSS 2013: compass offset from rotation measured by gyros.
-#include "engine_robust.h"
-
 #include <math.h>
 #include <string.h>
+
+#include "engine_robust.h"
 
 #define PI_F 3.14159265f
 #define DEG (PI_F / 180.0f)
@@ -334,7 +334,7 @@ static void level_step(rob_t *s, const float r[3][3], const float res[2], float 
     const float c[3] = {-res[1], res[0], 0.0f};
     tilt_by(s, k * c[0], k * c[1]);
     if (ki > 0.0f) {
-        float cb[3];
+        float cb[3] = {0};
         to_body(r, c, cb);
         for (int i = 0; i < 3; i++) {
             s->bias[i] = clampf(s->bias[i] - ki * cb[i], -BIAS_MAX, BIAS_MAX);
@@ -396,7 +396,7 @@ static void update_mode(rob_t *s);
 
 static void rest_window(rob_t *s)
 {
-    float g[3], a[3];
+    float g[3] = {0}, a[3] = {0};
     bool quiet = window_quiet(s, g, a), slow = true;
     if (s->running && s->settled && s->mode != AHRS_FAIL) {
         // Smooth flight can look like this. Rest needs a speed that may be zero and an unchanged bias.
@@ -505,7 +505,7 @@ static void mag_block(rob_t *s, const float r[3][3], float dt)
     const float *m = s->mag;
 
     if (s->m_ok) {
-        float pred[3], lev[3], cal[3];
+        float pred[3] = {0}, lev[3] = {0}, cal[3] = {0};
         to_body(r, s->m_e, pred);
         float err = 0.0f;
         for (int i = 0; i < 3; i++) {
@@ -546,7 +546,7 @@ static void mag_block(rob_t *s, const float r[3][3], float dt)
     s->ms_fwd[1] = r[1][0];
     s->ms_fwd[2] = r[2][1];
     const float keep = 0.995f;
-    float re[3];
+    float re[3] = {0};
     to_earth(r, m, re);
     s->ms_n = keep * s->ms_n + 1.0f;
     s->ms_mm *= keep;
@@ -563,7 +563,7 @@ static void mag_block(rob_t *s, const float r[3][3], float dt)
     }
     const float n = s->ms_n;
     const float noise = 0.012f; // gauss: soft iron and small disturbances, not sensor noise
-    float a[3][3], inv[3][3], b[3], off[3], me[3];
+    float a[3][3] = {0}, inv[3][3] = {0}, b[3] = {0}, off[3] = {0}, me[3] = {0};
     for (int i = 0; i < 3; i++) {
         b[i] = s->ms_m[i];
         for (int k = 0; k < 3; k++) {
@@ -614,7 +614,7 @@ static float accept(float res, float p)
 
 static void level_free(rob_t *s, const float r[3][3], const float f[3], float dt)
 {
-    float u[2];
+    float u[2] = {0};
     forward_dir(r, u);
     const float w = s->turn;
     // Expected horizontal specific force: centripetal, to the right in a right turn
@@ -725,7 +725,7 @@ static bool history_at(const rob_t *s, float t, float out[3])
 {
     // Newest first; the partly filled block counts as the newest point
     float t1 = s->t + s->bt;
-    float i1[3];
+    float i1[3] = {0};
     for (int i = 0; i < 3; i++) {
         i1[i] = s->vint[i] + s->sum_f[i] * G0;
     }
@@ -759,7 +759,7 @@ static void set_base(rob_t *s, const float v[3], const float i[3], float t)
 static void level_gnss(rob_t *s, const ahrs_gnss_t *m)
 {
     const float t = s->t + s->bt - clampf(m->age_s, 0.0f, 0.8f);
-    float in[3];
+    float in[3] = {0};
     if (!history_at(s, t, in)) {
         return;
     }
@@ -786,7 +786,7 @@ static void level_gnss(rob_t *s, const ahrs_gnss_t *m)
     }
     const float w = s->turn_int / dt;
     const float spd = sqrtf(sq(m->vel_ned[0]) + sq(m->vel_ned[1]));
-    float r[3][3], u[2];
+    float r[3][3] = {0}, u[2] = {0};
     q_matrix(s->q, r);
     forward_dir(r, u);
 
@@ -976,7 +976,7 @@ static void update_mode(rob_t *s)
 static void block_step(rob_t *s)
 {
     const float dt = s->bt;
-    float r[3][3], f[3], g[3], a[3];
+    float r[3][3] = {0}, f[3] = {0}, g[3] = {0}, a[3] = {0};
     q_matrix(s->q, r);
     for (int i = 0; i < 3; i++) {
         f[i] = s->sum_f[i] / dt;
@@ -1187,7 +1187,7 @@ static void robust_imu(void *p, const ahrs_imu_t *m)
         const float a[3] = {m->acc[0] - s->acc_off[0], m->acc[1] - s->acc_off[1], m->acc[2]};
         const bool sat = fabsf(a[0]) > ACC_SAT || fabsf(a[1]) > ACC_SAT || fabsf(a[2]) > ACC_SAT;
         if (s->running && !sat) {
-            float r[3][3];
+            float r[3][3] = {0};
             q_matrix(s->q, r);
             to_earth(r, a, f);
         }

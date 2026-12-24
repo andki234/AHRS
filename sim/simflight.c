@@ -4,11 +4,11 @@
 // Truth: airspeed, flight path angle, bank, angle of attack and sideslip follow smooth commands.
 // The turn rate follows from the force balance (lift only, so the turn is coordinated), and the
 // body rates and specific force follow from the exact derivatives of attitude and velocity.
-#include "simflight.h"
-
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "simflight.h"
 
 #define SUBSTEPS 4
 #define H (1.0 / (SIM_RATE_HZ * SUBSTEPS))
@@ -50,7 +50,7 @@ static double gauss(rng_t *r)
         r->has_spare = false;
         return r->spare;
     }
-    double x, y, q;
+    double x = 0.0, y = 0.0, q = 0.0;
     do {
         x = uni(r, -1.0, 1.0);
         y = uni(r, -1.0, 1.0);
@@ -65,7 +65,7 @@ static double gauss(rng_t *r)
 // Normal distribution without the extreme tail
 static double typ(rng_t *r, double sigma)
 {
-    double g;
+    double g = 0.0;
     do {
         g = gauss(r);
     } while (fabs(g) > 2.0);
@@ -598,7 +598,7 @@ static void kinematics(sim_t *s, double w[3], double f[3])
         -s->gamma.v * sg * sx + s->chi_dot * cg * cx,
         -s->gamma.v * cg,
     };
-    double a[3];
+    double a[3] = {0};
     for (int i = 0; i < 3; i++) {
         s->tr.vel[i] = v * u[i] + s->dv[i].x + s->wind[i] * s->airborne.x;
         a[i] = s->v.v * u[i] + v * ud[i] + s->dv[i].v + s->wind[i] * s->airborne.v;
@@ -648,7 +648,7 @@ static void truth_step(sim_t *s, double t)
     const double yaw_n = air ? 0.25 * SIM_DEG * s->n_yaw : 0.0; // imperfect coordination
     const double dv_n[3] = {0.35 * g, 0.35 * g, 1.2 * g};
 
-    double w0[3], f0[3], v0[3], ws[3] = {0}, fs[3] = {0};
+    double w0[3] = {0}, f0[3] = {0}, v0[3] = {0}, ws[3] = {0}, fs[3] = {0};
     for (int k = 0; k < SUBSTEPS; k++) {
         memcpy(w0, s->w_now, sizeof(w0));
         memcpy(f0, s->f_now, sizeof(f0));
@@ -719,7 +719,7 @@ static void imu_sample(sim_t *s, double t, ahrs_imu_t *m)
             tone[i] += s->vib_s[i] / SUBSTEPS;
         }
     }
-    double w[3], f[3];
+    double w[3] = {0}, f[3] = {0};
     for (int j = 0; j < 3; j++) {
         w[j] = s->tr.w[j];
         f[j] = s->tr.f[j];
@@ -773,7 +773,7 @@ static void gnss_measure(sim_t *s, double t, ahrs_gnss_t *m)
     rng_t *r = &s->r_gnss;
     memset(m, 0, sizeof(*m));
     m->age_s = (float)(s->latency + uni(r, -0.01, 0.01));
-    double pos[3], vel[3];
+    double pos[3] = {0}, vel[3] = {0};
     // Antenna away from the IMU: position and velocity differ when the aircraft rotates
     const double *l = s->lever, *w = s->tr.w;
     const double c[3] = {w[1] * l[2] - w[2] * l[1], w[2] * l[0] - w[0] * l[2], w[0] * l[1] - w[1] * l[0]};
@@ -880,7 +880,7 @@ bool sim_step(sim_t *s, sim_sample_t *o)
     if (s->mag_phase >= 1.0) {
         s->mag_phase -= 1.0;
         o->has_mag = true;
-        double b[3], e[3];
+        double b[3] = {0}, e[3] = {0};
         for (int j = 0; j < 3; j++) {
             b[j] = s->tr.r[0][j] * s->earth[0] + s->tr.r[1][j] * s->earth[1] + s->tr.r[2][j] * s->earth[2];
         }
@@ -904,7 +904,7 @@ bool sim_step(sim_t *s, sim_sample_t *o)
 
     if (s->gps && t >= s->next_fix) {
         s->next_fix += 0.2;
-        ahrs_gnss_t m;
+        ahrs_gnss_t m = {0};
         gnss_measure(s, t, &m);
         if (s->fault == FAULT_NAN && x >= 7.0 && x < 7.5) {
             m.vel_ned[0] = NAN;

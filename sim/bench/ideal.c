@@ -12,9 +12,9 @@
 // model 1: + rolling on wheels is known, wind is steady (4.9 m/s per axis), airspeed 50 m/s +-8 (60 s),
 //            angle of attack 3 deg +-2 (20 s), sideslip with the simulator's statistics, slips announced
 // model 2: as 1, but the simulator's formula for angle of attack from airspeed and bank is known to 0.2 deg
-#include "../simflight.c"
-
 #include <stdio.h>
+
+#include "../simflight.c"
 
 enum { PHI, VEL = 3, POS = 6, GB = 9, GM = 12, GS = 21, GT = 24, AB = 27, AM = 30, VRE = 39, AT = 42, HARD = 45,
        SOFT = 48, EP = 57, EV = 60, LEV = 63, WIND = 66, V = 68, AL, BE, DV, N = 74 };
@@ -37,7 +37,7 @@ static void add(row_t *r, int i, double h)
 // noise: the part of the measurement that no state explains
 static void update(const row_t *r, double noise, double sigma)
 {
-    double ph[N], s = sigma * sigma, innov = noise;
+    double ph[N] = {0}, s = sigma * sigma, innov = noise;
     for (int k = 0; k < N; k++) {
         ph[k] = 0.0;
         for (int j = 0; j < r->n; j++) {
@@ -148,8 +148,8 @@ static double dot_err(const row_t *r)
 static void propagate(const sim_t *s, double t, double dt, const double R[3][3], const double w[3], const double f[3])
 {
     static double D[9][N], E[9][9];
-    row_t g[3], a[3];
-    double an[3], X[3][3];
+    row_t g[3] = {0}, a[3] = {0};
+    double an[3] = {0}, X[3][3] = {0};
     for (int i = 0; i < 3; i++) {
         gyro_row(&g[i], i, w, f, rise_of(s, t));
         acc_row(&a[i], i, f, rise_of(s, t), s->power);
@@ -265,7 +265,7 @@ static void motion(const sim_t *s, bool hand)
         }
         return;
     }
-    double va[3], X[3][3];
+    double va[3] = {0}, X[3][3] = {0};
     for (int i = 0; i < 3; i++) {
         va[i] = s->tr.vel[i] - s->dv[i].x - s->wind[i] * s->airborne.x;
     }
@@ -336,7 +336,7 @@ int main(int argc, char **argv)
         total += 0.5 * s->vib_a[i / 3][i % 3] * s->vib_a[i / 3][i % 3];
     }
     const bool ac = s->info.acc_calibrated, mc = s->info.mag_calibrated;
-    rng_t r0;
+    rng_t r0 = {0};
     rng_init(&r0, 7, seed, 77);
     for (int i = 0; i < 3; i++) {
         const double tilt = hand || airstart ? 60.0 : 5.0, vs = airstart ? 35.0 : 0.05;
@@ -367,14 +367,15 @@ int main(int argc, char **argv)
     prior(AL, 0.0, 2.0 * SIM_DEG);
     prior(BE, 0.0, 0.5 * SIM_DEG);
 
-    sim_sample_t o;
+    sim_sample_t o = {0};
     double Rm[3][3] = {{0}}, wm[3] = {0}, fm[3] = {0}, t = 0.0;
     int m = 0, tick = 0, n = 0, ndrop = 0;
-    double *err = malloc(sizeof(double) * 400000), se = 0.0, sp = 0.0, drop_err[SIM_MAX_DROPS], drop_sig[SIM_MAX_DROPS];
+    double *err = malloc(sizeof(double) * 400000), se = 0.0,
+           sp = 0.0, drop_err[SIM_MAX_DROPS] = {0}, drop_sig[SIM_MAX_DROPS] = {0};
     struct { sim_truth_t tr; double t; } snap[2] = {0};
     double fix = s->next_fix;
     for (int k = 0;; k++) {
-        double R0[3][3];
+        double R0[3][3] = {0};
         memcpy(R0, s->tr.r, sizeof(R0));
         if (!sim_step(s, &o)) {
             break;
@@ -383,9 +384,9 @@ int main(int argc, char **argv)
         read_truth(s);
         // error of the estimate over this sample, from the actual sensor values
         const double rise = rise_of(s, t);
-        double dw[3], df[3], an[3], X[3][3], dv[3];
+        double dw[3] = {0}, df[3] = {0}, an[3] = {0}, X[3][3] = {0}, dv[3] = {0};
         for (int i = 0; i < 3; i++) {
-            row_t g, a;
+            row_t g = {0}, a = {0};
             gyro_row(&g, i, o.truth.w, o.truth.f, rise);
             acc_row(&a, i, o.truth.f, rise, s->power);
             double tw = o.truth.w[i], tf = o.truth.f[i]; // what the sensor would read without noise
@@ -444,7 +445,7 @@ int main(int argc, char **argv)
             m = 0;
         }
         if (o.has_mag) {
-            double b[3], Xe[3][3];
+            double b[3] = {0}, Xe[3][3] = {0};
             cross(s->earth, Xe);
             for (int i = 0; i < 3; i++) {
                 b[i] = o.truth.r[0][i] * s->earth[0] + o.truth.r[1][i] * s->earth[1] + o.truth.r[2][i] * s->earth[2];
@@ -470,7 +471,7 @@ int main(int argc, char **argv)
             const double mp[3] = {(o.gnss.lat_deg * SIM_DEG - u->lat) * 6371000.0,
                                   (o.gnss.lon_deg * SIM_DEG - u->lon) * 6371000.0 * cos(u->lat),
                                   u->alt - (double)o.gnss.alt_m};
-            double W[3][3];
+            double W[3][3] = {0};
             cross(w, W);
             for (int i = 0; i < 3; i++) {
                 ou(EP + i, i < 2 ? 0.55 : 1.2, 60.0, 0.2);

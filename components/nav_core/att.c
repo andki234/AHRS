@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "att.h"
-
 #include <math.h>
 #include <string.h>
+
+#include "att.h"
 
 #define DEG (3.14159265f / 180.0f)
 #define ALIGN_TIME_S 1.0f
@@ -88,7 +88,7 @@ void att_update(att_t *s, const float gyro[3], const float acc[3], float dt)
         2.0f * (q[2] * q[3] + q[0] * q[1]),
         q[0] * q[0] - q[1] * q[1] - q[2] * q[2] + q[3] * q[3],
     };
-    float w[3];
+    float w[3] = {0};
     for (int i = 0; i < 3; i++) {
         w[i] = gyro[i] - s->bias[i];
     }

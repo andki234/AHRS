@@ -24,10 +24,10 @@
 //   G. Dissanayake et al., "The aiding of a low-cost strapdown IMU using vehicle model constraints",
 //     IEEE Trans. Robotics and Automation 17(5), 2001 (motion constraints as measurements).
 //   Earth rotation and Coriolis are left out: 0.004 deg/s and 0.04 deg, below this sensor's errors.
-#include "engine_eskf.h"
-
 #include <math.h>
 #include <string.h>
+
+#include "engine_eskf.h"
 
 #define PI_F 3.14159265f
 #define DEG (PI_F / 180.0f)
@@ -259,7 +259,7 @@ static void q_mul(const float a[4], const float b[4], float o[4])
 static void q_exp(const float v[3], float o[4])
 {
     const float n2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-    float c, s;
+    float c = 0.0f, s = 0.0f;
     if (n2 < 0.01f) { // series: exact to float precision for less than 0.1 rad
         c = 1.0f - n2 * (0.125f - n2 * (1.0f / 384.0f));
         s = 0.5f - n2 * (1.0f / 48.0f - n2 * (1.0f / 3840.0f));
@@ -341,14 +341,14 @@ static void cov_predict(eskf_t *s)
     for (int pass = 0; pass < 2; pass++) {
         // First pass: rows (F P). Second: columns (... F'). Order matters: each uses old values.
         for (int j = 0; j < NX; j++) {
-            float x[NX];
+            float x[NX] = {0};
             for (int i = 0; i < BA + 3; i++) {
                 x[i] = pass ? P[j][i] : P[i][j];
             }
             for (int i = 0; i < 3; i++) { // gyro bias at the present temperature
                 x[BG + i] += s->dtemp * (pass ? P[j][TC + i] : P[TC + i][j]);
             }
-            float r[9];
+            float r[9] = {0};
             for (int i = 0; i < 3; i++) {
                 r[PHI + i] = x[PHI + i] - (s->cC[i][0] * x[BG] + s->cC[i][1] * x[BG + 1] + s->cC[i][2] * x[BG + 2]);
                 r[VEL + i] = x[VEL + i] - (s->cC[i][0] * x[BA] + s->cC[i][1] * x[BA + 1] + s->cC[i][2] * x[BA + 2]);
@@ -417,7 +417,7 @@ static void cov_predict(eskf_t *s)
 // Returns the squared normalised innovation; nothing is changed if it is above `gate`.
 static float fuse(eskf_t *s, const float h[NX], float z, float var, uint32_t mask, float gate)
 {
-    float ph[NX] = {0}, k[NX];
+    float ph[NX] = {0}, k[NX] = {0};
     float (*P)[NX] = s->P;
     float hdx = 0.0f;
     for (int j = 0; j < NX; j++) {
@@ -459,7 +459,7 @@ static float fuse(eskf_t *s, const float h[NX], float z, float var, uint32_t mas
 // Move the accumulated error state into the nominal state.
 static void inject(eskf_t *s)
 {
-    float dq[4];
+    float dq[4] = {0};
     float *d = s->dx;
     q_exp(&d[PHI], dq);
     q_mul(dq, s->q, s->q);
@@ -476,7 +476,7 @@ static void inject(eskf_t *s)
     // rotation between them as the gyro measured it.
     for (int j = 0; j < 3; j++) {
         const float a[3] = {s->anc_C[0][j], s->anc_C[1][j], s->anc_C[2][j]};
-        float o[3];
+        float o[3] = {0};
         cross(&d[PHI], a, o);
         for (int i = 0; i < 3; i++) {
             s->anc_C[i][j] += o[i];
@@ -591,7 +591,7 @@ static void fuse_motion_rule(eskf_t *s, float interval)
     }
     const bool gps = s->gps_age < GNSS_FRESH_S;
     const float wu[3] = {s->v[0] - s->wind[0], s->v[1] - s->wind[1], s->v[2]};
-    float h[NX];
+    float h[NX] = {0};
     // In the air or on the ground: with GPS by its speed, else by our own when that is certain enough
     const float est = norm3(wu);
     if (s->at_rest || (gps && norm3(s->gps.vel_ned) < 12.0f)) {
@@ -603,7 +603,7 @@ static void fuse_motion_rule(eskf_t *s, float interval)
     }
     const bool air = s->airborne;
     const float u[3] = {air ? wu[0] : s->v[0], air ? wu[1] : s->v[1], s->v[2]};
-    float ub[3];
+    float ub[3] = {0};
     for (int i = 0; i < 3; i++) {
         ub[i] = s->C[0][i] * u[0] + s->C[1][i] * u[1] + s->C[2][i] * u[2];
     }
@@ -822,7 +822,7 @@ static void static_align(eskf_t *s, const float g[3], const float a[3], float dt
     win_add(&s->win, g, a, dt);
     win_add(&s->block, g, a, dt);
     if (s->block.t >= 0.49f) {
-        float bg[3], ba[3], bgs, bas;
+        float bg[3] = {0}, ba[3] = {0}, bgs = 0.0f, bas = 0.0f;
         win_stats(&s->block, bg, ba, &bgs, &bas);
         s->block.n = 0;
         s->still = still_block(s, bg, ba, bgs, bas);
@@ -833,7 +833,7 @@ static void static_align(eskf_t *s, const float g[3], const float a[3], float dt
     if (s->win.t < 2.0f) {
         return;
     }
-    float gm[3], am[3], g1[3], a1[3], gs, as, x, y;
+    float gm[3] = {0}, am[3] = {0}, g1[3] = {0}, a1[3] = {0}, gs = 0.0f, as = 0.0f, x = 0.0f, y = 0.0f;
     win_stats(&s->half, g1, a1, &x, &y);
     win_stats(&s->win, gm, am, &gs, &as);
     s->win.n = s->half.n = 0;
@@ -852,7 +852,7 @@ static void static_align(eskf_t *s, const float g[3], const float a[3], float dt
     const bool gps_rest = gps_fresh(s);
     bool mag_still = false;
     if (s->mw0_n > 20 && s->mw1_n > 20) { // mean values about 1.5 s apart; 0.15 gauss is the horizontal field
-        float d[3];
+        float d[3] = {0};
         for (int i = 0; i < 3; i++) {
             d[i] = s->mw1[i] / (float)s->mw1_n - s->mw0[i] / (float)s->mw0_n;
         }
@@ -891,7 +891,7 @@ static void rest_check(eskf_t *s, const float g[3], const float a[3], float dt)
     if (s->win.t < 0.5f) {
         return;
     }
-    float gm[3], am[3], gs, as, rate = 0.0f;
+    float gm[3] = {0}, am[3] = {0}, gs = 0.0f, as = 0.0f, rate = 0.0f;
     win_stats(&s->win, gm, am, &gs, &as);
     s->win.n = 0;
     for (int i = 0; i < 3; i++) {
@@ -997,7 +997,7 @@ static void motion_align(eskf_t *s)
         return;
     }
     const float T = s->mo_t, *v1 = s->mo_v, *v2 = s->gps.vel_ned;
-    float fb[3], wb[3], w2 = s->mo_w2 / T;
+    float fb[3] = {0}, wb[3] = {0}, w2 = s->mo_w2 / T;
     for (int i = 0; i < 3; i++) {
         fb[i] = s->mo_f[i] / T;
         wb[i] = s->mo_w[i] / T;
@@ -1032,7 +1032,7 @@ static void motion_align(eskf_t *s)
     p_set(s, PHI + 2, 1, sq(40.0f * DEG));
     p_set(s, BG, 3, sq(0.7f * DEG));
     p_set(s, VEL, 3, sq(0.5f));
-    float h[NX];
+    float h[NX] = {0};
     body_velocity_row(s, 1, s->v, true, h);
     fuse(s, h, 0.0f, sq(1.0f + 0.04f * sqrtf(vh2)), ALL_STATES, 0.0f); // nose along track, within wind
     memset(s->dx, 0, sizeof(s->dx));
@@ -1082,7 +1082,7 @@ static void recover(eskf_t *s)
 
 static void propagate(eskf_t *s, const float w_in[3], const float f_in[3], float dt)
 {
-    float th[3], dv[3], x[3], y[3];
+    float th[3] = {0}, dv[3] = {0}, x[3] = {0}, y[3] = {0};
     for (int i = 0; i < 3; i++) {
         th[i] = (w_in[i] - s->bg[i] - s->tc[i] * s->dtemp) * dt;
         dv[i] = (f_in[i] - s->ba[i]) * dt;
@@ -1094,7 +1094,7 @@ static void propagate(eskf_t *s, const float w_in[3], const float f_in[3], float
         s->w_lp[i] += lp * (th[i] / dt - s->w_lp[i]);
         s->f_lp[i] += lp * (dv[i] / dt - s->f_lp[i]);
     }
-    float rot[3], vel[3], z[3];
+    float rot[3] = {0}, vel[3] = {0}, z[3] = {0};
     cross(s->th_prev, th, x);
     for (int i = 0; i < 3; i++) {
         rot[i] = th[i] + x[i] * (1.0f / 12.0f); // coning
@@ -1120,7 +1120,7 @@ static void propagate(eskf_t *s, const float w_in[3], const float f_in[3], float
     }
     s->cT += dt;
     s->cw2 += w2;
-    float dq[4];
+    float dq[4] = {0};
     q_exp(rot, dq);
     q_mul(s->q, dq, s->q);
     q_to_c(s->q, s->C);
@@ -1258,7 +1258,7 @@ static void imu(void *ctx, const ahrs_imu_t *m)
             return;
         }
         // Bridge with the last known motion and let the uncertainty say so
-        float w[3], f[3];
+        float w[3] = {0}, f[3] = {0};
         for (int i = 0; i < 3; i++) {
             w[i] = s->w_lp[i] + s->bg[i] + s->tc[i] * s->dtemp;
             f[i] = s->f_lp[i] + s->ba[i];
@@ -1382,7 +1382,7 @@ static bool state_at(const eskf_t *s, float age, float v[3], float p[3], float *
     *rate = s->rate;
     const uint32_t back = (uint32_t)(age * 1e6f);
     const uint32_t n = s->hn < HIST_N ? s->hn : HIST_N;
-    float v1[3], p1[3], t1 = 0.0f;
+    float v1[3] = {0}, p1[3] = {0}, t1 = 0.0f;
     memcpy(v1, s->v, sizeof(v1));
     memcpy(p1, s->p, sizeof(p1));
     for (uint32_t k = 1; k <= n; k++) {
@@ -1474,7 +1474,7 @@ static void yaw_adopt(eskf_t *s, float angle, float sigma, const float vg[3], co
 static void free_frame_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], const float pg[3], float rate,
                            float interval)
 {
-    float vnow[3], pnow[3];
+    float vnow[3] = {0}, pnow[3] = {0};
     for (int i = 0; i < 3; i++) {
         vnow[i] = m->vel_ned[i] + (s->v[i] - vi[i]);
         pnow[i] = pg[i] + m->vel_ned[i] * m->age_s;
@@ -1503,7 +1503,7 @@ static void free_frame_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], c
     }
     inject(s);
     yaw_monitor(s, vi, m->vel_ned, rate, interval);
-    float a, sig;
+    float a = 0.0f, sig = 0.0f;
     if (yaw_estimate(s, &a, &sig) && sig < 6.0f * DEG) {
         // GPS velocity change since the measurement must be turned as well
         const float c = cosf(a), n = sinf(a);
@@ -1519,7 +1519,7 @@ static void free_frame_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], c
         const float ub = atan2f(s->C[1][0], s->C[0][0]);
         a = wrap_pi(atan2f(m->vel_ned[1], m->vel_ned[0]) - ub);
         yaw_adopt(s, a, 40.0f * DEG, m->vel_ned, pnow, m->pos_sigma_m);
-        float h[NX];
+        float h[NX] = {0};
         body_velocity_row(s, 1, s->v, true, h);
         fuse(s, h, 0.0f, sq(1.0f + 0.04f * speed), ALL_STATES, 0.0f);
         memset(s->dx, 0, sizeof(s->dx));
@@ -1534,7 +1534,7 @@ static void aided_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], const 
     const float df[3] = {s->v[0] - vi[0], s->v[1] - vi[1], s->v[2] - vi[2] - G0 * age};
     const float acc = norm3(s->f_lp) * 0.02f; // 20 ms uncertainty of the time stamp
     const float rv = sq(fmaxf(m->vel_sigma_mps, 0.05f)) * 1.5f + 0.1f * sq(acc) + sq(LEVER_ARM * rate);
-    float hv[3][NX] = {{0}}, zv[3], e2 = 0.0f;
+    float hv[3][NX] = {{0}}, zv[3] = {0}, e2 = 0.0f;
     for (int i = 0; i < 3; i++) {
         hv[i][VEL + i] = 1.0f;
         zv[i] = m->vel_ned[i] - vi[i];
@@ -1572,7 +1572,7 @@ static void aided_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], const 
         s->rej_v_set = true;
         s->track_t += interval;
         if (s->rej_v_t > 2.0f || s->track_t > 10.0f) {
-            float vnow[3];
+            float vnow[3] = {0};
             for (int i = 0; i < 3; i++) {
                 vnow[i] = m->vel_ned[i] + s->v[i] - vi[i];
             }
@@ -1593,7 +1593,7 @@ static void aided_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], const 
     // Position: errors of a receiver are correlated over many fixes, so it gets less weight
     const float sp = fmaxf(m->pos_sigma_m, 0.5f);
     if (!s->pos_on) {
-        float pnow[3];
+        float pnow[3] = {0};
         for (int i = 0; i < 3; i++) {
             pnow[i] = pg[i] + s->p[i] - pi[i];
         }
@@ -1619,7 +1619,7 @@ static void aided_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], const 
         } else {
             s->rej_p_t += interval;
             if (s->rej_p_t > 3.0f) {
-                float pnow[3];
+                float pnow[3] = {0};
                 for (int i = 0; i < 3; i++) {
                     pnow[i] = pg[i] + s->p[i] - pi[i];
                 }
@@ -1630,10 +1630,10 @@ static void aided_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], const 
     }
 
     yaw_monitor(s, vi, m->vel_ned, rate, interval);
-    float a, sig;
+    float a = 0.0f, sig = 0.0f;
     if (yaw_estimate(s, &a, &sig) && sig < 5.0f * DEG && fabsf(a) > 20.0f * DEG &&
         fabsf(a) > 4.0f * sqrtf(sq(sig) + s->P[PHI + 2][PHI + 2])) {
-        float vnow[3], pnow[3]; // azimuth is wrong beyond what a linear filter can mend
+        float vnow[3] = {0}, pnow[3] = {0}; // azimuth is wrong beyond what a linear filter can mend
         for (int i = 0; i < 3; i++) {
             vnow[i] = m->vel_ned[i];
             pnow[i] = pg[i] + m->vel_ned[i] * age;
@@ -1660,7 +1660,7 @@ static bool fix_follows(const eskf_t *s, const fix_t *f, const ahrs_gnss_t *m, u
         return false;
     }
     const float acc = norm3(s->f_lp) + 2.0f * G0;
-    float d[3];
+    float d[3] = {0};
     for (int i = 0; i < 3; i++) {
         d[i] = m->vel_ned[i] - f->v[i];
     }
@@ -1738,7 +1738,7 @@ static void gnss(void *ctx, const ahrs_gnss_t *m)
         s->ym_on = false;
         s->mo_on = false;
     }
-    float pg[3];
+    float pg[3] = {0};
     gps_to_local(s, m, pg);
     if (fabsf(pg[0]) > 5000.0f || fabsf(pg[1]) > 5000.0f) { // keep the local plane small and float exact
         set_origin(s, m->lat_deg, m->lon_deg, m->alt_m);
@@ -1759,7 +1759,7 @@ static void gnss(void *ctx, const ahrs_gnss_t *m)
         return;
     }
     cov_predict(s);
-    float vi[3], pi[3], rate;
+    float vi[3] = {0}, pi[3] = {0}, rate = 0.0f;
     if (!state_at(s, m->age_s, vi, pi, &rate)) {
         return;
     }
@@ -1795,7 +1795,7 @@ static void mag_offset_step(eskf_t *s, const float m[3])
         s->Pb[i][i] += sq(0.0005f) * 0.1f;
     }
     if (s->anc_on) {
-        float R[3][3], tr = 0.0f;
+        float R[3][3] = {0}, tr = 0.0f;
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
                 R[i][j] = s->C[0][i] * s->anc_C[0][j] + s->C[1][i] * s->anc_C[1][j] + s->C[2][i] * s->anc_C[2][j];
@@ -1807,7 +1807,7 @@ static void mag_offset_step(eskf_t *s, const float m[3])
         }
         if (s->anc_t < 60.0f) {
             for (int i = 0; i < 3; i++) {
-                float h[3], ph[3], z = m[i];
+                float h[3] = {0}, ph[3] = {0}, z = m[i];
                 for (int j = 0; j < 3; j++) {
                     h[j] = (i == j ? 1.0f : 0.0f) - R[i][j];
                     z -= R[i][j] * s->anc_m[j] + h[j] * s->hb[j];
@@ -1870,7 +1870,7 @@ static void mag_check_place(eskf_t *s, float F, float down, float hor)
 
 static void mag_heading_step(eskf_t *s, const float m[3], float interval)
 {
-    float c[3], n[3];
+    float c[3] = {0}, n[3] = {0};
     for (int i = 0; i < 3; i++) {
         c[i] = m[i] - s->hb[i];
     }
@@ -1890,7 +1890,7 @@ static void mag_heading_step(eskf_t *s, const float m[3], float interval)
     }
     // Uncertainty from the offset, across the horizontal field
     const float e[3] = {-n[1] / hor, n[0] / hor, 0.0f};
-    float eb[3], var = 0.0f;
+    float eb[3] = {0}, var = 0.0f;
     for (int i = 0; i < 3; i++) {
         eb[i] = s->C[0][i] * e[0] + s->C[1][i] * e[1];
     }
@@ -2013,7 +2013,7 @@ static void mag(void *ctx, const ahrs_mag_t *m)
     if (s->mag_t < 0.1f) {
         return;
     }
-    float a[3];
+    float a[3] = {0};
     for (int i = 0; i < 3; i++) {
         a[i] = s->ms[i] / (float)s->ms_n;
         s->ms[i] = 0.0f;
@@ -2087,7 +2087,7 @@ static void get(const void *ctx, ahrs_output_t *out)
     const float k = fresh ? sqrtf(fmaxf(1.0f, 0.5f * s->nis)) : 1.0f;
     out->tilt_sigma_deg = sqrtf(tilt_var(s) * k * k + sq(SENSOR_AXES)) / DEG;
 
-    float hv;
+    float hv = 0.0f;
     if (s->yaw_gps) {
         hv = s->P[PHI + 2][PHI + 2] + sq(SENSOR_AXES);
         if (s->pos_on && s->aid_age < COAST_S) {

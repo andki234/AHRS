@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Development aid: internal state of the robust engine during one simulated run.
 // dbg SCENARIO SEED GPS EVERY_S [T0 T1]
-#include "../../components/nav_core/engine_robust.c"
-#include "simflight.h"
-
 #include <stdio.h>
 #include <stdlib.h>
+
+#include "simflight.h"
+
+#include "../../components/nav_core/engine_robust.c"
 
 int main(int argc, char **argv)
 {
@@ -20,7 +21,7 @@ int main(int argc, char **argv)
     sim_t *sim = sim_open(sc, (unsigned)atoi(argv[2]), atoi(argv[3]) != 0);
     static rob_t s;
     robust_init(&s);
-    sim_sample_t m;
+    sim_sample_t m = {0};
     double next = t0;
     puts("     t mode   roll  pitch  e_roll e_ptch   sigf  sigr  sacc | tas    v   sigv | "
          "turn  sigb(mdps) resf  resr side | yawerr sigyaw m_ok msig | offx offy mg  bias");
@@ -36,7 +37,7 @@ int main(int argc, char **argv)
         }
         if (m.t >= next && m.t < t1) {
             next = m.t + every;
-            ahrs_output_t o;
+            ahrs_output_t o = {0};
             robust_get(&s, &o);
             const float *q = o.q;
             const float roll = atan2f(2 * (q[2] * q[3] + q[0] * q[1]), 1 - 2 * (q[1] * q[1] + q[2] * q[2])) / DEG;

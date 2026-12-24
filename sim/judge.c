@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Runs every linked engine on identical simulated data and compares it with the truth.
 // See README.md for the meaning of the numbers.
-#include "ahrs_engine.h"
-#include "simflight.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "ahrs_engine.h"
+#include "simflight.h"
 
 #ifdef _WIN32
 #include <process.h>
@@ -313,7 +313,7 @@ static void run_case(const case_t *c, const char *engine, FILE *f, bool trace)
         puts("t,roll,pitch,yaw,airspeed,alt,mode,est_roll,est_pitch,est_yaw,tilt_err,tilt_sigma,heading_valid,"
              "heading_err,heading_sigma,bias_x,bias_y,bias_z,nav_valid,pos_err,pos_sigma,gx,gy,gz,ax,ay,az");
     }
-    sim_sample_t s;
+    sim_sample_t s = {0};
     for (unsigned k = 1; sim_step(sim, &s); k++) {
         for (int i = 0; i < n; i++) {
             feed(run[i].e, run[i].mem, &s);
@@ -354,7 +354,7 @@ static void rot(const double v[3], double o[3][3])
     const double a2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2], a = sqrt(a2);
     const double s = a > 1e-9 ? sin(a) / a : 1.0, c = a > 1e-9 ? (1.0 - cos(a)) / a2 : 0.5;
     const double k[3][3] = {{0, -v[2], v[1]}, {v[2], 0, -v[0]}, {-v[1], v[0], 0}};
-    double k2[3][3];
+    double k2[3][3] = {0};
     mat_mul(k, k, k2);
     for (int i = 0; i < 3; i++) {
         for (int j = 0; j < 3; j++) {
@@ -379,7 +379,7 @@ static bool selftest_one(int scenario, unsigned seed)
     double r[3][3] = {{0}}, v[3] = {0}, p[3] = {0}, lat0 = 0, lon0 = 0, alt0 = 0;
     double att = 0, vel = 0, pos = 0, side = 0, turn = 0, yaw0 = 0;
     bool same = true;
-    sim_sample_t s, w;
+    sim_sample_t s = {0}, w = {0};
     uint64_t h = 1469598103934665603ULL, h2 = h;
     for (unsigned k = 0; sim_step(sim, &s); k++) {
         // The same seed without GPS must give the same flight and the same IMU data
@@ -399,7 +399,7 @@ static bool selftest_one(int scenario, unsigned seed)
         }
         const double a[3] = {t->w[0] * dt, t->w[1] * dt, t->w[2] * dt};
         const double half[3] = {0.5 * a[0], 0.5 * a[1], 0.5 * a[2]};
-        double d[3][3], m[3][3], n[3][3];
+        double d[3][3] = {0}, m[3][3] = {0}, n[3][3] = {0};
         rot(half, d);
         mat_mul(r, d, m); // attitude in the middle of the interval turns the force to NED
         for (int i = 0; i < 3; i++) {
@@ -461,7 +461,7 @@ static bool selftest_sensors(void)
     double gd = 0, ad = 0, nd = 0, av = 0, nv = 0, pe = 0, ve = 0, ve_now = 0, ng = 0, lat_lo = 1, lat_hi = 0, az = 0;
     for (unsigned seed = 1; seed <= 20; seed++) {
         sim_t *sim = sim_open(4, seed, true); // turn: velocity changes, so a wrong latency shows
-        sim_sample_t s, old = {0};
+        sim_sample_t s = {0}, old = {0};
         double lp = 0;
         for (unsigned k = 0; sim_step(sim, &s); k++) {
             past[k % KEEP] = s.truth;
@@ -759,7 +759,7 @@ int main(int argc, char **argv)
         }
     }
 
-    char path[600];
+    char path[600] = {0};
     if (shard >= 0) {
         snprintf(path, sizeof(path), "%s/part%d.csv", out, shard);
         FILE *f = fopen(path, "w");
@@ -783,8 +783,8 @@ int main(int argc, char **argv)
     static row_t rows[MAX_CASES * N_ENGINES];
     int n_rows = 0, failed = 0;
 #ifdef _WIN32
-    intptr_t child[MAX_JOBS];
-    char num_arg[MAX_JOBS][8];
+    intptr_t child[MAX_JOBS] = {0};
+    char num_arg[MAX_JOBS][8] = {0};
     for (int j = 0; j < jobs; j++) {
         const char *args[64] = {argv[0]};
         int k = 1;
@@ -805,7 +805,7 @@ int main(int argc, char **argv)
     }
 #else
     for (int j = 0; j < jobs; j++) { // one after the other; parallel only on Windows
-        char part[600];
+        char part[600] = {0};
         snprintf(part, sizeof(part), "%s/part%d.csv", out, j);
         FILE *f = fopen(part, "w");
         for (int i = j; f && i < n; i += jobs) {
@@ -815,7 +815,7 @@ int main(int argc, char **argv)
     }
 #endif
     for (int j = 0; j < jobs; j++) {
-        char line[1024];
+        char line[1024] = {0};
         snprintf(path, sizeof(path), "%s/part%d.csv", out, j);
         FILE *f = fopen(path, "r");
         while (f && fgets(line, sizeof(line), f)) {

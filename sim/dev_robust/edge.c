@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Edge cases for the robust engine that the simulator does not cover. Prints ok/FAILED per case.
-#include "engine_robust.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "engine_robust.h"
 
 #define D (3.14159265f / 180.0f)
 #define DT (1.0f / 417.0f)
@@ -51,7 +51,7 @@ static void bank(double a)
 
 static ahrs_output_t check(void)
 {
-    ahrs_output_t o;
+    ahrs_output_t o = {0};
     E->get(&mem, &o);
     if (o.mode == AHRS_DEGRADED || o.mode == AHRS_INS) {
         const float *q = o.q;
@@ -90,7 +90,7 @@ static ahrs_output_t fly(const double wn[3], const double an[3], double secs, fl
         E->imu(&mem, &m);
         if (use_mag && clock_s >= mag_t) {
             mag_t += 1.0 / 80.0;
-            ahrs_mag_t g;
+            ahrs_mag_t g = {0};
             for (int j = 0; j < 3; j++) {
                 g.field[j] = (float)(r[0][j] * 0.17 + r[2][j] * 0.48) + (j == 0 ? 0.4f : 0.1f) + noise(0.0035f);
             }
@@ -115,7 +115,7 @@ int main(void)
     const double zero[3] = {0};
     const float gn = 0.055f * D;
     const double g = 9.80665;
-    ahrs_output_t o;
+    ahrs_output_t o = {0};
     printf("state %u bytes\n", (unsigned)E->state_size);
     if (E->state_size > sizeof(mem)) {
         return 1;
@@ -138,7 +138,7 @@ int main(void)
             const double a[3] = {-sin(y) * tan(b), cos(y) * tan(b), 0};
             o = fly(w, a, 0.1, gn);
         }
-        char name[80];
+        char name[80] = {0};
         snprintf(name, sizeof(name), "power-up in a smooth %.1f deg/s turn (bank %.1f) hidden, or < 3.6 deg",
                  RATE[i], b / D);
         result(name, shown_s == 0 || max_err < 3.0 * 1.2);
@@ -206,8 +206,8 @@ int main(void)
     bool finite = true;
     for (int i = 0; i < 3000000; i++) {
         union {
-            uint32_t u;
-            float f;
+            uint32_t u = 0;
+            float f = 0.0f;
         } x[8];
         for (int k = 0; k < 8; k++) {
             x[k].u = ((uint32_t)rand() << 30) ^ ((uint32_t)rand() << 15) ^ (uint32_t)rand();
