@@ -153,7 +153,7 @@ ESP-IDF runs an SMP version of FreeRTOS: two tasks can run **at the same time**,
 - **Never show a wrong attitude as valid.** When in doubt, report a larger uncertainty or `FAIL`.
 - No heap allocation and no unbounded waiting in the sensor loop: every wait has a time limit, and the worst case is known. Long-running tasks feed the task watchdog.
 - Bounds-check buffers, and validate everything received over USB or from a sensor.
-- A change of the USB packets needs a new `LINK_VERSION`, and `display/ahrs_link.py` must follow.
+- A change of the USB packets needs a new `LINK_VERSION`, and `display/ahrs_link.py` and `android/` (`core/Link.kt`) must follow.
 
 ## Testing
 
@@ -170,6 +170,7 @@ Run what the change affects, and report failures and skipped steps with the outp
 | Any C code | `tools/lint.py` (clang-tidy, rules in `.clang-tidy`); it must report 0 findings |
 | Any Python code | `tools/lint.py --py` (ruff, rules in `ruff.toml`); it must report 0 findings |
 | `display/` | `display/test_display.py`, `display/test_calibrate.py`, and look at a picture (`--shot`) |
+| `android/`, or `display/` files it follows | `android/test/run.py`, `gradlew assembleDebug lintDebug` |
 
 - Board tests: `python test\target\run.py COM12` in the ESP-IDF environment. They replace the firmware: **flash the main project again afterwards.**
 - Add a test that shows a bug before fixing it.

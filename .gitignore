@@ -7,3 +7,6 @@ __pycache__/
 recordings/
 sim/out/
 .ruff_cache/
+.gradle/
+.kotlin/
+local.properties

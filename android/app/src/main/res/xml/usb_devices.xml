@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The USB port built into the ESP32-S3: 303A:1001 -->
+<resources>
+    <usb-device vendor-id="12346" product-id="4097" />
+</resources>

@@ -155,6 +155,7 @@ the main project again afterwards.
 | `display/` | PC display, calibration tool, packet decoder |
 | `sim/` | Flight simulator, attack tests, comparison with PX4, ArduPilot and VQF |
 | `test/` | Unit tests: `cases/`, run on the board by `target/` and on the PC by `host/` |
+| `android/` | The display as an app for a phone, which also powers the board ([README](android/README.md)) |
 | `tools/`, `docs/` | Lint, documents |
 
 ## Documents
