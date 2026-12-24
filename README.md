@@ -225,6 +225,7 @@ the main project again afterwards.
 | `test/` | Unit tests: `cases/`, run on the board by `target/` and on the PC by `host/` |
 | `components/ble_link/` | The same packets over Bluetooth LE, to one phone |
 | `android/` | The display as an app for a phone, over Bluetooth or a cable ([README](android/README.md)) |
+| `cad/airdata/` | Air data board and pressure block, drawn but not built ([README](cad/airdata/README.md)) |
 | `tools/`, `docs/` | Lint, documents |
 
 ## Documents

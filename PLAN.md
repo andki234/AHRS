@@ -187,19 +187,21 @@ doubles.
 Tried and rejected: remembering the airspeed longer than 300 s after GPS is lost. Gliders gain almost nothing, and an
 aeroplane that changes speed gets a worse horizon (up to 6.6° at two hours, partly without a warning; 3.3° now).
 
-### Later: airspeed sensor (nothing is built)
+### Later: air data board (drawn, not built)
 
 Without GPS nothing limits the filter's speed, and a wrong speed makes a wrong pitch and bank in long turns. Airspeed
 gives that limit, the wind, and a proof of flight against a strong headwind. The filter must work without it.
 
-MS4525DO, 1 psi differential, from its data sheet (TE, 07/2023):
+The board and its pressure block are in [cad/airdata/](cad/airdata/README.md): static pressure, total energy pressure for
+a glider variometer, and pitot minus static. Rev A is checked in CAD only. The firmware does not read it yet.
+
+The speed sensor is a Honeywell HSC, ±1 psi, 3.3 V. From its data sheet (50099148):
 
 | Property | Value | Meaning here |
 |---|---|---|
 | Range | ±1 psi = ±6895 Pa | To about 380 km/h |
-| Total error band | ±1 % of span | About 70 to 140 Pa: 38 to 54 km/h at standstill, 5 to 9 km/h at 150 km/h. Zero it before each flight |
-| Supply | A 3.3 V and a 5 V version | Take the 3.3 V one. Many finished boards are 5 V: measure SDA and SCL first, the S3 stands 3.3 V only |
-| Resolution, rate | 14 bits, 0.5 ms | Enough |
+| Total error band | ±1 % of span | ±138 Pa: 54 km/h at standstill, 9 km/h at 150 km/h. Zero it before each flight |
+| Interface | I2C, address 0x28 | On the second I2C bus, so that a fault never stops the IMU |
 
 It also needs a pitot and a static tube outside the cabin.
 

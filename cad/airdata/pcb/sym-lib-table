@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "airdata") (type "KiCad") (uri "${KIPRJMOD}/airdata.kicad_sym") (options "") (descr "Own symbols"))
+)
