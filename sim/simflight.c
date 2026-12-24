@@ -104,6 +104,10 @@ static double ou_step(rng_t *r, double x, double sigma, double tau, double dt)
 
 // ---------- scenario script ----------
 
+// The speed of the script is through the air in flight and over the ground on wheels. At the change the aircraft
+// keeps its velocity; only the way to describe it changes.
+typedef enum { WIND_KEEP = 0, WIND_ON, WIND_OFF } wind_t;
+
 typedef struct {
     double dur;
     double v, v_rate;         // m/s, m/s2
@@ -117,6 +121,9 @@ typedef struct {
     double wind;              // 1: carried along by the mean wind
     double hand;              // hand-held translation, 1 = normal
     double bump;              // short bumps in rough air, peak in g
+    double calm;              // share of the usual unsteadiness that is taken away, 0..1
+    double head;              // 1: bank as needed to fly against the wind, -1: with it, 0: bank as given
+    wind_t shift;             // at the start of this part
 } seg_t;
 
 typedef enum { FAULT_NONE = 0, FAULT_NAN, FAULT_STUCK, FAULT_SPIKE, FAULT_GAP, FAULT_GPS, FAULT_MAG } fault_t;
@@ -140,6 +147,11 @@ struct sim {
     double chi, chi_dot;
     double v_fly, alpha_v, wind_max; // m/s: lift-off speed, speed with 3 degrees of angle of attack, strongest wind
     double ground_pitch, wind[3];
+    double wind_head;                // m/s, headwind at take-off, negative: tailwind; used by the any_ scenarios
+    bool on_wind;
+    double bank_lag;                 // rad/s, 0: the usual
+    double iron, t_iron, iron_dur;   // gauss, s: weak disturbance of the compass, the same twice
+    double t_iron2;
     double w_now[3], f_now[3];
     sim_truth_t tr;
     // IMU errors
@@ -605,6 +617,197 @@ static void sc_low_only(sim_t *s, seg_t *c)
     push(s, c, 40.0);
 }
 
+// ---------- any aircraft: the lift-off speed is drawn from 40 to 130 km/h and nobody tells the filter ----------
+
+// Tilt without turning, as when a wing is lifted, dropped or held
+static void wing(sim_t *s, seg_t *c, double bank_deg, double rate_dps, double hold)
+{
+    c->bank_rate = rate_dps * SIM_DEG;
+    c->bank = bank_deg * SIM_DEG;
+    push(s, c, hold);
+}
+
+static void any_ground(sim_t *s, seg_t *c, double side)
+{
+    rng_t *r = &s->r_truth;
+    c->power = 0.0;
+    c->cross = 1.0; // no turn from bank while the wheel is on the ground
+    c->bank = side * uni(r, 5.0, 20.0) * SIM_DEG;
+    phase(s, "still wing low");
+    push(s, c, 150.0);
+    wing(s, c, -side * uni(r, 5.0, 20.0), 20.0, 150.0);
+    phase(s, "wing moved");
+    for (int i = 0; i < 6; i++) {
+        wing(s, c, 0.0, i & 1 ? 60.0 : 3.0, 12.0);
+        wing(s, c, (i & 2 ? side : -side) * uni(r, 8.0, 20.0), i & 1 ? 60.0 : 3.0, uni(r, 8.0, 15.0));
+    }
+    phase(s, "turned on ground");
+    for (int i = 0; i < 6; i++) { // turned by hand with a wing low, now and then with the wing moving too
+        c->yaw_rate = (i & 1 ? 1.0 : -1.0) * side * uni(r, 5.0, 20.0) * SIM_DEG;
+        wing(s, c, (i & 2 ? -side : side) * uni(r, 5.0, 15.0), 10.0, uni(r, 5.0, 14.0));
+        c->yaw_rate = 0.0;
+        push(s, c, uni(r, 3.0, 10.0));
+    }
+    wing(s, c, side * uni(r, 5.0, 20.0), 15.0, uni(r, 20.0, 60.0));
+}
+
+static void any_start(sim_t *s, seg_t *c, double lift, bool winch)
+{
+    rng_t *r = &s->r_truth;
+    phase(s, "start");
+    c->power = 0.15; // rumble of the wheel
+    if (s->wind_head > 0.0) {
+        c->shift = WIND_ON;
+        c->v = s->wind_head;
+        push(s, c, 0.5);
+        c->shift = WIND_KEEP;
+    }
+    const double run = s->wind_head > 0.0 ? lift - s->wind_head : lift - s->wind_head * 1.0;
+    c->v = s->wind_head > 0.0 ? lift + 1.5 : run + 1.5;
+    c->v_rate = winch ? uni(r, 6.0, 9.0) : uni(r, 0.8, 2.0);
+    const double raise = fmin(3.0, 0.3 * run / c->v_rate);
+    push(s, c, raise); // the wing is still low at first
+    wing(s, c, 0.0, 25.0, fmax(1.0, run / c->v_rate + 1.5 - raise));
+    c->cross = 0.0;
+    c->power = 0.0;
+    if (s->wind_head <= 0.0) {
+        c->shift = WIND_ON;
+        c->v = lift + 1.5;
+        push(s, c, 0.5);
+        c->shift = WIND_KEEP;
+    }
+    c->bank_rate = 12.0 * SIM_DEG;
+    phase(s, winch ? "winch climb" : "tow climb");
+    if (winch) {
+        c->v = 1.45 * lift;
+        c->v_rate = 4.0;
+        c->gamma = 12.0 * SIM_DEG;
+        c->gamma_rate = 6.0 * SIM_DEG;
+        push(s, c, 2.5);
+        c->v_rate = 1.0;
+        c->gamma = uni(r, 35.0, 45.0) * SIM_DEG;
+        c->gamma_rate = 9.0 * SIM_DEG;
+        push(s, c, uni(r, 25.0, 35.0));
+        c->gamma = -8.0 * SIM_DEG; // over the top, near zero g for a moment
+        c->gamma_rate = 11.0 * SIM_DEG;
+        push(s, c, 8.0);
+    } else {
+        c->v = 1.4 * lift;
+        c->v_rate = 0.5;
+        c->gamma = uni(r, 3.0, 6.0) * SIM_DEG;
+        c->turb = uni(r, 0.2, 0.6);
+        push(s, c, 60.0);
+        c->bank = sign(r) * uni(r, 15.0, 25.0) * SIM_DEG;
+        push(s, c, 30.0);
+        c->bank = 0.0;
+        push(s, c, 30.0);
+    }
+    c->gamma_rate = 2.0 * SIM_DEG;
+}
+
+static void any_flight(sim_t *s, seg_t *c, bool winch, const char *lost, const char *iron)
+{
+    rng_t *r = &s->r_truth;
+    const double kmh = 1.0 / 3.6, lift = uni(r, 40.0, 130.0) * kmh, side = sign(r);
+    s->v_fly = lift;
+    s->alpha_v = 1.7 * lift;
+    s->bank_lag = 10.0;
+    // Mostly so strong a headwind that the speed over the ground is below 40 km/h, else a light tailwind
+    const double strong = fmin(20.0, 1.35 * lift - uni(r, 2.0, 9.0));
+    s->wind_head = uni(r, 0.0, 1.0) < 0.75 ? fmin(strong, 0.8 * lift) : -uni(r, 0.5, 4.0);
+    any_ground(s, c, side);
+    any_start(s, c, lift, winch);
+    phase(s, "calm glide");
+    c->gamma = -2.0 * SIM_DEG;
+    c->turb = 0.0;
+    c->calm = 0.9;
+    c->v = 1.35 * lift;
+    push(s, c, 150.0);
+    phase(s, "circling");
+    c->calm = 0.0;
+    c->turb = uni(r, 0.2, 0.8);
+    c->gamma = 2.0 * SIM_DEG;
+    turn(s, c, side * uni(r, 25.0, 42.0) * SIM_DEG, 300.0);
+    turn(s, c, -side * uni(r, 25.0, 42.0) * SIM_DEG, 120.0);
+    phase(s, "against wind");
+    c->gamma = -1.5 * SIM_DEG;
+    c->turb = 0.2;
+    c->head = 1.0;
+    push(s, c, 90.0);
+    c->head = 0.0;
+    turn(s, c, side * 20.0 * SIM_DEG, 12.0); // curves with little speed over the ground
+    turn(s, c, -side * 25.0 * SIM_DEG, 22.0);
+    turn(s, c, side * 20.0 * SIM_DEG, 12.0);
+    c->head = 1.0;
+    push(s, c, 45.0);
+    phase(s, "with wind");
+    c->head = -1.0;
+    push(s, c, 75.0);
+    phase(s, "fast");
+    c->head = 0.0;
+    c->v = fmin(300.0 * kmh, 2.5 * lift);
+    c->v_rate = 1.0;
+    push(s, c, 60.0);
+    turn(s, c, side * 30.0 * SIM_DEG, 60.0);
+    phase(s, "approach");
+    c->v = 1.25 * lift;
+    c->head = 1.0;
+    c->gamma = -3.0 * SIM_DEG;
+    push(s, c, 100.0);
+    c->gamma = 0.0;
+    c->turb = 0.0;
+    c->calm = 0.9;
+    c->v = lift + 0.5;
+    push(s, c, 15.0);
+    phase(s, "landing");
+    c->head = 0.0;
+    c->calm = 0.0;
+    c->cross = 1.0;
+    c->shift = WIND_OFF;
+    c->power = 0.15;
+    c->v = 0.0;
+    c->v_rate = uni(r, 1.5, 3.0);
+    const double roll = (lift - s->wind_head) / c->v_rate;
+    push(s, c, roll);
+    c->shift = WIND_KEEP;
+    wing(s, c, side * uni(r, 8.0, 20.0), 40.0, 4.0); // the wing falls as it stops
+    c->power = 0.0;
+    push(s, c, 20.0);
+    phase(s, "after landing");
+    push(s, c, 60.0);
+    wing(s, c, 0.0, 20.0, 10.0);
+    c->yaw_rate = side * 12.0 * SIM_DEG;
+    push(s, c, 10.0);
+    c->yaw_rate = 0.0;
+    wing(s, c, -side * 15.0, 40.0, 60.0);
+    for (int i = 0; i < s->info.n_phases; i++) {
+        const sim_phase_t *p = &s->info.phase[i];
+        if (lost && strcmp(lost, "late") == 0 && strcmp(p->name, "calm glide") == 0) {
+            drop(s, 0.0, p->t0 + 75.0); // nothing before that
+        }
+        if (lost && strcmp(p->name, lost) == 0) {
+            const double t = p->t0 + (strcmp(lost, "start") == 0 ? 2.0 : 30.0);
+            drop(s, t, script_time(s) + 1.0 - t);
+        }
+    }
+    if (iron) { // a car, a winch or a steel door beside the wing, and once more in flight
+        s->iron = uni(r, 0.05, 0.15);
+        s->iron_dur = 60.0;
+        s->t_iron = 200.0;
+        s->t_iron2 = script_time(s) * 0.55;
+    }
+}
+
+static void sc_any_tow(sim_t *s, seg_t *c) { any_flight(s, c, false, NULL, NULL); }
+static void sc_any_winch(sim_t *s, seg_t *c) { any_flight(s, c, true, NULL, NULL); }
+static void sc_any_tow_run(sim_t *s, seg_t *c) { any_flight(s, c, false, "start", NULL); }
+static void sc_any_winch_run(sim_t *s, seg_t *c) { any_flight(s, c, true, "start", NULL); }
+static void sc_any_circle(sim_t *s, seg_t *c) { any_flight(s, c, false, "circling", NULL); }
+static void sc_any_wind(sim_t *s, seg_t *c) { any_flight(s, c, true, "against wind", NULL); }
+static void sc_any_late(sim_t *s, seg_t *c) { any_flight(s, c, false, "late", NULL); }
+static void sc_any_iron(sim_t *s, seg_t *c) { any_flight(s, c, false, NULL, "iron"); }
+static void sc_any_iron_lost(sim_t *s, seg_t *c) { any_flight(s, c, true, "start", "iron"); }
+
 static void sc_low(sim_t *s, seg_t *c) { low_flight(s, c, NULL); }
 static void sc_low_run(sim_t *s, seg_t *c) { low_flight(s, c, "run"); }
 static void sc_low_slow(sim_t *s, seg_t *c) { low_flight(s, c, "slow turns"); }
@@ -640,6 +843,15 @@ static const struct {
     {"low_slow", "the same, GPS lost in slow turns", sc_low_slow, true, false},
     {"low_turn", "the same, GPS lost in a long turn at 180 km/h", sc_low_turn, true, false},
     {"low_only", "slow aeroplane that never flies faster than 85 km/h", sc_low_only, true, true},
+    {"any_tow", "lift-off anywhere in 40-130 km/h: wing low, tow, circling, wind, landing", sc_any_tow, true, true},
+    {"any_winch", "the same with a winch launch", sc_any_winch, true, true},
+    {"any_t_run", "tow, GPS lost in the take-off run", sc_any_tow_run, true, false},
+    {"any_w_run", "winch, GPS lost in the take-off run", sc_any_winch_run, true, false},
+    {"any_circle", "tow, GPS lost while circling", sc_any_circle, true, false},
+    {"any_wind", "winch, GPS lost against a strong wind", sc_any_wind, true, false},
+    {"any_late", "tow, GPS gives its first position in a straight glide", sc_any_late, true, false},
+    {"any_iron", "tow, compass disturbed on the ground and in flight", sc_any_iron, true, true},
+    {"any_i_run", "winch, compass disturbed twice, GPS lost in the take-off run", sc_any_iron_lost, true, false},
     {"bumps", "turbulence with bumps of 5 to 8 g every 15 s", sc_bumps, false, true},
 };
 
@@ -749,17 +961,40 @@ static void move(sim_t *s, const double v0[3], const double v1[3])
     s->tr.alt -= 0.5 * H * (v0[2] + v1[2]);
 }
 
+// From speed over the ground to speed through the air, or back. The rest across the nose is a skid that ends quickly.
+static void wind_shift(sim_t *s, wind_t to)
+{
+    if (to == WIND_KEEP || s->wind_head == 0.0) {
+        return;
+    }
+    if (to == WIND_ON) { // before this the wind had no effect: let it blow along the runway
+        s->wind[0] = -s->wind_head * cos(s->chi);
+        s->wind[1] = -s->wind_head * sin(s->chi);
+    }
+    const double cx = cos(s->chi), sx = sin(s->chi), way = to == WIND_ON ? -1.0 : 1.0;
+    const double along = way * (s->wind[0] * cx + s->wind[1] * sx);
+    s->v.x += along;
+    s->v_cmd = s->v.x;
+    s->airborne = (lag_t){to == WIND_ON ? 1.0 : 0.0, 0.0, s->airborne.w};
+    s->dv[0].x += way * s->wind[0] - along * cx;
+    s->dv[1].x += way * s->wind[1] - along * sx;
+}
+
 static void truth_step(sim_t *s, double t)
 {
     while (s->iseg + 1 < s->nseg && t >= s->seg_end) {
         s->iseg++;
         s->seg_end += s->seg[s->iseg].dur;
+        wind_shift(s, s->seg[s->iseg].shift);
+        s->on_wind = s->seg[s->iseg].shift == WIND_ON || (s->on_wind && s->seg[s->iseg].shift != WIND_OFF);
+        kinematics(s, s->w_now, s->f_now);
     }
     const seg_t *c = &s->seg[s->iseg];
     rng_t *r = &s->r_truth;
 
     // Pilot and air are never perfectly steady. Gusts move the aircraft and disturb its attitude.
     const bool air = s->v.x > s->v_fly;
+    const double steady = 1.0 - c->calm;
     const double g = air ? c->turb : 0.0;
     s->n_bank = ou_step(r, s->n_bank, 1.0, 1.5 + 2.0 * (g < 0.5), DT);
     s->n_gamma = ou_step(r, s->n_gamma, 1.0, 4.0, DT);
@@ -770,12 +1005,12 @@ static void truth_step(sim_t *s, double t)
     for (int i = 0; i < 3; i++) {
         s->n_dv[i] = ou_step(r, s->n_dv[i], 1.0, c->hand > 0.0 ? 0.3 : 1.5, DT);
     }
-    const double bank_n = air ? (0.7 + 4.0 * g) * SIM_DEG * s->n_bank : 0.0;
-    const double gamma_n = air ? (0.3 + 0.7 * g) * SIM_DEG * s->n_gamma : 0.0;
+    const double bank_n = air ? steady * (0.7 + 4.0 * g) * SIM_DEG * s->n_bank : 0.0;
+    const double gamma_n = air ? steady * (0.3 + 0.7 * g) * SIM_DEG * s->n_gamma : 0.0;
     const double alpha_n = 1.0 * g * SIM_DEG * s->n_alpha;
-    const double beta_n = (air ? 0.3 + 2.0 * g : 0.0) * SIM_DEG * s->n_beta;
-    const double v_n = air ? 0.8 * s->n_v : 0.0;                 // m/s
-    const double yaw_n = air ? 0.25 * SIM_DEG * s->n_yaw : 0.0; // imperfect coordination
+    const double beta_n = (air ? steady * (0.3 + 2.0 * g) : 0.0) * SIM_DEG * s->n_beta;
+    const double v_n = air ? steady * 0.8 * s->n_v : 0.0;                 // m/s
+    const double yaw_n = air ? steady * 0.25 * SIM_DEG * s->n_yaw : 0.0; // imperfect coordination
     const double dv_n[3] = {0.35 * g, 0.35 * g, 1.2 * g};
 
     double w0[3] = {0}, f0[3] = {0}, v0[3] = {0}, ws[3] = {0}, fs[3] = {0};
@@ -785,10 +1020,15 @@ static void truth_step(sim_t *s, double t)
         memcpy(v0, s->tr.vel, sizeof(v0));
         const double chi_dot0 = s->chi_dot;
         s->v_cmd = toward(s->v_cmd, c->v, c->v_rate * H);
-        s->bank_cmd = toward(s->bank_cmd, c->bank, c->bank_rate * H);
+        double bank = c->bank;
+        if (c->head != 0.0) {
+            const double to = atan2(-s->wind[1], -s->wind[0]) + (c->head < 0.0 ? SIM_PI : 0.0);
+            bank = fmin(25.0 * SIM_DEG, fmax(-25.0 * SIM_DEG, 1.2 * remainder(to - s->chi, 2.0 * SIM_PI)));
+        }
+        s->bank_cmd = toward(s->bank_cmd, bank, c->bank_rate * H);
         s->gamma_cmd = toward(s->gamma_cmd, c->gamma, c->gamma_rate * H);
         lag_step(&s->v, s->v_cmd + v_n);
-        lag_step(&s->airborne, c->wind);
+        lag_step(&s->airborne, s->wind_head != 0.0 ? (double)s->on_wind : c->wind);
         lag_step(&s->bank, s->bank_cmd + bank_n);
         lag_step(&s->gamma, s->gamma_cmd + gamma_n);
         lag_step(&s->alpha, target_alpha(s) + alpha_n);
@@ -1024,6 +1264,12 @@ bool sim_step(sim_t *s, sim_sample_t *o)
             e[0] += 0.3 * sin(0.4 * x);
             e[1] += 0.4;
         }
+        const double y = t < s->t_iron2 ? t - s->t_iron : t - s->t_iron2;
+        if (s->iron > 0.0 && y >= 0.0 && y < s->iron_dur) { // comes and goes in five seconds
+            const double level = s->iron * fmin(1.0, fmin(y, s->iron_dur - y) / 5.0);
+            e[0] += 0.5 * level;
+            e[1] += level;
+        }
         for (int i = 0; i < 3; i++) {
             o->mag.field[i] = quantise(e[i], 1.0 / 6842.0, 4.0);
         }
@@ -1065,9 +1311,11 @@ sim_t *sim_open(int scenario, unsigned seed, bool gps)
     }
     s->seed = seed;
     s->gps = gps;
-    // All bad_ scenarios share one flight and one set of sensors, so only the fault differs. So do all low_
+    // All bad_ scenarios share one flight and one set of sensors, so only the fault differs. So do all low_ and any_
     const char *name = SCENARIOS[scenario].name;
-    const unsigned id = strncmp(name, "bad_", 4) == 0 ? 99u : strncmp(name, "low_", 4) == 0 ? 98u : (unsigned)scenario;
+    const unsigned id = strncmp(name, "bad_", 4) == 0 ? 99u : strncmp(name, "low_", 4) == 0   ? 98u
+                        : strncmp(name, "any_", 4) == 0 ? 97u
+                                                        : (unsigned)scenario;
     rng_init(&s->r_truth, id, seed, 1);
     rng_init(&s->r_imu, id, seed, 2);
     rng_init(&s->r_mag, id, seed, 3);
@@ -1090,7 +1338,7 @@ sim_t *sim_open(int scenario, unsigned seed, bool gps)
     s->ground_pitch = uni(r, 0.0, 8.0) * SIM_DEG;
     const bool hand = strcmp(SCENARIOS[scenario].name, "hand") == 0;
     s->v = (lag_t){c0->v, 0.0, 2.0};
-    s->bank = (lag_t){c0->bank, 0.0, hand ? 10.0 : 4.0};
+    s->bank = (lag_t){c0->bank, 0.0, hand ? 10.0 : s->bank_lag > 0.0 ? s->bank_lag : 4.0};
     s->gamma = (lag_t){c0->gamma, 0.0, hand ? 10.0 : 2.0};
     s->alpha = (lag_t){0.0, 0.0, 2.0};
     s->alpha.x = target_alpha(s);

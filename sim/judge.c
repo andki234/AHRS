@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "ahrs_engine.h"
+#include "ahrs_view.h"
 #include "simflight.h"
 
 #ifdef _WIN32
@@ -41,6 +42,8 @@ static const ahrs_engine_t *const ENGINES[] = {
 #define BINS 1800 // 0.1 degree
 #define EVERY 4   // outputs are judged at about 104 Hz
 #define CANARY 64
+#define JUMP_N 104         // one second of judged outputs
+#define HEADING_WRONG 15.0 // deg, the filter's own limit for a valid heading
 #define FINAL_SEEDS 20001 // for the last comparison only, never for tuning
 #define MAX_CASES 2000
 #define MAX_JOBS 8
@@ -346,10 +349,50 @@ static double angle_error(double a, double b)
     return isfinite(d) ? d : 180.0;
 }
 
+// What the board would send for the heading, after each compass sample: display_heading.py feeds the display with it
+static void run_display(const case_t *c, const char *engine)
+{
+    run_t run = {0};
+    for (int e = 0; e < N_ENGINES; e++) {
+        if (engine_wanted(ENGINES[e], engine)) {
+            run_start(&run, ENGINES[e]);
+            break;
+        }
+    }
+    if (!run.e) {
+        return;
+    }
+    sim_t *sim = sim_open(c->scenario, c->seed, c->gps);
+    const sim_info_t *info = sim_info(sim);
+    sim_sample_t s = {0};
+    int now = 0;
+    while (sim_step(sim, &s)) {
+        feed(run.e, run.mem, &s);
+        while (now + 1 < info->n_phases && s.t >= info->phase[now + 1].t0) {
+            now++;
+        }
+        if (!s.has_mag) {
+            continue;
+        }
+        ahrs_output_t o = {0};
+        run.e->get(run.mem, &o);
+        float roll = 0.0f, pitch = 0.0f, yaw = 0.0f;
+        ahrs_view_angles(o.q, &roll, &pitch, &yaw);
+        const double gyro_yaw = (double)yaw - (double)o.yaw_adjust / SIM_DEG;
+        // The compass in sensor axes: X right, Y forward, Z up
+        printf("%s,%.3f,%d,%.3f,%.3f,%.2f,%.3f,%d,%.2f,%.3f,%.4f,%.4f,%.4f,%.3f\n", info->phase[now].name, s.t,
+               (int)o.mode, (double)roll, (double)pitch, (double)yaw, (double)o.tilt_sigma_deg, o.heading_valid,
+               (double)o.heading_sigma_deg, gyro_yaw - 360.0 * floor(gyro_yaw / 360.0), (double)s.mag.field[1],
+               (double)s.mag.field[0], -(double)s.mag.field[2], s.truth.yaw / SIM_DEG);
+    }
+    sim_close(sim);
+    run_end(&run);
+}
+
 static void run_phases(const case_t *c, const char *engine)
 {
     typedef struct {
-        double n, shown, roll, pitch, tilt, wrong, hazard, head_n, head;
+        double n, shown, roll, pitch, tilt, wrong, hazard, head_n, head, head_wrong, head_hazard, jump;
     } part_t;
     for (int e = 0; e < N_ENGINES; e++) {
         if (!engine_wanted(ENGINES[e], engine)) {
@@ -362,6 +405,10 @@ static void run_phases(const case_t *c, const char *engine)
         const sim_info_t *info = sim_info(sim);
         sim_sample_t s = {0};
         int now = 0;
+        double before[JUMP_N] = {0}; // error of the heading during the last second, 1000: not valid
+        for (int i = 0; i < JUMP_N; i++) {
+            before[i] = 1000.0;
+        }
         for (unsigned k = 1; sim_step(sim, &s); k++) {
             feed(run.e, run.mem, &s);
             if (k % EVERY != 0) {
@@ -374,7 +421,9 @@ static void run_phases(const case_t *c, const char *engine)
             run.e->get(run.mem, &o);
             part_t *p = &part[now];
             p->n++;
+            double *const old = &before[k / EVERY % JUMP_N];
             if (!shown(&o)) {
+                *old = 1000.0;
                 continue;
             }
             const double q[4] = {(double)o.q[0], (double)o.q[1], (double)o.q[2], (double)o.q[3]};
@@ -389,15 +438,28 @@ static void run_phases(const case_t *c, const char *engine)
             p->hazard += tilt > 5.0 && !((double)o.tilt_sigma_deg >= tilt / 3.0);
             if (o.heading_valid) {
                 p->head_n++;
-                p->head = fmax(p->head, heading_error(&s.truth, o.q));
+                const double h = heading_error(&s.truth, o.q);
+                p->head = fmax(p->head, h);
+                p->head_wrong += h > HEADING_WRONG;
+                p->head_hazard += h > 10.0 && !((double)o.heading_sigma_deg >= h / 3.0);
+                const double yaw = atan2(2.0 * (q[1] * q[2] + q[0] * q[3]), 1.0 - 2.0 * (q[2] * q[2] + q[3] * q[3]));
+                const double e1 = remainder(yaw - s.truth.yaw, 2.0 * SIM_PI) / SIM_DEG;
+                if (*old < 999.0) {
+                    p->jump = fmax(p->jump, fabs(remainder(e1 - *old, 360.0)));
+                }
+                *old = e1;
+            } else {
+                *old = 1000.0;
             }
         }
         for (int i = 0; i < info->n_phases; i++) {
             const part_t *p = &part[i];
             const double step = EVERY / SIM_RATE_HZ;
-            printf("%s,%d,%u,%s,%s,%d,%.2f,%.4f,%.3f,%.3f,%.3f,%.2f,%.2f,%.4f,%.2f\n", sim_scenario_name(c->scenario), c->gps,
+            printf("%s,%d,%u,%s,%s,%d,%.2f,%.4f,%.3f,%.3f,%.3f,%.2f,%.2f,%.4f,%.2f,%.2f,%.2f,%.2f\n",
+                   sim_scenario_name(c->scenario), c->gps,
                    c->seed, run.e->name, info->phase[i].name, info->mag_calibrated, p->n * step, ratio(p->shown, p->n),
-                   p->roll, p->pitch, p->tilt, p->wrong * step, p->hazard * step, ratio(p->head_n, p->n), p->head);
+                   p->roll, p->pitch, p->tilt, p->wrong * step, p->hazard * step, ratio(p->head_n, p->n), p->head,
+                   p->head_wrong * step, p->head_hazard * step, p->jump);
         }
         sim_close(sim);
         run_end(&run);
@@ -749,13 +811,14 @@ static int usage(void)
          "[--scenario NAME] [--gps 0|1] [--seed N]\n"
          "judge --scenario NAME --engine NAME --seed N [--gps 0|1] --csv    time trace on standard output\n"
          "judge --scenario low_... --engine NAME --seed N [--gps 0|1] --phases    see phases.py\n"
+         "judge --scenario low_... --engine NAME --seed N [--gps 0|1] --display   see display_heading.py\n"
          "judge --selftest | --list");
     return 2;
 }
 
 int main(int argc, char **argv)
 {
-    bool quick = false, final = false, csv = false, phases = false;
+    bool quick = false, final = false, csv = false, phases = false, display = false;
     int seeds = 0, jobs = MAX_JOBS, gps_only = -1, only = -1, shard = -1;
     unsigned seed = 0;
     const char *engine = NULL, *scenario = NULL, *out = "sim/out";
@@ -769,6 +832,8 @@ int main(int argc, char **argv)
             csv = true;
         } else if (strcmp(a, "--phases") == 0) {
             phases = true;
+        } else if (strcmp(a, "--display") == 0) {
+            display = true;
         } else if (strcmp(a, "--selftest") == 0) {
             return selftest();
         } else if (strcmp(a, "--list") == 0) {
@@ -816,7 +881,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "no scenario %s, see --list\n", scenario);
         return 2;
     }
-    if (csv || phases) {
+    if (csv || phases || display) {
         if (only < 0 || !engine) {
             return usage();
         }
@@ -824,6 +889,8 @@ int main(int argc, char **argv)
         const case_t c = {only, g, seed ? seed : 1};
         if (phases) {
             run_phases(&c, engine);
+        } else if (display) {
+            run_display(&c, engine);
         } else {
             run_case(&c, engine, NULL, true);
         }
@@ -835,6 +902,9 @@ int main(int argc, char **argv)
     seeds = seeds > 0 ? seeds : quick ? 4 : 12;
     jobs = jobs < 1 ? 1 : jobs > MAX_JOBS ? MAX_JOBS : jobs;
     for (int s = 0; s < sim_scenario_count(); s++) { // the longest scenario comes first and spreads evenly
+        if (only != s && strncmp(sim_scenario_name(s), "any_", 4) == 0) {
+            continue; // half an hour each: phases.py runs them
+        }
         const int ns = seed ? 1 : quick && s == 0 ? 1 : seeds;
         for (int k = 0; k < ns; k++) {
             for (int g = 1; g >= 0; g--) {
