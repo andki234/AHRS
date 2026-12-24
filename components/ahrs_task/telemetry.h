@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Private to ahrs_task: packets to and from the PC over the USB driver that main has installed.
-// Nothing here waits: with no PC listening the sensor loop must still run. Only the sensor task may call it.
+// Private to ahrs_task: packets to the PC over the USB driver that main has installed, and to a phone
+// over Bluetooth. Commands come over USB only.
+// Nothing here waits: with nobody listening the sensor loop must still run. Only the sensor task may call it.
 #pragma once
 
 #include <stddef.h>

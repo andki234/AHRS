@@ -193,7 +193,7 @@ class State {
     /** Texts to warn with, most important first. [lost]: packets lost or damaged on the way so far. */
     @Synchronized
     fun alarms(lost: Int, now: Double): List<String> {
-        if (lost > linkLost) faults["USB DATA LOST"] = now
+        if (lost > linkLost) faults["LINK DATA LOST"] = now
         linkLost = lost
         val a = att
         // Before the filter has seen some turns it cannot know: that is a status text, not an alarm

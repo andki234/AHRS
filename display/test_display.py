@@ -156,8 +156,8 @@ class Shown(unittest.TestCase):
         s.packet(health(0.5), 22)  # the board has restarted and counts from zero
         s.packet(mag, 22)
         self.assertEqual(s.alarms(now=22), [])
-        self.assertEqual(s.alarms(link_lost=3, now=22.1), ["USB DATA LOST"])
-        self.assertEqual(s.alarms(link_lost=0, now=22.1), ["USB DATA LOST"])
+        self.assertEqual(s.alarms(link_lost=3, now=22.1), ["LINK DATA LOST"])
+        self.assertEqual(s.alarms(link_lost=0, now=22.1), ["LINK DATA LOST"])
         s.packet(self.att(2), 40)
         self.assertEqual(s.alarms(now=40), [])
 

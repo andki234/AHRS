@@ -154,7 +154,7 @@ class State:
         now = time.monotonic() if now is None else now
         with self.lock:
             if link_lost > self.link_lost:
-                self.faults["USB DATA LOST"] = now
+                self.faults["LINK DATA LOST"] = now
             self.link_lost = link_lost
             # Before the filter has seen some turns it cannot know: that is a status text, not an alarm
             if self.heading_known and self.mag_calibrated and self.offset is not None and \

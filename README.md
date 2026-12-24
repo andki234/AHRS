@@ -109,7 +109,7 @@ same data and warnings, and have a row of buttons at the bottom. The first pictu
 | `COMPASS LOST` | No compass data for 2 seconds |
 | `COMPASS DISTURBED` | In turns the compass and the gyro differ by more than 12°. Look for loudspeakers, steel, magnets and currents nearby. Goes out after half a turn where they agree |
 | `HEADING UNCERTAIN` | The filter no longer trusts the heading, or the heading shown is more than 15° from the filter's own |
-| `USB DATA LOST` | Packets were lost on the way to the PC |
+| `LINK DATA LOST` | Packets were lost on the way to the PC or the phone |
 
 `NOT PROVED` beside the heading means that the filter has not yet seen enough turns to check the compass. It is normal
 after each start. The heading may be right, but compare it with another source.
@@ -155,7 +155,8 @@ the main project again afterwards.
 | `display/` | PC display, calibration tool, packet decoder |
 | `sim/` | Flight simulator, attack tests, comparison with PX4, ArduPilot and VQF |
 | `test/` | Unit tests: `cases/`, run on the board by `target/` and on the PC by `host/` |
-| `android/` | The display as an app for a phone, which also powers the board ([README](android/README.md)) |
+| `components/ble_link/` | The same packets over Bluetooth LE, to one phone |
+| `android/` | The display as an app for a phone, over Bluetooth or a cable ([README](android/README.md)) |
 | `tools/`, `docs/` | Lint, documents |
 
 ## Documents

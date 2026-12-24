@@ -3,8 +3,12 @@
 #include "driver/i2c_master.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_err.h"
+#include "esp_log.h"
 
 #include "ahrs_task.h"
+#include "ble_link.h"
+
+static const char *TAG = "main";
 
 #define PIN_SDA 8
 #define PIN_SCL 9
@@ -24,5 +28,10 @@ void app_main(void)
     };
     i2c_master_bus_handle_t bus = NULL;
     ESP_ERROR_CHECK(i2c_new_master_bus(&config, &bus));
+    // Before the sensor loop, because it takes a while. The attitude does not depend on it
+    const esp_err_t err = ble_link_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "no Bluetooth: %s", esp_err_to_name(err));
+    }
     ESP_ERROR_CHECK(ahrs_task_start(bus));
 }

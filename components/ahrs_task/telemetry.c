@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <math.h>
+#include <stdbool.h>
 #include <string.h>
 
 #include "driver/usb_serial_jtag.h"
 #include "esp_timer.h"
 
+#include "ble_link.h"
 #include "telemetry.h"
 
 #define RAD (3.14159265f / 180.0f)
@@ -16,9 +18,9 @@ void telemetry_send(link_type_t type, const void *payload, size_t len)
 {
     uint8_t f[LINK_MAX_FRAME] = {0};
     const size_t n = link_frame(f, sizeof(f), type, s_seq++, (uint64_t)esp_timer_get_time(), payload, len);
-    if (n == 0 || usb_serial_jtag_write_bytes(f, n, 0) != (int)n) {
-        s_dropped++;
-    }
+    const bool usb = n > 0 && usb_serial_jtag_write_bytes(f, n, 0) == (int)n;
+    const bool ble = n > 0 && ble_link_send(f, n);
+    s_dropped += !usb || !ble;
 }
 
 void telemetry_att(const ahrs_output_t *o, const ahrs_view_t *v)

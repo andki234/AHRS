@@ -204,7 +204,7 @@ def main():
     # A situation that never came up has not been compared
     for name in ("OK", "ALIGN", "FAIL", "NO_DATA", "COMPASS LOST", "COMPASS DISTURBED", "HORIZON UNCERTAIN",
                  "HIGH VIBRATION", "HEADING UNCERTAIN", "SENSOR OVERLOAD", "SENSOR DATA LOST", "SENSOR RESTARTED",
-                 "USB DATA LOST", "ROLL TOO FAST", "LEVEL: HOLD STILL", "LEVEL: NO ATTITUDE",
+                 "LINK DATA LOST", "ROLL TOO FAST", "LEVEL: HOLD STILL", "LEVEL: NO ATTITUDE",
                  "LEVEL: HORIZON UNCERTAIN", "heading shown", "free gyro shown", "heading proved"):
         if not seen[name]:
             sys.exit(f"FAILED: the flights never showed {name}: {dict(seen)}")
