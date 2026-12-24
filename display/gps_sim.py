@@ -41,21 +41,20 @@ class GpsSim:
         self.last = None
 
     def relevel(self):
-        """The next attitude becomes straight and level."""
+        """The next attitude flies straight and level."""
         self.level_roll = None
 
     def step(self, att):
-        """Move to the time of this attitude and return the attitude to show."""
-        if self.level_roll is None:  # the first attitude becomes straight and level flight
+        """Move to the time of this attitude and return the attitude to show: only heading and turn rate are made up."""
+        if self.level_roll is None:  # this attitude flies straight and level
             near = abs(att.roll) <= LEVEL_MAX and abs(att.pitch) <= LEVEL_MAX
             self.level_roll, self.level_pitch = (att.roll, att.pitch) if near else (0.0, 0.0)
-        roll = wrap180(att.roll - self.level_roll)
-        shown = att._replace(roll=roll, pitch=max(-90.0, min(90.0, att.pitch - self.level_pitch)))
+        roll, pitch = wrap180(att.roll - self.level_roll), max(-90.0, min(90.0, att.pitch - self.level_pitch))
         dt = att.t - self.last.t if self.last else 0.0
         if 0 < dt < 0.5:
-            self._fly(roll, math.radians(shown.pitch), wrap180(att.yaw - self.last.yaw), dt)
+            self._fly(roll, math.radians(pitch), wrap180(att.gyro_yaw - self.last.gyro_yaw), dt)
         self.last = att
-        return shown._replace(yaw=self.track, turn=self.turn)
+        return att._replace(yaw=self.track, gyro_yaw=self.track, turn=self.turn)
 
     def _fly(self, roll, pitch, yaw_change, dt):
         v = self.speed_kt * KT

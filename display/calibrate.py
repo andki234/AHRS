@@ -287,12 +287,12 @@ class Window(QWidget):
                                            "an old correction does not fit the new calibration."]))
         elif self.sent and time.monotonic() - self.sent_at > 3:
             self.what.setText("NOT saved")
-            self.note.setText("⚠ The board refused the values or did not answer.")
+            self.note.setText("⚠ Lay the sensor still for a few seconds and save again.")
         elif self.sent:
             self.what.setText("Saving…")
         else:
             self.what.setText("Save the result?" if s.accel or s.mag else "Nothing to save")
-        self.save.setEnabled(bool(s.accel or s.mag) and not (self.sent and board == self.sent))
+        self.save.setEnabled(bool(board) and bool(s.accel or s.mag) and not (self.sent and board == self.sent))
 
 
 def main():

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Run: .venv/Scripts/python -m unittest discover -s display"""
 import math
 import random
 import unittest

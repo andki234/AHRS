@@ -6,10 +6,13 @@ the horizon and the index at the top is fixed. The needle on a side mark is a tu
 full circle."""
 import math
 
+from heading_glass import AMBER, font
 from heading_gyro import CENTER, ORANGE, R_CARD, WHITE, bezel
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainterPath, QPen, QPolygonF, QRadialGradient
 
+CELL = 400            # four places, each this wide and high
+DG_X, DG_Y = 1.5 * CELL, 1.5 * CELL  # heading gyro
 R_DRUM = 106          # inner part, moves in pitch too; outside it the bank ring only turns
 PX_PER_DEG = 3.9
 SKY, GROUND = QColor("#2f86c9"), QColor("#6b4423")
@@ -205,3 +208,38 @@ def _tube(g, x):
     g.setPen(QPen(QColor("#101010"), 2.5))
     for lx in (-BALL_R - 2, BALL_R + 2):
         g.drawLine(QPointF(lx, 61), QPointF(lx, 98))
+
+
+def draw(g, v):
+    """Horizon above heading gyro, and needle and ball to the left, as in the usual six-instrument panel."""
+    g.fillRect(QRectF(0, 0, 2 * CELL, 2 * CELL), QColor("#1d1f21"))
+    title = "ATT FAIL" if v.status == "FAIL" else v.status
+    for x, y, instrument in ((1.5, 0.5, lambda: attitude(g, v.att, title, v.detail)),
+                       (0.5, 1.5, lambda: turn_and_slip(g, v.att)),
+                       (1.5, 1.5, lambda: v.gyro.draw(g, v.shown))):
+        g.save()
+        g.translate(x * CELL, y * CELL)
+        instrument()
+        g.restore()
+    _texts(g, v)
+
+
+def _texts(g, v):
+    for y, name, value in ((40, "GROUND SPEED  KT", v.speed), (150, "GPS ALTITUDE  FT", v.alt)):
+        g.setPen(QColor("#b8b8b8"))
+        g.setFont(font(15))
+        g.drawText(QRectF(60, y, 280, 22), CENTER, name)
+        g.setPen(QPen(QColor("#5e5e5e"), 2))
+        g.setBrush(QColor("#0b0b0b"))
+        g.drawRoundedRect(QRectF(100, y + 26, 200, 54), 6, 6)
+        g.setPen(AMBER if value is None else WHITE)
+        g.setFont(font(24 if value is None else 34, True))
+        g.drawText(QRectF(100, y + 26, 200, 54), CENTER, "NO GPS" if value is None else f"{value:.0f}")
+    notes = ["SIMULATION" if v.demo else
+             "GPS SIMULATION: NOT REAL HEADING" if v.gps else
+             "NO GPS: ATT DEGRADED IN TURNS" if v.att and v.speed is None else "",
+             v.heading_note, v.sync_text, v.level_text, "FREE GYRO" if v.free else ""]
+    g.setPen(AMBER)
+    g.setFont(font(15, True))
+    for i, text in enumerate(n for n in notes if n):
+        g.drawText(QRectF(10, 268 + 22 * i, 380, 22), CENTER, text)

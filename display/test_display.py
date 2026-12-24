@@ -2,7 +2,6 @@
 """Run: .venv/Scripts/python -m unittest discover -s display"""
 import math
 import struct
-import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -10,7 +9,7 @@ from unittest import mock
 import ahrs_display
 import classic_panel
 import pfd_full
-from ahrs_display import State, level_attitude
+import soft_keys
 from ahrs_link import ATT, GYRO_DPS, HEADER, MAG, RAW, VERSION, Att, Calib, Decoder, Health, Mag, Raw, crc16, heading
 from gps_sim import ESSP, GpsSim, distance_bearing
 from heading_gyro import HeadingGyro
@@ -18,6 +17,8 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
+from settings_dialog import Settings
+from state import State, level_attitude
 
 
 def frame(kind, seq, body):
@@ -26,7 +27,7 @@ def frame(kind, seq, body):
     return b"".join(bytes([len(b) + 1]) + b for b in p.split(b"\0")) + b"\0"
 
 
-ATT_BODY = struct.pack("<B6fBf", 1, 10, -5, 90, 3, 0.1, 2, 1, 4)
+ATT_BODY = struct.pack("<B6fB2f", 1, 10, -5, 90, 3, 0.1, 2, 1, 4, 77)
 
 
 class Link(unittest.TestCase):
@@ -48,19 +49,91 @@ class Link(unittest.TestCase):
             broken[i] ^= 0x41
             self.assertEqual(list(Decoder().feed(bytes(broken))), [], i)
 
+    def test_impossible_values_are_dropped(self):
+        for i in (1, 3, 9):
+            for bad in (math.nan, math.inf, 1e9):
+                v = [1, 10, -5, 90, 3, 0.1, 2, 1, 4, 77]
+                v[i if bad != 1e9 else 1] = bad
+                d = Decoder()
+                self.assertEqual(list(d.feed(frame(ATT, 1, struct.pack("<B6fB2f", *v)))), [], v)
+                self.assertEqual(d.bad, 1)
+        self.assertEqual(list(Decoder().feed(frame(MAG, 3, struct.pack("<B3fB3f", 1, 0, 0, 0, 0, math.nan, 0, 0)))), [])
+
+    def test_another_version_is_told(self):
+        d = Decoder()
+        p = HEADER.pack(VERSION + 1, ATT, 0, 1) + ATT_BODY
+        p += crc16(p).to_bytes(2, "little")
+        self.assertEqual(list(d.feed(b"".join(bytes([len(b) + 1]) + b for b in p.split(b"\0")) + b"\0")), [])
+        self.assertEqual(d.other_version, VERSION + 1)
+
     def test_lost_packets_counted(self):
         d = Decoder()
         list(d.feed(frame(ATT, 65535, ATT_BODY) + frame(ATT, 2, ATT_BODY)))
         self.assertEqual(d.lost, 2)
 
 
+class Board(State):
+    """Attitudes without a time are sent at the moment when they arrive."""
+
+    def packet(self, p, now=None):
+        super().packet(p._replace(t=now) if isinstance(p, Att) and p.t is None else p, now)
+
+
 class Shown(unittest.TestCase):
     def att(self, mode=1, **k):
-        return Att(**{**dict(t=0, mode=mode, roll=0, pitch=0, yaw=0, turn=0, slip=0), **k})
+        return Att(**{**dict(t=None, mode=mode, roll=0, pitch=0, yaw=0, turn=0, slip=0, gyro_yaw=k.get("yaw", 0)), **k})
+
+    def test_late_data_is_not_new(self):
+        s = State()
+        for i in range(100):
+            s.packet(self.att(t=i / 50), 10 + i / 50)
+        self.assertEqual(s.view(12)[0], "OK")
+        for i in range(100, 200):  # arrives in good time after each other, but more and more late
+            s.packet(self.att(t=i / 50), 10 + i / 50 + (i - 99) * 0.01)
+        self.assertEqual(s.view(10 + 199 / 50 + 1.0)[:2], ("NO DATA", None))
+        s.packet(self.att(t=0.5), 20)  # the board has restarted
+        self.assertEqual(s.view(20)[0], "OK")
+
+    def test_silence_may_hide_a_new_start(self):
+        s = State()
+        s.packet(self.att(t=5, heading_valid=1), 10)
+        epoch = s.epoch
+        s.packet(self.att(t=5.5), 10.5)
+        self.assertEqual(s.epoch, epoch)
+        s.packet(self.att(t=7), 12)
+        self.assertGreater(s.epoch, epoch)
+        self.assertFalse(s.heading_known)
+
+    def test_heading_correction_is_no_turn(self):
+        """The filter finds north: its yaw jumps, while the gyro and the compass stand still."""
+        s = Board()
+        east = Mag(0, 1, 0, 0, 0, 1, -0.16, 0, -0.49)
+        s.packet(self.att(yaw=0, gyro_yaw=0), 10)
+        s.packet(east, 10)
+        epoch = s.epoch
+        for i in range(500):
+            s.packet(self.att(yaw=90, gyro_yaw=0, heading_valid=1), 10.02 + i / 50)
+            s.packet(east, 10.02 + i / 50)
+            self.assertAlmostEqual(s.view(10.02 + i / 50)[2], 90)
+        self.assertEqual((s.view(20)[1].gyro_yaw, s.epoch), (0, epoch))  # so the free gyro stands still
+        self.assertTrue(s.heading_proved())
+        self.assertEqual(s.alarms(now=20), [])
+
+    def test_most_important_alarm_first(self):
+        s = Board()
+        s.packet(self.att(), 10)
+        s.packet(Mag(0, 1, 0, 0, 0, 1, 0, 0.2, -0.4), 10)
+        for axis in (1, 2):
+            sample = [0, 0, 0, 0, 0, 2049]
+            sample[axis] = 32000
+            s.packet(Raw(0, 0, [tuple(sample)] * 8), 10)
+        s.packet(self.att(tilt_sigma=5), 10.1)
+        self.assertEqual(s.alarms(now=10.1),
+                         ["HORIZON UNCERTAIN", "SENSOR OVERLOAD", "ROLL TOO FAST", "YAW TOO FAST"])
 
     def test_gps_modes_are_valid(self):
         for mode in (1, 3, 4):
-            s = State()
+            s = Board()
             s.packet(self.att(mode), 10)
             self.assertEqual(s.view(10)[0], "OK")
 
@@ -68,7 +141,7 @@ class Shown(unittest.TestCase):
         def health(t, **k):
             return Health(t, **{**dict.fromkeys(Health._fields[1:], 0), **k})
         mag = Mag(0, 1, 0, 0, 0, 1, 0, 0.2, -0.4)
-        s = State()
+        s = Board()
         self.assertEqual(s.alarms(now=0), [])
         s.packet(self.att(), 10)
         s.packet(mag, 10)
@@ -76,10 +149,10 @@ class Shown(unittest.TestCase):
         self.assertEqual(s.alarms(now=10), [], "faults from before the start are not news")
         s.packet(health(2, i2c_errors=7, gaps=1, restarts=1), 11)
         s.packet(self.att(tilt_sigma=5), 11)
-        self.assertEqual(s.alarms(now=11), ["SENSOR DATA LOST", "SENSOR RESTARTED", "HORIZON UNCERTAIN"])
+        self.assertEqual(s.alarms(now=11), ["HORIZON UNCERTAIN", "SENSOR DATA LOST", "SENSOR RESTARTED"])
         s.packet(health(3, i2c_errors=7, gaps=1, restarts=1, vibration_g=0.5), 22)
         s.packet(self.att(), 22)
-        self.assertEqual(s.alarms(now=22), ["COMPASS LOST", "HIGH VIBRATION"])
+        self.assertEqual(s.alarms(now=22), ["HIGH VIBRATION", "COMPASS LOST"])
         s.packet(health(0.5), 22)  # the board has restarted and counts from zero
         s.packet(mag, 22)
         self.assertEqual(s.alarms(now=22), [])
@@ -90,7 +163,7 @@ class Shown(unittest.TestCase):
 
     def test_doubtful_heading_warns(self):
         east = Mag(0, 1, 0, 0, 0, 1, -0.16, 0, -0.49)
-        s = State()
+        s = Board()
         s.packet(self.att(yaw=90), 10)
         s.packet(east, 10)
         self.assertEqual(s.alarms(now=10), [], "not proved yet is a status, not an alarm")
@@ -105,7 +178,7 @@ class Shown(unittest.TestCase):
         self.assertFalse(s.heading_proved())
 
     def test_disturbed_compass_warns(self):
-        s = State()
+        s = Board()
         for i in range(400):  # the filter holds 90 degrees while a magnet turns the compass to north
             s.packet(self.att(yaw=90, heading_valid=1), 10 + i / 80)
             s.packet(Mag(0, 1, 0, 0, 0, 1, *((-0.16, 0) if i < 80 else (0, 0.16)), -0.49), 10 + i / 80)
@@ -115,14 +188,14 @@ class Shown(unittest.TestCase):
         self.assertFalse(s.heading_proved())
 
     def test_uncalibrated_compass_has_its_own_text(self):
-        s = State()
+        s = Board()
         for valid in (1, 0):
             s.packet(self.att(yaw=0, heading_valid=valid), 10)
             s.packet(Mag(0, 1, 0, 0, 0, 0, -0.16, 0, -0.49), 10)
         self.assertEqual(s.alarms(now=10), [])
 
     def test_never_shows_old_or_invalid_attitude(self):
-        s = State()
+        s = Board()
         self.assertEqual(s.view(0)[:2], ("NO DATA", None))
         s.packet(self.att(), 10)
         self.assertEqual(s.view(10.1)[0], "OK")
@@ -136,7 +209,7 @@ class Shown(unittest.TestCase):
         self.assertAlmostEqual(heading((0, 0, 1), (-0.16, 0, -0.49)), 90)
 
     def test_heading_follows_gyro_and_expires(self):
-        s = State()
+        s = Board()
         s.packet(self.att(yaw=20), 1)
         s.packet(Mag(0, 1, 0, 0, 0, 1, -0.16, 0, -0.49), 1)
         self.assertAlmostEqual(s.view(1)[2], 90)
@@ -146,7 +219,7 @@ class Shown(unittest.TestCase):
         self.assertIsNone(s.view(3)[2])
 
     def test_level_button(self):
-        s = State()
+        s = Board()
         self.assertEqual(s.set_level(0), "LEVEL: NO ATTITUDE")
         for i in range(60):  # skew on the table
             s.packet(self.att(t=i / 50, roll=-2.2, pitch=-9.8, slip=-0.0378), i / 50)
@@ -161,6 +234,11 @@ class Shown(unittest.TestCase):
         for i in range(120, 180):
             s.packet(self.att(t=i / 50, pitch=20), i / 50)
         self.assertEqual(s.set_level(3.58), "LEVEL: MORE THAN 15°")
+        for turn, sigma, text in ((2.2, 0, "LEVEL: HOLD STILL"), (0, 6, "LEVEL: HORIZON UNCERTAIN")):
+            s = Board()
+            for i in range(60):  # a steady turn, or a filter in doubt
+                s.packet(self.att(t=i / 50, roll=12, turn=turn, tilt_sigma=sigma), i / 50)
+            self.assertEqual(s.set_level(1.18), text)
 
     def test_level_is_a_rotation(self):
         def down(roll, pitch):
@@ -175,7 +253,7 @@ class Shown(unittest.TestCase):
         self.assertAlmostEqual(shown.pitch, 0)
 
     def test_heading_sync(self):
-        s = State()
+        s = Board()
         s.packet(self.att(yaw=20), 1)
         s.packet(Mag(0, 1, 0, 0, 0, 1, -0.16, 0, -0.49), 1)  # compass says 90
         s.heading_sync = 90.0
@@ -229,30 +307,31 @@ class Shown(unittest.TestCase):
                 self.assertNotIn(gone(x, y), (sky, ground, classic_panel.SKY_RING, classic_panel.GROUND_RING))
 
     def test_soft_keys(self):
-        self.assertEqual(pfd_full.key_at(5, 750), "BUG SYNC")
-        self.assertEqual(pfd_full.key_at(1020, 750), "SETTINGS")
+        self.assertEqual(soft_keys.key_at(5, 750, pfd_full.KEYS, pfd_full.W, pfd_full.KEYS_Y), "BUG SYNC")
+        self.assertEqual(soft_keys.key_at(1020, 750, pfd_full.KEYS, pfd_full.W, pfd_full.KEYS_Y), "SETTINGS")
         for x, y in ((5, 700), (600, 750), (-1, 750), (1024, 750)):  # above, empty key, outside
-            self.assertIsNone(pfd_full.key_at(x, y))
+            self.assertIsNone(soft_keys.key_at(x, y, pfd_full.KEYS, pfd_full.W, pfd_full.KEYS_Y))
 
     def test_level_and_gps_sim_in_every_style(self):
         QApplication.instance() or QApplication([])
         saved = {}
         store = SimpleNamespace(value=lambda k, default: saved.get(k, default), setValue=saved.__setitem__)
-        with mock.patch.object(ahrs_display, "QSettings", return_value=store):  # not the user's own settings
+        with mock.patch.object(ahrs_display, "QSettings", return_value=store), \
+                mock.patch("time.monotonic", return_value=100.0):  # not the user's settings, and no real time
             for style, keys in ahrs_display.KEYS.items():
                 saved.clear()
-                s = State()
+                s = Board()
                 d = ahrs_display.Display(s, SimpleNamespace(status=""))
                 d.show_style(style)
                 d.resize(1500, 1000)  # another shape than the picture, so there are borders
-                now = time.monotonic()
+                now = 100.0
                 for i in range(60):
                     s.packet(self.att(t=i / 50, roll=3, pitch=-4), now - 1.18 + i / 50)
 
                 def click(name, d=d, keys=keys):
                     w, h = d.logical
                     k = min(d.width() / w, d.height() / h)
-                    x, y = (keys.index(name) + 0.5) * w / len(keys), h - pfd_full.KEYS_H / 2
+                    x, y = (keys.index(name) + 0.5) * w / len(keys), h - soft_keys.KEYS_H / 2
                     QTest.mouseClick(d, Qt.MouseButton.LeftButton, pos=QPoint(
                         round((d.width() - w * k) / 2 + x * k), round((d.height() - h * k) / 2 + y * k)))
                 with self.subTest(style):
@@ -269,10 +348,10 @@ class Shown(unittest.TestCase):
         store = SimpleNamespace(value=lambda k, default: default, setValue=lambda k, v: None)
         board = Calib(1, 1, [0.01] * 3, [1.0] * 3, [0.1] * 3, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
         with mock.patch.object(ahrs_display, "QSettings", return_value=store):
-            s = State()
+            s = Board()
             sinks = [s.packet]
             d = ahrs_display.Display(s, SimpleNamespace(status="", outbox=[]), sinks)
-            dialog = ahrs_display.Settings(d)
+            dialog = Settings(d)
             next(b for b in dialog.findChildren(QPushButton) if b.text() == "Calibrate compass").click()
             window = d.calibration
             self.assertEqual(window.s.step, "mag")
@@ -299,13 +378,13 @@ class Shown(unittest.TestCase):
             now = start + i / 50
             yaw = rate * now % 360
             shown = math.radians(yaw + error(yaw))
-            s.packet(Att(now, 1, 0, 0, yaw, rate, 0, 0.5, 1, 5.0), now)
+            s.packet(Att(now, 1, 0, 0, yaw, rate, 0, 0.5, 1, 5.0, yaw), now)
             s.packet(Mag(now, 1, 0, 0, 0, calibrated, -0.15 * math.sin(shown), 0.15 * math.cos(shown), -0.43), now)
         return start + seconds
 
     def test_turning_too_fast(self):
         def after(axis, dps, count=8):
-            s = State()
+            s = Board()
             s.packet(self.att(), 10)
             s.packet(Mag(0, 1, 0, 0, 0, 1, 0, 0.2, -0.4), 10)
             sample = [0, 0, 0, 0, 0, 2049]
@@ -323,13 +402,13 @@ class Shown(unittest.TestCase):
     def test_compass_turns_with_the_gyro(self):
         def steel(yaw):
             return 9 * math.sin(math.radians(yaw))
-        s = State()
+        s = Board()
         now = self.turned(s, lambda yaw: 20)  # a fixed difference is only where the gyro started
         self.assertNotIn("COMPASS DISTURBED", s.alarms(now=now))
-        s = State()
+        s = Board()
         now = self.turned(s, lambda yaw: 3 * math.sin(math.radians(yaw)))  # a usable compass
         self.assertNotIn("COMPASS DISTURBED", s.alarms(now=now))
-        s = State()
+        s = Board()
         now = self.turned(s, steel)
         self.assertIn("COMPASS DISTURBED", s.alarms(now=now))
         self.assertFalse(s.heading_proved())
@@ -337,7 +416,7 @@ class Shown(unittest.TestCase):
         self.assertIn("COMPASS DISTURBED", s.alarms(now=now))
         now = self.turned(s, lambda yaw: 0, now, 180)  # good turns do
         self.assertNotIn("COMPASS DISTURBED", s.alarms(now=now))
-        s = State()
+        s = Board()
         now = self.turned(s, steel, calibrated=0)  # HDG NOT CALIBRATED says it already
         self.assertNotIn("COMPASS DISTURBED", s.alarms(now=now))
 
@@ -348,7 +427,7 @@ class Shown(unittest.TestCase):
         self.assertFalse(pfd_full.unusual(65, -20))
 
     def test_no_gps_values_without_gps(self):
-        s = State()
+        s = Board()
         s.packet(self.att(), 1)
         self.assertEqual(s.view(1)[3:], (None, None))
 
@@ -361,7 +440,7 @@ class SimulatedGps(unittest.TestCase):
         s.step(att._replace(t=-0.02))
         for i in range(seconds * 50 + 1):
             self.shown = s.step(att._replace(t=i / 50, roll=level[0] + roll, pitch=level[1] + pitch,
-                                             yaw=yaw_rate * i / 50 % 360))
+                                             gyro_yaw=yaw_rate * i / 50 % 360))
         return s
 
     def test_level_flight(self):
@@ -372,7 +451,7 @@ class SimulatedGps(unittest.TestCase):
         miles, back = distance_bearing(s.lat, s.lon, *ESSP[:2])
         self.assertAlmostEqual(miles, 110 / 6, delta=0.05)
         self.assertAlmostEqual(back, 90, delta=0.2)
-        self.assertEqual((self.shown.roll, self.shown.pitch), (0, 0))
+        self.assertEqual((self.shown.roll, self.shown.pitch), (-4, 2), "the horizon stays real")
 
     def test_turns(self):
         right = self.fly(10, roll=16.8)  # standard rate at 110 kt
@@ -394,14 +473,14 @@ class SimulatedGps(unittest.TestCase):
         early = State()
         early.simulate_gps(True)  # before the sensor has answered
         early.packet(Att(1, 1, 3, 1, 50, 0, 0), 1)
-        self.assertEqual((early.view(1)[1].roll, early.view(1)[1].pitch), (0, 0))
+        self.assertEqual((early.view(1)[1].roll, early.view(1)[1].pitch), (3, 1))
         s = State()
         att = Att(1, 1, 3, 1, 50, 0, 0)
         s.packet(att, 1)
         s.simulate_gps(True)
         s.packet(att._replace(t=1.02), 1.02)
         status, shown, hdg, speed, alt = s.view(1.02)
-        self.assertEqual((status, shown.roll, hdg, speed, alt), ("OK", 0, 270, 110, 3000))
+        self.assertEqual((status, shown.roll, hdg, speed, alt), ("OK", 3, 270, 110, 3000))
         self.assertEqual(s.view(1.5)[:2], ("NO DATA", None))  # simulator never hides a dead sensor
         s.packet(att._replace(t=1.04, mode=2), 1.04)
         self.assertEqual(s.view(1.04)[:3], ("FAIL", None, None))
