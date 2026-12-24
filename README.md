@@ -68,6 +68,10 @@ start a calibration from the display's settings (right click).
 .venv\Scripts\python display\ahrs_display.py COM12
 ```
 
+Calibrate the compass, and test the heading, at least a metre from loudspeakers, computers and steel. Calibration only
+removes what turns with the sensor, not the field of a loudspeaker on the table. On our bench, with two loudspeakers
+nearby, the compass was up to 17° wrong in some directions. Lifted away from the table it was right.
+
 Keep the sensor still for some seconds after start. The display shows `ALIGN` until the horizon is ready.
 
 **6. Check the directions before you trust anything.** Lift the front edge: the nose must go up. Lift the left side: the
@@ -100,7 +104,7 @@ same data and warnings, and have a row of buttons at the bottom. The first pictu
 | `ROLL`, `PITCH` or `YAW TOO FAST` | More than 400°/s about that axis. The gyro can measure 500°/s |
 | `SENSOR OVERLOAD` | A movement was larger than the sensor can measure. Horizon and heading can be wrong for a while: hold still or fly straight and level, and check them |
 | `COMPASS LOST` | No compass data for 2 seconds |
-| `COMPASS DISTURBED` | In turns the compass and the gyro differ by more than 12°. Look for steel, magnets and currents nearby. Goes out after half a turn where they agree |
+| `COMPASS DISTURBED` | In turns the compass and the gyro differ by more than 12°. Look for loudspeakers, steel, magnets and currents nearby. Goes out after half a turn where they agree |
 | `HEADING UNCERTAIN` | The filter no longer trusts the heading, or the heading shown is more than 15° from the filter's own |
 | `USB DATA LOST` | Packets were lost on the way to the PC |
 
@@ -117,8 +121,9 @@ Without GPS, these can give a wrong horizon **without a warning** (found in the 
 
 Also:
 
-- A strong magnetic field near the sensor can turn the heading far off. The two heading alarms catch many such cases but
-  not all: the filter can be misled too, and before the heading is proved there is no alarm.
+- A strong magnetic field near the sensor can turn the heading far off. `COMPASS DISTURBED` and
+  `HEADING UNCERTAIN` catch many such cases but not all. In straight flight, or before the first turn of 60°, a
+  disturbed compass is not noticed.
 - After a landing without GPS the horizon can be up to about 2.5° off for some minutes.
 - GPS velocity that arrives 0.5 s late gives a wrong horizon. This must be measured when GPS is connected.
 
