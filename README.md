@@ -132,9 +132,11 @@ after each start. The heading may be right, but compare it with another source.
 
 ## Use the Android app
 
-<img src="docs/images/android_app.png" width="270" alt="The app: a large horizon, below it the heading gyro and eight keys">
+| In flight | Free gyro | Answer to a key | No data from the board |
+|---|---|---|---|
+| <img src="docs/images/android_app.png" width="200" alt="Large horizon in a right turn, below it the heading gyro and eight keys"> | <img src="docs/images/android_free_gyro.png" width="200" alt="The same picture with FREE GYRO in amber as the source of the heading"> | <img src="docs/images/android_key.png" width="200" alt="Amber box above the keys: HOLD LEVEL FOR 1 SECOND"> | <img src="docs/images/android_no_data.png" width="200" alt="Red cross instead of the horizon"> |
 
-*The app with a simulated flight.*
+*The flight is simulated. Pictures from the Android emulator.*
 
 The app shows the horizon, heading, GPS speed, altitude, track and position, with the same warnings as the PC display.
 Everything comes from the board; the phone's own sensors and GPS are not used.
