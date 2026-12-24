@@ -36,7 +36,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     core = ROOT / "components/nav_core"
     exe = str(out / "attack.exe")
-    if hostcc.build(exe, [str(ROOT / "sim/attack/attack.c"), str(core / "engine_eskf.c"),
+    if hostcc.build(exe, [str(ROOT / "sim/attack/attack.c"), *map(str, core.glob("engine_eskf*.c")),
                            str(core / "engine_robust.c")]):
         sys.exit("build failed")
 

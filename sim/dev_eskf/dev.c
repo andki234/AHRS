@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Development tests for engine_eskf.c, which is included here to reach its internals.
+// Development tests for engine_eskf*.c, which are included here to reach its internals.
 //   dev jac                         Jacobians against finite differences, and covariance propagation
 //   dev nees                        consistency over simulated flights: normalised squared errors
 //   dev trace SCENARIO SEED GPS [STEP [FROM [TO]]]
@@ -11,6 +11,10 @@
 #include "simflight.h"
 
 #include "../../components/nav_core/engine_eskf.c"
+#include "../../components/nav_core/engine_eskf_filter.c"
+#include "../../components/nav_core/engine_eskf_align.c"
+#include "../../components/nav_core/engine_eskf_gnss.c"
+#include "../../components/nav_core/engine_eskf_mag.c"
 
 static float rnd(void)
 {
@@ -20,7 +24,7 @@ static float rnd(void)
 static void random_state(eskf_t *s)
 {
     init(s);
-    set_attitude(s, rnd() * 1.0f, rnd() * 0.5f, rnd() * 3.0f);
+    eskf_set_attitude(s, rnd() * 1.0f, rnd() * 0.5f, rnd() * 3.0f);
     for (int i = 0; i < 3; i++) {
         s->v[i] = 40.0f * rnd();
         s->bg[i] = 0.02f * rnd();
@@ -36,7 +40,7 @@ static void random_state(eskf_t *s)
 static void perturb(eskf_t *s, int k, float d)
 {
     s->dx[k] = d;
-    inject(s);
+    eskf_inject(s);
 }
 
 // b minus a, as an error state
@@ -81,7 +85,7 @@ static int test_jacobians(void)
             difference(&a, &b, e);
             memset(a.P, 0, sizeof(a.P));
             a.P[k][k] = 1e-6f; // small, so that no limit acts
-            cov_predict(&a);
+            eskf_cov_predict(&a);
             for (int i = 0; i < 9; i++) {
                 if (i == k) {
                     continue;
@@ -98,7 +102,7 @@ static int test_jacobians(void)
         for (int axis = 0; axis < 3; axis++) {
             float h[NX] = {0};
             const float u[3] = {s.v[0] - s.wind[0], s.v[1] - s.wind[1], s.v[2]};
-            body_velocity_row(&s, axis, u, true, h);
+            eskf_body_velocity_row(&s, axis, u, true, h);
             for (int k = 0; k < NX; k++) {
                 float ub[2] = {0};
                 for (int side = 0; side < 2; side++) {
@@ -170,7 +174,7 @@ static void check(const eskf_t *s, const sim_truth_t *t, const double bias[3], c
     c->tilt_e[0] = e[0];
     c->tilt_e[1] = e[1];
     c->tilt_err = sqrt(e[0] * e[0] + e[1] * e[1]) / SIM_DEG;
-    c->tilt_sig = (double)sqrtf(tilt_var(s)) / SIM_DEG;
+    c->tilt_sig = (double)sqrtf(eskf_tilt_var(s)) / SIM_DEG;
     double eb[3] = {0};
     for (int i = 0; i < 3; i++) {
         eb[i] = bias[i] - (double)(s->bg[i] + s->tc[i] * s->dtemp);
@@ -208,10 +212,10 @@ static void run(int sc, unsigned seed, bool gps, bool trace, double step, double
             imu(&s, &m.imu);
         }
         if (m.has_mag) {
-            mag(&s, &m.mag);
+            eskf_mag(&s, &m.mag);
         }
         if (m.has_gnss) {
-            gnss(&s, &m.gnss);
+            eskf_gnss(&s, &m.gnss);
         }
         for (int i = 0; i < 3; i++) { // true bias, including scale error and all else that acts like one
             const double x = (double)m.imu.gyro[i] - m.truth.w[i];
@@ -302,7 +306,7 @@ static int test_soak(double hours)
                              .alt_m = 500,
                              .vel_ned = {(float)vn + 0.05f * rnd(), (float)ve + 0.05f * rnd(), 0.05f * rnd()},
                              .pos_sigma_m = 1, .vel_sigma_mps = 0.05f, .age_s = 0};
-            gnss(&s, &g);
+            eskf_gnss(&s, &g);
         }
         if (k % 4170 == 0 && s.phase == PH_RUN) {
             const double e = fabs(atan2((double)s.C[2][1], (double)s.C[2][2]) - bank) / SIM_DEG;
@@ -330,7 +334,7 @@ static int test_soak(double hours)
         }
     }
     printf("soak %.1f h: P stayed positive, worst roll error %.2f deg, tilt sigma %.2f deg, phase %d\n", hours, worst,
-           (double)sqrtf(tilt_var(&s)) / SIM_DEG, s.phase);
+           (double)sqrtf(eskf_tilt_var(&s)) / SIM_DEG, s.phase);
     return 0;
 }
 
@@ -359,7 +363,7 @@ static void extra_run(const char *what, int sc, unsigned seed, double decl, int 
             }
         }
         if (m.has_mag) {
-            mag(&s, &m.mag);
+            eskf_mag(&s, &m.mag);
         }
         if (m.has_gnss) {
             const unsigned period = (unsigned)abs(outlier), len = outlier < 0 ? period / 10 : 1; // < 0: in a row
@@ -371,7 +375,7 @@ static void extra_run(const char *what, int sc, unsigned seed, double decl, int 
                 m.gnss.vel_ned[0] += (float)(wind_change * fmin(1.0, m.t / 300.0));
                 m.gnss.lat_deg += wind_change * (m.t < 300 ? m.t * m.t / 600.0 : m.t - 150.0) / 111400.0;
             }
-            gnss(&s, &m.gnss);
+            eskf_gnss(&s, &m.gnss);
         }
         if (k % 40 == 0 && m.t > sim_info(sim)->t_eval) {
             ahrs_output_t o = {0};
@@ -419,7 +423,7 @@ static int test_garbage(void)
     for (unsigned k = 0; k < 3000000; k++) {
         const bool burst = k % 30000 > 20000 && k % 30000 < 21000;
         ahrs_imu_t m = {1.0f / 417.0f, {0.01f + 1e-3f * rnd(), 1e-3f * rnd(), 1e-3f * rnd()},
-                         {1e-3f * rnd(), 1e-3f * rnd(), -1.0f + 1e-3f * rnd()}, 20.0f};
+                         {1e-3f * rnd(), 1e-3f * rnd(), -1.0f + 1e-3f * rnd()}, 20.0f, false};
         ahrs_mag_t b = {{0.16f + 3e-3f * rnd(), 3e-3f * rnd(), 0.48f + 3e-3f * rnd()}};
         ahrs_gnss_t g = {true, 59.0, 15.0, 100.0f + rnd(),
                          {0.05f * rnd(), 0.05f * rnd(), 0.05f * rnd()}, 1.0f, 0.06f, 0.1f};
@@ -436,10 +440,10 @@ static int test_garbage(void)
         }
         imu(&s, &m);
         if (k % 5 == 0) {
-            mag(&s, &b);
+            eskf_mag(&s, &b);
         }
         if (k % 83 == 0) {
-            gnss(&s, &g);
+            eskf_gnss(&s, &g);
         }
         ahrs_output_t o = {0};
         get(&s, &o);
