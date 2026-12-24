@@ -193,7 +193,7 @@ Without GPS nothing limits the filter's speed, and a wrong speed makes a wrong p
 gives that limit, the wind, and a proof of flight against a strong headwind. The filter must work without it.
 
 The board and its pressure block are in [cad/airdata/](cad/airdata/README.md): static pressure, total energy pressure for
-a glider variometer, and pitot minus static. Rev A is checked in CAD only. The firmware does not read it yet.
+a glider variometer, and pitot minus static. Block rev B has barbed nipples for 5 mm glider hose. Checked in CAD only. The firmware does not read it yet.
 
 The speed sensor is a Honeywell HSC, ±1 psi, 3.3 V. From its data sheet (50099148):
 
