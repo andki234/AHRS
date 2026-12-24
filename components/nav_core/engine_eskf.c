@@ -895,7 +895,8 @@ static void rest_check(eskf_t *s, const float g[3], const float a[3], float dt)
     win_stats(&s->win, gm, am, &gs, &as);
     s->win.n = 0;
     for (int i = 0; i < 3; i++) {
-        const float var = s->P[BG + i][BG + i] + 2.0f * s->dtemp * s->P[BG + i][TC + i] + sq(s->dtemp) * s->P[TC + i][TC + i];
+        const float var = s->P[BG + i][BG + i] + 2.0f * s->dtemp * s->P[BG + i][TC + i] +
+                          sq(s->dtemp) * s->P[TC + i][TC + i];
         rate = fmaxf(rate, fabsf(gm[i] - s->bg[i] - s->tc[i] * s->dtemp) - 3.0f * sqrtf(fmaxf(var, 0.0f)));
     }
     const bool gps = gps_fresh(s);
@@ -1424,7 +1425,8 @@ static void yaw_monitor(eskf_t *s, const float vi[3], const float vg[3], float r
     if (s->ym_t < 4.0f) {
         const float ix = vi[0] - s->ym_vi[0], iy = vi[1] - s->ym_vi[1];
         const float gx = vg[0] - s->ym_vg[0], gy = vg[1] - s->ym_vg[1];
-        const float var = 2.0f * sq(0.07f) + 0.02f + sq(LEVER_ARM) * (sq(rate) + sq(s->ym_w)) + sq(G0 * s->ym_t) * fmaxf(sq(0.4f * DEG), 0.3f * tilt_var(s));
+        const float var = 2.0f * sq(0.07f) + 0.02f + sq(LEVER_ARM) * (sq(rate) + sq(s->ym_w)) +
+                          sq(G0 * s->ym_t) * fmaxf(sq(0.4f * DEG), 0.3f * tilt_var(s));
         // The size of the change does not depend on azimuth: if it differs, one of the two is wrong
         if (sq(sqrtf(ix * ix + iy * iy) - sqrtf(gx * gx + gy * gy)) > 25.0f * var) {
             s->ym_on = false;
@@ -1716,7 +1718,8 @@ static void gnss(void *ctx, const ahrs_gnss_t *m)
         fault(s);
     }
     const bool same = m->lat_deg == s->gps.lat_deg && m->lon_deg == s->gps.lon_deg &&
-                      memcmp(m->vel_ned, s->gps.vel_ned, sizeof(m->vel_ned)) == 0; // NOLINT(bugprone-suspicious-memory-comparison): same bits = frozen
+                      // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): same bits = frozen
+                      memcmp(m->vel_ned, s->gps.vel_ned, sizeof(m->vel_ned)) == 0;
     s->gps_same = same ? s->gps_same + (s->gps_same < 1000) : 0;
     if (s->gps_same >= 1 && norm3(m->vel_ned) > 0.5f) {
         return; // frozen receiver: an old value repeated
@@ -1987,7 +1990,8 @@ static void mag(void *ctx, const ahrs_mag_t *m)
     if (++s->unseen > 150) {
         fault(s);
     }
-    s->m_same = memcmp(m->field, s->m_last, sizeof(m->field)) == 0 ? s->m_same + (s->m_same < 60000) : 0; // NOLINT(bugprone-suspicious-memory-comparison): same bits = frozen
+    // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): same bits = frozen
+    s->m_same = memcmp(m->field, s->m_last, sizeof(m->field)) == 0 ? s->m_same + (s->m_same < 60000) : 0;
     memcpy(s->m_last, m->field, sizeof(s->m_last));
     if (s->m_same > 20) { // frozen
         return;
@@ -2104,7 +2108,8 @@ static void get(const void *ctx, ahrs_output_t *out)
         q_mul(dq, s->q, out->q);
     }
     out->heading_sigma_deg = fminf(180.0f, sqrtf(hv) / DEG);
-    out->heading_valid = out->heading_sigma_deg < HEADING_VALID_DEG && (s->yaw_gps || (s->hb_n >= 4 && tilt_var(s) < sq(2.5f * DEG)));
+    out->heading_valid = out->heading_sigma_deg < HEADING_VALID_DEG &&
+                         (s->yaw_gps || (s->hb_n >= 4 && tilt_var(s) < sq(2.5f * DEG)));
 
     if (s->tilt_bad) {
         out->mode = AHRS_FAIL;

@@ -70,7 +70,8 @@ public:
 
 class AP_DAL_GPS {
 public:
-    enum GPS_Status : uint8_t { NO_GPS, NO_FIX, GPS_OK_FIX_2D, GPS_OK_FIX_3D, GPS_OK_FIX_3D_DGPS, GPS_OK_FIX_3D_RTK_FLOAT, GPS_OK_FIX_3D_RTK_FIXED };
+    enum GPS_Status : uint8_t { NO_GPS, NO_FIX, GPS_OK_FIX_2D, GPS_OK_FIX_3D,
+                                  GPS_OK_FIX_3D_DGPS, GPS_OK_FIX_3D_RTK_FLOAT, GPS_OK_FIX_3D_RTK_FIXED };
     GPS_Status st = NO_GPS;
     Location loc;
     Vector3f vel, zero;

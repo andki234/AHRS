@@ -154,7 +154,8 @@ void gnss(void *s, const ahrs_gnss_t *m)
     AP_DAL_GPS &g = a.dal.gps();
     a.t_gnss = a.t;
     const Vector3f v(m->vel_ned[0], m->vel_ned[1], m->vel_ned[2]);
-    const bool ok = m->valid && isfinite(m->lat_deg) && isfinite(m->lon_deg) && isfinite(m->alt_m) && !v.is_nan() && !v.is_inf();
+    const bool ok = m->valid && isfinite(m->lat_deg) && isfinite(m->lon_deg) && isfinite(m->alt_m) &&
+                    !v.is_nan() && !v.is_inf();
     g.st = ok ? AP_DAL_GPS::GPS_OK_FIX_3D : AP_DAL_GPS::NO_FIX;
     g.t_ms = a.dal.millis();
     if (!ok) {
@@ -255,7 +256,8 @@ float bench_ekf3_param(const char *name, float def)
 }
 
 // The field of the simulator instead of ArduPilot's world table, as for the other engines
-bool AP_Declination::get_mag_field_ef(float, float, float &intensity_gauss, float &declination_deg, float &inclination_deg)
+bool AP_Declination::get_mag_field_ef(float, float, float &intensity_gauss,
+                                       float &declination_deg, float &inclination_deg)
 {
     intensity_gauss = 0.50596f;
     declination_deg = 0.0f;
@@ -272,7 +274,8 @@ const AP_HAL::HAL &hal = hal_bench;
 
 extern "C" const ahrs_engine_t ahrs_engine_ekf3 = {"ekf3", sizeof(state_t), init_tuned, imu, mag, gnss, get};
 extern "C" const ahrs_engine_t ahrs_engine_ekf3_def = {"ekf3_def", sizeof(state_t), init_default, imu, mag, gnss, get};
-extern "C" const ahrs_engine_t ahrs_engine_ekf3_nomag = {"ekf3_nomag", sizeof(state_t), init_nomag, imu, mag, gnss, get};
+extern "C" const ahrs_engine_t ahrs_engine_ekf3_nomag =
+    {"ekf3_nomag", sizeof(state_t), init_nomag, imu, mag, gnss, get};
 
 // Telemetry, left out of the build
 #include <AP_NavEKF3/AP_NavEKF3_core.h>

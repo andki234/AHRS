@@ -876,7 +876,8 @@ static void level_gnss(rob_t *s, const ahrs_gnss_t *m)
     }
     const float rr = fr - ar;
     const float sig = sqrtf(tilt_var(s));
-    const float k0 = clampf(0.08f + 0.5f * sq(fmaxf(sig - 2.5f * DEG, 0.0f) / (4.0f * DEG)) + 2.0f * sqrtf(s->sig_b), 0.08f, 0.5f) *
+    const float k0 = clampf(0.08f + 0.5f * sq(fmaxf(sig - 2.5f * DEG, 0.0f) / (4.0f * DEG)) +
+                              2.0f * sqrtf(s->sig_b), 0.08f, 0.5f) *
                      sq(0.1f) / (sq(0.1f) + sq(fmaxf(sv - 0.1f, 0.0f)));
     const float kf = k0 * s->pf / (s->pf + sf2), kr = k0 * s->pr / (s->pr + sr2);
     const float k = fminf(kf, kr);
@@ -1275,7 +1276,8 @@ static void robust_gnss(void *p, const ahrs_gnss_t *m)
     }
     // Frozen receiver: an old value repeated
     if (m->lat_deg == s->fix.lat_deg && m->lon_deg == s->fix.lon_deg && gps_speed(s) > 0.5f &&
-        memcmp(m->vel_ned, s->fix.vel_ned, sizeof(m->vel_ned)) == 0) { // NOLINT(bugprone-suspicious-memory-comparison): same bits = frozen
+        // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): same bits = frozen
+        memcmp(m->vel_ned, s->fix.vel_ned, sizeof(m->vel_ned)) == 0) {
         return;
     }
     check_position(s, m, s->fix_age);

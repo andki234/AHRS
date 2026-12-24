@@ -139,7 +139,8 @@ int main(void)
             o = fly(w, a, 0.1, gn);
         }
         char name[80];
-        snprintf(name, sizeof(name), "power-up in a smooth %.1f deg/s turn (bank %.1f) hidden, or < 3.6 deg", RATE[i], b / D);
+        snprintf(name, sizeof(name), "power-up in a smooth %.1f deg/s turn (bank %.1f) hidden, or < 3.6 deg",
+                 RATE[i], b / D);
         result(name, shown_s == 0 || max_err < 3.0 * 1.2);
     }
 

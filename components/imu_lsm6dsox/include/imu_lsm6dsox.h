@@ -6,6 +6,10 @@
 #include "esp_err.h"
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define IMU_GYRO_DPS_PER_LSB 0.0175f // +-500 dps
 #define IMU_ACC_G_PER_LSB 0.000488f  // +-16 g: a bump in rough air on top of vibration must not clip
 #define IMU_BATCH_MAX 32
@@ -33,3 +37,7 @@ esp_err_t imu_start(imu_t *imu);
 esp_err_t imu_read(imu_t *imu, imu_sample_t *out, int *count);
 
 esp_err_t imu_temperature(imu_t *imu, float *celsius);
+
+#ifdef __cplusplus
+}
+#endif

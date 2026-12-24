@@ -128,7 +128,8 @@ int main(int argc, char **argv)
             const bool w = shown(&o) && !(tilt(&o) < 5.0);
             wrong += w;
             if (bs || !shown(&o) || w) {
-                printf("%s #%u garbage %.4f: bad output shown %d, afterwards mode %d tilt %.1f sigma %.1f\n", E[e]->name, n, p,
+                printf("%s #%u garbage %.4f: bad output shown %d, afterwards mode %d tilt %.1f sigma %.1f\n",
+                       E[e]->name, n, p,
                        bs, (int)o.mode, tilt(&o), (double)o.tilt_sigma_deg);
             }
             for (int c = 0; c < CANARY; c++) {

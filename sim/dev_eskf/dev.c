@@ -59,7 +59,8 @@ static void difference(const eskf_t *a, const eskf_t *b, float e[NX])
 
 static int test_jacobians(void)
 {
-    static const float step[NX] = {.01f, .01f, .01f, 1, 1, 1, 1, 1, 1, .01f, .01f, .01f, .1f, .1f, .1f, 1, 1, .01f, 5e-4f, 5e-4f, 5e-4f};
+    static const float step[NX] = {.01f, .01f, .01f, 1, 1, 1, 1, 1, 1,
+                                   .01f, .01f, .01f, .1f, .1f, .1f, 1, 1, .01f, 5e-4f, 5e-4f, 5e-4f};
     static eskf_t s, a, b;
     double worst_f = 0, worst_h = 0;
     for (int trial = 0; trial < 50; trial++) {
@@ -88,7 +89,8 @@ static int test_jacobians(void)
                 const double err = fabs((double)(e[i] / step[k] - 1e6f * a.P[i][k]));
                 worst_f = fmax(worst_f, err);
                 if (err > 4e-2) {
-                    printf("F[%d][%d]: numeric %g filter %g\n", i, k, (double)(e[i] / step[k]), 1e6 * (double)a.P[i][k]);
+                    printf("F[%d][%d]: numeric %g filter %g\n", i, k,
+                           (double)(e[i] / step[k]), 1e6 * (double)a.P[i][k]);
                 }
             }
         }
@@ -101,7 +103,8 @@ static int test_jacobians(void)
                 for (int side = 0; side < 2; side++) {
                     b = s;
                     perturb(&b, k, (side ? 0.1f : -0.1f) * step[k]);
-                    ub[side] = b.C[0][axis] * (b.v[0] - b.wind[0]) + b.C[1][axis] * (b.v[1] - b.wind[1]) + b.C[2][axis] * b.v[2];
+                    ub[side] = b.C[0][axis] * (b.v[0] - b.wind[0]) + b.C[1][axis] * (b.v[1] - b.wind[1]) +
+                               b.C[2][axis] * b.v[2];
                 }
                 const double err = fabs((double)((ub[1] - ub[0]) / (0.2f * step[k]) - h[k]));
                 worst_h = fmax(worst_h, err);
@@ -172,7 +175,8 @@ static void check(const eskf_t *s, const sim_truth_t *t, const double bias[3], c
         eb[i] = bias[i] - (double)(s->bg[i] + s->tc[i] * s->dtemp);
         c->bias_e[i] = eb[i] / SIM_DEG;
         for (int j = 0; j < 3; j++) {
-            P2[BG + i][BG + j] += s->dtemp * (s->P[BG + i][TC + j] + s->P[TC + i][BG + j]) + sq(s->dtemp) * s->P[TC + i][TC + j];
+            P2[BG + i][BG + j] += s->dtemp * (s->P[BG + i][TC + j] + s->P[TC + i][BG + j]) +
+                                 sq(s->dtemp) * s->P[TC + i][TC + j];
         }
         c->v_b[i] = 0;
         for (int j = 0; j < 3; j++) {
@@ -221,12 +225,15 @@ static void run(int sc, unsigned seed, bool gps, bool trace, double step, double
         if (trace && m.t >= next && m.t < t1) {
             check(&s, &m.truth, bias, &c);
             next = m.t + step;
-            printf("%6.1f bank %5.1f V %4.1f | tilt %5.2f sg %5.2f nees %6.1f | N %5.2f E %5.2f | ub %5.1f %5.1f %5.1f sgv %4.1f %4.1f %4.1f"
+            printf("%6.1f bank %5.1f V %4.1f | tilt %5.2f sg %5.2f nees %6.1f | N %5.2f E %5.2f | ub %5.1f %5.1f %5.1f "
+                   "sgv %4.1f %4.1f %4.1f"
                    " | be %6.3f %6.3f %6.3f sg %5.3f %5.3f nees %5.1f | ba %5.1f %5.1f %5.1f mg | rest %d gps %d\n",
                    m.t, m.truth.roll / SIM_DEG, m.truth.airspeed, c.tilt_err, c.tilt_sig, c.tilt, c.tilt_e[0] / SIM_DEG,
-                   c.tilt_e[1] / SIM_DEG, c.v_b[0], c.v_b[1], c.v_b[2], sqrt((double)s.P[3][3]), sqrt((double)s.P[4][4]),
+                   c.tilt_e[1] / SIM_DEG, c.v_b[0], c.v_b[1], c.v_b[2],
+                   sqrt((double)s.P[3][3]), sqrt((double)s.P[4][4]),
                    sqrt((double)s.P[5][5]), c.bias_e[0], c.bias_e[1], c.bias_e[2], sqrt((double)s.P[BG][BG]) / SIM_DEG,
-                   sqrt((double)s.P[BG + 1][BG + 1]) / SIM_DEG, c.bias, (double)s.ba[0] / 0.00980665, (double)s.ba[1] / 0.00980665,
+                   sqrt((double)s.P[BG + 1][BG + 1]) / SIM_DEG, c.bias,
+                   (double)s.ba[0] / 0.00980665, (double)s.ba[1] / 0.00980665,
                    (double)s.ba[2] / 0.00980665, s.at_rest, s.yaw_gps);
         } else if (!trace && k % 100 == 0 && m.t > sim_info(sim)->t_eval) {
             check(&s, &m.truth, bias, &c);
@@ -290,7 +297,8 @@ static int test_soak(double hours)
         }
         imu(&s, &m);
         if (k % 83 == 0 && fmod(t, 1500) < 900) {
-            ahrs_gnss_t g = {.valid = true, .lat_deg = 59.0 + pn / 111400.0, .lon_deg = 15.0 + pe / 57400.0, .alt_m = 500,
+            ahrs_gnss_t g = {.valid = true, .lat_deg = 59.0 + pn / 111400.0, .lon_deg = 15.0 + pe / 57400.0,
+                             .alt_m = 500,
                              .vel_ned = {(float)vn + 0.05f * rnd(), (float)ve + 0.05f * rnd(), 0.05f * rnd()},
                              .pos_sigma_m = 1, .vel_sigma_mps = 0.05f, .age_s = 0};
             gnss(&s, &g);
@@ -339,7 +347,8 @@ static void extra_run(const char *what, int sc, unsigned seed, double decl, int 
         if (m.has_mag && decl != 0) { // turn the field about the vertical
             double f[3], c[3];
             for (int i = 0; i < 3; i++) {
-                f[i] = m.truth.r[i][0] * (double)m.mag.field[0] + m.truth.r[i][1] * (double)m.mag.field[1] + m.truth.r[i][2] * (double)m.mag.field[2];
+                f[i] = m.truth.r[i][0] * (double)m.mag.field[0] + m.truth.r[i][1] * (double)m.mag.field[1] +
+                       m.truth.r[i][2] * (double)m.mag.field[2];
             }
             c[0] = cos(decl) * f[0] - sin(decl) * f[1];
             c[1] = sin(decl) * f[0] + cos(decl) * f[1];
@@ -381,15 +390,17 @@ static void extra_run(const char *what, int sc, unsigned seed, double decl, int 
             worst = fmax(worst, e);
             bad += e > 3 * (double)o.tilt_sigma_deg;
             if (o.heading_valid) {
-                const double h = fabs(remainder(atan2((double)C[1][0], (double)C[0][0]) - m.truth.yaw, 2 * SIM_PI)) / SIM_DEG;
+                const double h =
+                    fabs(remainder(atan2((double)C[1][0], (double)C[0][0]) - m.truth.yaw, 2 * SIM_PI)) / SIM_DEG;
                 hworst = fmax(hworst, h);
                 hsum += h;
             }
         }
     }
     sim_close(sim);
-    printf("%-26s %-9s seed %u: tilt max %5.2f, >3 sigma %4.1f %%, heading mean %5.1f max %5.1f, shown %3.0f %%\n", what,
-           sim_scenario_name(sc), seed, worst, 100 * bad / fmax(1, shown), hsum / fmax(1, shown), hworst, 100 * shown / n);
+    printf("%-26s %-9s seed %u: tilt max %5.2f, >3 sigma %4.1f %%, heading mean %5.1f max %5.1f, shown %3.0f %%\n",
+           what, sim_scenario_name(sc), seed, worst, 100 * bad / fmax(1, shown),
+           hsum / fmax(1, shown), hworst, 100 * shown / n);
 }
 
 static float garbage(void)
@@ -406,9 +417,11 @@ static int test_garbage(void)
     unsigned fails = 0, back = 0;
     for (unsigned k = 0; k < 3000000; k++) {
         const bool burst = k % 30000 > 20000 && k % 30000 < 21000;
-        ahrs_imu_t m = {1.0f / 417.0f, {0.01f + 1e-3f * rnd(), 1e-3f * rnd(), 1e-3f * rnd()}, {1e-3f * rnd(), 1e-3f * rnd(), -1.0f + 1e-3f * rnd()}, 20.0f};
+        ahrs_imu_t m = {1.0f / 417.0f, {0.01f + 1e-3f * rnd(), 1e-3f * rnd(), 1e-3f * rnd()},
+                         {1e-3f * rnd(), 1e-3f * rnd(), -1.0f + 1e-3f * rnd()}, 20.0f};
         ahrs_mag_t b = {{0.16f + 3e-3f * rnd(), 3e-3f * rnd(), 0.48f + 3e-3f * rnd()}};
-        ahrs_gnss_t g = {true, 59.0, 15.0, 100.0f + rnd(), {0.05f * rnd(), 0.05f * rnd(), 0.05f * rnd()}, 1.0f, 0.06f, 0.1f};
+        ahrs_gnss_t g = {true, 59.0, 15.0, 100.0f + rnd(),
+                         {0.05f * rnd(), 0.05f * rnd(), 0.05f * rnd()}, 1.0f, 0.06f, 0.1f};
         if (burst) {
             float *f = rand() % 2 ? &m.dt : &m.gyro[0];
             *f = garbage();
@@ -430,7 +443,8 @@ static int test_garbage(void)
         ahrs_output_t o;
         get(&s, &o);
         const float q2 = o.q[0] * o.q[0] + o.q[1] * o.q[1] + o.q[2] * o.q[2] + o.q[3] * o.q[3];
-        if (!(q2 > 0.99f && q2 < 1.01f) || !isfinite(o.tilt_sigma_deg) || !isfinite(o.pos_sigma_m) || !isfinite(o.lat_deg) || !finite3(o.vel_ned)) {
+        if (!(q2 > 0.99f && q2 < 1.01f) || !isfinite(o.tilt_sigma_deg) || !isfinite(o.pos_sigma_m) ||
+            !isfinite(o.lat_deg) || !finite3(o.vel_ned)) {
             printf("garbage: bad output at sample %u\n", k);
             return 1;
         }
@@ -448,7 +462,8 @@ static int test_extra(void)
 {
     for (int sc = 0; sc < sim_scenario_count(); sc++) {
         const char *n = sim_scenario_name(sc);
-        if (strcmp(n, "turn") != 0 && strcmp(n, "climb") != 0 && strcmp(n, "turb") != 0 && strcmp(n, "drop_turn") != 0) {
+        if (strcmp(n, "turn") != 0 && strcmp(n, "climb") != 0 && strcmp(n, "turb") != 0 &&
+            strcmp(n, "drop_turn") != 0) {
             continue;
         }
         for (unsigned seed = 1; seed <= 4; seed++) {
@@ -484,7 +499,8 @@ int main(int argc, char **argv)
     if (strcmp(cmd, "trace") == 0 && argc >= 5) {
         for (int sc = 0; sc < sim_scenario_count(); sc++) {
             if (strcmp(sim_scenario_name(sc), argv[2]) == 0) {
-                run(sc, (unsigned)atoi(argv[3]), atoi(argv[4]), true, argc > 5 ? atof(argv[5]) : 10, argc > 6 ? atof(argv[6]) : 0,
+                run(sc, (unsigned)atoi(argv[3]), atoi(argv[4]), true,
+                    argc > 5 ? atof(argv[5]) : 10, argc > 6 ? atof(argv[6]) : 0,
                     argc > 7 ? atof(argv[7]) : 1e9, NULL);
             }
         }

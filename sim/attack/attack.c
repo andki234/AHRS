@@ -765,7 +765,8 @@ static void run_case(const par_t p, pair_t *res, bool trace)
             }
         }
         if (trace && k % 80 == 0) {
-            printf("%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%d,%.2f,%.2f,%d,%.1f,%.1f,%d,%.2f,%.2f,%d,%.1f,%.1f,%.1f,%.3f,%.3f,%.3f,"
+            printf("%.2f,%.2f,%.1f,%.1f,%.1f,%.1f,%d,%.2f,%.2f,%d,%.1f,%.1f,%d,%.2f,%.2f,%d,%.1f,%.1f,%.1f,"
+                   "%.3f,%.3f,%.3f,"
                    "%.1f,%.1f,%.1f\n",
                    o.t, o.t - a.t_ev, o.truth.roll / SIM_DEG, o.truth.pitch / SIM_DEG, o.truth.yaw / SIM_DEG,
                    o.truth.airspeed, (int)out[0].mode, err[0], (double)out[0].tilt_sigma_deg, out[0].heading_valid,
@@ -1054,7 +1055,8 @@ static void print_result(const pair_t *r)
 {
     for (int i = 0; i < 2; i++) {
         const res_t *e = &r->e[i];
-        printf("  %-6s shown %.0f/%.0fs HAZ %.1fs (from %.0f) max %.1f deg sig %.1f at %.0f | >5deg %.0fs >3sig %.0fs | head "
+        printf("  %-6s shown %.0f/%.0fs HAZ %.1fs (from %.0f) max %.1f deg sig %.1f at %.0f | "
+               ">5deg %.0fs >3sig %.0fs | head "
                "%.0fs %.0f deg | pos %.0fs %.0fm | caught %.1f same %.1f hidden %.1f alone %.1f mode %d\n",
                ENG[i]->name, e->shown, e->total, e->hazard, e->t_first, e->max_err, e->sig_at_max, e->t_max, e->over5,
                e->exceed, e->head_haz, e->head_max, e->pos_haz, e->pos_max, e->caught, e->blind, e->hidden, e->alone,

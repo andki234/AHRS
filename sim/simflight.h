@@ -5,6 +5,10 @@
 
 #include "ahrs_engine.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define SIM_RATE_HZ 417.0
 #define SIM_G 9.80665 // m/s2, the same everywhere
 #define SIM_PI 3.14159265358979323846
@@ -53,3 +57,7 @@ sim_t *sim_open(int scenario, unsigned seed, bool gps);
 const sim_info_t *sim_info(const sim_t *s);
 bool sim_step(sim_t *s, sim_sample_t *out); // false at the end
 void sim_close(sim_t *s);
+
+#ifdef __cplusplus
+}
+#endif

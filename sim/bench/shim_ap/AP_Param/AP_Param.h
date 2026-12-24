@@ -5,7 +5,8 @@
 #include <AP_HAL/AP_HAL.h>
 #include <stddef.h>
 #include <stdint.h>
-enum ap_var_type { AP_PARAM_NONE, AP_PARAM_INT8, AP_PARAM_INT16, AP_PARAM_INT32, AP_PARAM_FLOAT, AP_PARAM_VECTOR3F, AP_PARAM_GROUP };
+enum ap_var_type { AP_PARAM_NONE, AP_PARAM_INT8, AP_PARAM_INT16, AP_PARAM_INT32,
+                   AP_PARAM_FLOAT, AP_PARAM_VECTOR3F, AP_PARAM_GROUP };
 template <typename T, ap_var_type P> class AP_ParamT {
 public:
     static constexpr ap_var_type vtype = P;

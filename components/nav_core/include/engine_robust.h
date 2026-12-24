@@ -4,4 +4,12 @@
 
 #include "ahrs_engine.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 extern const ahrs_engine_t ahrs_engine_robust;
+
+#ifdef __cplusplus
+}
+#endif

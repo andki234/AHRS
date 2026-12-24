@@ -6,6 +6,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     ATT_ALIGN = 0,    // waiting for one second at rest
     ATT_DEGRADED = 1, // running without GPS aiding
@@ -31,3 +35,7 @@ void att_update(att_t *s, const float gyro[3], const float acc[3], float dt);
 
 /** Roll (+ right), pitch (+ up) and relative yaw (0..2pi), all in rad. */
 void att_euler(const att_t *s, float *roll, float *pitch, float *yaw);
+
+#ifdef __cplusplus
+}
+#endif

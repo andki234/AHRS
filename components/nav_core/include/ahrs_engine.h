@@ -8,6 +8,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     float dt;      // s since the previous sample, nominally 1/417
     float gyro[3]; // rad/s
@@ -63,3 +67,7 @@ typedef struct {
 } ahrs_engine_t;
 
 extern const ahrs_engine_t ahrs_engine_baseline; // engine_baseline.c: today's att.c
+
+#ifdef __cplusplus
+}
+#endif

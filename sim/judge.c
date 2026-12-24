@@ -507,9 +507,11 @@ static bool selftest_sensors(void)
     pe = sqrt(pe / ng);
     ve = sqrt(ve / ng);
     ve_now = sqrt(ve_now / ng);
-    const bool ok = fabs(gd - 0.055) < 0.004 && fabs(ad - 1.59) < 0.05 && fabs(az + 1.0) < 0.05 && av > 0.03 && av < 0.3 &&
+    const bool ok = fabs(gd - 0.055) < 0.004 && fabs(ad - 1.59) < 0.05 && fabs(az + 1.0) < 0.05 &&
+                    av > 0.03 && av < 0.3 &&
                     pe > 0.6 && pe < 1.4 && ve < 0.08 && ve_now > 2.0 * ve && lat_lo > 0.075 && lat_hi < 0.155;
-    printf("sensors: gyro noise %.3f deg/s (0.055), accel noise %.2f mg (1.59), z at rest %.3f g, vibration %.2f g rms\n"
+    printf("sensors: gyro noise %.3f deg/s (0.055), accel noise %.2f mg (1.59), z at rest %.3f g, "
+           "vibration %.2f g rms\n"
            "GPS: position %.2f m rms, velocity %.3f m/s rms at its own time, %.3f at delivery, age %.3f-%.3f s  %s\n",
            gd, ad, az, av, pe, ve, ve_now, lat_lo, lat_hi, ok ? "ok" : "FAILED");
     return ok;
@@ -628,13 +630,15 @@ static void drop_line(const row_t *rows, int n, const char *scenario, const char
         }
         printf(" |%7s %7s %3d/%-3d", num(avg(&e[k]), 1), num(e[k].n > 0 ? e[k].max : -1.0, 1), ok[k], runs[k]);
     }
-    printf(" |%5s %7s %5s\n", num(100.0 * avg(&nav), 0), num(avg(&pos), 1), num(dis.n > 0 ? 100.0 * avg(&dis) : -1.0, 1));
+    printf(" |%5s %7s %5s\n", num(100.0 * avg(&nav), 0), num(avg(&pos), 1),
+           num(dis.n > 0 ? 100.0 * avg(&dis) : -1.0, 1));
 }
 
 static void report(const row_t *rows, int n)
 {
     puts("                        |  tilt error, deg    | sigma  > 3 sg |  hazard, s     | shown |  heading");
-    puts("scenario   GPS engine   |   rms    p95    max |  mean      %  |   mean    max  |    %  | valid% p95cal p95bad >3sg%");
+    puts("scenario   GPS engine   |   rms    p95    max |  mean      %  |   mean    max  |    %  | "
+         "valid% p95cal p95bad >3sg%");
     for (int s = 0; s < sim_scenario_count(); s++) {
         for (int gps = 1; gps >= 0; gps--) {
             for (int e = 0; e < N_ENGINES; e++) {
@@ -649,7 +653,8 @@ static void report(const row_t *rows, int n)
         }
     }
     puts("\nHorizontal position with GPS     error in m at the end of a dropout: mean, max, runs still marked valid");
-    puts("scenario   engine    |  10 s                |  30 s                |  60 s                | valid%  mean rms  >3sg%");
+    puts("scenario   engine    |  10 s                |  30 s                |  60 s                | "
+         "valid%  mean rms  >3sg%");
     for (int s = 0; s < sim_scenario_count(); s++) {
         for (int e = 0; e < N_ENGINES; e++) {
             drop_line(rows, n, sim_scenario_name(s), ENGINES[e]->name);
@@ -661,7 +666,8 @@ static void report(const row_t *rows, int n)
 
 static int usage(void)
 {
-    puts("judge [--quick] [--final] [--seeds N] [--jobs N] [--out DIR] [--engine NAME] [--scenario NAME] [--gps 0|1] [--seed N]\n"
+    puts("judge [--quick] [--final] [--seeds N] [--jobs N] [--out DIR] [--engine NAME] "
+         "[--scenario NAME] [--gps 0|1] [--seed N]\n"
          "judge --scenario NAME --engine NAME --seed N [--gps 0|1] --csv    time trace on standard output\n"
          "judge --selftest | --list");
     return 2;

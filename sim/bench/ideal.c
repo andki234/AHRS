@@ -455,7 +455,8 @@ int main(int argc, char **argv)
                 add(&r, HARD + i, 1.0);
                 for (int j = 0; j < 3; j++) {
                     add(&r, SOFT + 3 * i + j, b[j]);
-                    add(&r, PHI + j, o.truth.r[0][i] * Xe[0][j] + o.truth.r[1][i] * Xe[1][j] + o.truth.r[2][i] * Xe[2][j]);
+                    add(&r, PHI + j,
+                        o.truth.r[0][i] * Xe[0][j] + o.truth.r[1][i] * Xe[1][j] + o.truth.r[2][i] * Xe[2][j]);
                     z -= xt[SOFT + 3 * i + j] * b[j];
                 }
                 update(&r, z, 0.0035);
@@ -467,7 +468,8 @@ int main(int argc, char **argv)
             const sim_truth_t *u = &snap[q].tr;
             const double a = t - snap[q].t, *w = u->w;
             const double mp[3] = {(o.gnss.lat_deg * SIM_DEG - u->lat) * 6371000.0,
-                                  (o.gnss.lon_deg * SIM_DEG - u->lon) * 6371000.0 * cos(u->lat), u->alt - (double)o.gnss.alt_m};
+                                  (o.gnss.lon_deg * SIM_DEG - u->lon) * 6371000.0 * cos(u->lat),
+                                  u->alt - (double)o.gnss.alt_m};
             double W[3][3];
             cross(w, W);
             for (int i = 0; i < 3; i++) {
@@ -499,7 +501,8 @@ int main(int argc, char **argv)
         if (++tick % 40 == 0) {
             motion(s, hand);
         }
-        if (k % 4 == 3 && t >= s->info.t_eval && P[PHI][PHI] + P[PHI + 1][PHI + 1] < 9.0 * SIM_DEG * SIM_DEG) { // like an engine
+        // like an engine
+        if (k % 4 == 3 && t >= s->info.t_eval && P[PHI][PHI] + P[PHI + 1][PHI + 1] < 9.0 * SIM_DEG * SIM_DEG) {
             // that shows nothing before its own sigma is below 3 degrees
             const double e2 = x[PHI] * x[PHI] + x[PHI + 1] * x[PHI + 1];
             se += e2;

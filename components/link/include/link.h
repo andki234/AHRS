@@ -7,6 +7,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define LINK_VERSION 5
 #define LINK_MAX_PAYLOAD 200
 #define LINK_MAX_FRAME (LINK_MAX_PAYLOAD + 12 + 2 + 3)
@@ -75,3 +79,7 @@ size_t link_frame(uint8_t *out, size_t cap, link_type_t type, uint16_t seq, uint
 /** Check and decode one frame without its final 0x00, in place.
  * Returns the payload length, or -1 if it is damaged. header and payload point into frame. */
 int link_unframe(uint8_t *frame, size_t len, const link_header_t **header, const uint8_t **payload);
+
+#ifdef __cplusplus
+}
+#endif
