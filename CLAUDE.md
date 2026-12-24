@@ -29,16 +29,38 @@ Hardware: ESP32-S3 DevKit, Adafruit LSM6DSOX + LIS3MDL board, display program on
 - Licence **GPL-3.0-or-later**. Every new source file starts with an SPDX line.
 - Code from other projects only if its licence allows it, with the source named in the file header.
 
-## C coding style (ESP-IDF style)
+## C coding style (ESP-IDF)
 
-- C17, 4-space indent, no tabs, max about 120 columns. Braces on the same line for control statements and on a new line for functions.
-- `snake_case`; macros and constants in `UPPER_SNAKE_CASE`. Public symbols start with the module name (`imu_read()`, `calib_t`). Internal functions and variables are `static`.
-- One component per module in `components/<name>/`, public API in `include/`.
-- Fixed-width types for protocol and register data, `size_t` for lengths. State the unit in a name or comment (`rate_hz`, `// rad/s`).
-- Functions that can fail return `esp_err_t`, or `bool`/an enum in portable code. Never ignore a return value; if it really does not matter, write `(void)` and why.
-- `ESP_ERROR_CHECK` only where failure should restart the board, normally at start-up. Log with `ESP_LOGx(TAG, ...)`, not `printf`.
-- Keep functions short. Comment *why*, not *what*. Do not reformat unrelated code.
-- Warnings are errors: `-Wall -Wextra -Werror`. Do not silence a warning, or a lint finding (`// NOLINT(rule): reason`), without a comment that explains it.
+Follow [Espressif's style guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/contribute/style-guide.html). `components/nav_core/` and `sim/` are plain C: there the rules about ESP-IDF functions (`esp_err_t`, `ESP_*`) do not apply.
+
+- **Formatting**: C17, 4-space indent, no tabs, max 120 columns. One space after `if`, `for`, `while` and `switch`. Braces on the same line for control statements and on a new line for functions. Do not reformat unrelated code.
+- **Naming**:
+  - `snake_case` for functions, variables and files. Public symbols start with the module name (`imu_read()`).
+  - `snake_case_t` for `typedef`, `struct` and `enum` types (`calib_t`).
+  - `UPPER_SNAKE_CASE` for macros, constants and `enum` values. Public ones start with the module name (`LINK_RAW`).
+- **Modules**: one component per module in `components/<name>/`, public API in `include/`. Internal functions and variables are `static`.
+- **Headers**: `#pragma once` at the top, and `extern "C"` around the C declarations so that C++ can use them.
+- **Types**: fixed-width types for protocol and register data, `size_t` for lengths. State the unit in a name or comment (`rate_hz`, `// rad/s`).
+- **Logging**: `ESP_LOGE`, `ESP_LOGW`, `ESP_LOGI` and `ESP_LOGD` with `static const char *TAG = "...";` in each file. Never `printf`, except for the results of the board tests, which `test/target/run.py` reads.
+- **Error handling**:
+  - Start-up and driver functions return `esp_err_t`. Portable code returns `bool` or an enum.
+  - `ESP_RETURN_ON_ERROR()` (`esp_check.h`) passes an error on. `ESP_ERROR_CHECK()` only where failure should restart the board, normally at start-up.
+  - Never ignore a return value; if it really does not matter, write `(void)` and why.
+- **Functions and comments**: keep functions short. Comment *why*, not *what*.
+- **Warnings are errors**: `-Wall -Wextra -Werror`. Do not silence a warning, or a lint finding (`// NOLINT(rule): reason`), without a comment that explains it.
+
+## FreeRTOS and embedded rules
+
+- **No blocking**: never busy-wait. Use `vTaskDelay(pdMS_TO_TICKS(ms))`, not raw ticks or `portTICK_PERIOD_MS`.
+- **ISRs**: keep them minimal. Mark functions and shared data with `IRAM_ATTR`/`DRAM_ATTR` where needed. Call only the `...FromISR()` variants of FreeRTOS functions.
+- **Memory**: avoid `malloc`/`calloc` after start-up. Prefer static allocation (`xTaskCreateStatic`, static buffers), so the heap cannot fragment.
+- **Thread safety**: protect shared resources and global state with a mutex (`SemaphoreHandle_t`) or a queue (`QueueHandle_t`). State that only one task uses needs none; a task notification is enough to signal that something is done.
+
+## CMake and components
+
+- Register every new `.c` file in the component's `CMakeLists.txt`: `idf_component_register(SRCS ... INCLUDE_DIRS ...)`.
+- Declare dependencies explicitly: `REQUIRES` when a public header needs them, `PRIV_REQUIRES` when only `.c` files do.
+- Do not change `sdkconfig` directly. Put default values in `sdkconfig.defaults`.
 
 ## Python coding style
 
@@ -57,6 +79,9 @@ Hardware: ESP32-S3 DevKit, Adafruit LSM6DSOX + LIS3MDL board, display program on
 ## Testing
 
 Run what the change affects, and report failures and skipped steps with the output.
+
+- Always run `idf.py build` after a change to the firmware. It must compile without warnings (`-Werror`).
+- If the build does not find a header, check `REQUIRES`/`PRIV_REQUIRES` in `CMakeLists.txt`.
 
 | Changed | Run |
 |---|---|
