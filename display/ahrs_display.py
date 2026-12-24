@@ -21,7 +21,7 @@ import calibrate
 import classic_panel
 import heading_glass
 import pfd_full
-from ahrs_link import Att, Health, Mag, Reader, heading
+from ahrs_link import GYRO_DPS, Att, Health, Mag, Raw, Reader, heading
 from compass_check import CompassCheck
 from gps_sim import GpsSim
 from heading_gyro import HeadingGyro
@@ -59,6 +59,10 @@ MAX_DOUBT_DEG = 4.0  # the filter's own 1-sigma; it hides the horizon at 8
 MAX_HEADING_ERROR = 15.0  # degrees between the heading shown and the filter's own; its limit for a valid heading
 LEVEL_MAX = 15.0  # degrees; more is a mounting error, not something to correct here
 STANDARD_RATE = 3.0  # deg/s
+GYRO_RANGE = 500.0  # deg/s about each axis
+MAX_RATE = 400.0  # deg/s; warn before the gyro reaches its range
+FAST_SAMPLES = 4  # in a row, 10 ms; a knock is shorter
+AXES = ("PITCH", "ROLL", "YAW")  # sensor axes X right, Y forward, Z up
 STYLES = {"full": "Full screen glass", "glass": "Glass heading gyro", "classic": "Classic instruments"}
 
 WHITE, YELLOW = QColor("#ffffff"), QColor("#ffff3c")
@@ -113,6 +117,7 @@ class State:
         self.heading_known = False  # the filter has trusted its heading since the last start
         self.faults = {}  # text: when it last happened
         self.link_lost = 0
+        self.fast = [0, 0, 0]  # samples in a row above MAX_RATE, for each axis
 
     def packet(self, p, now=None):
         now = time.monotonic() if now is None else now
@@ -138,6 +143,8 @@ class State:
                 if self.gps and p.mode in VALID:
                     self.shown = self.gps.step(self.shown)
                     self.speed_kt, self.alt_ft = self.gps.speed_kt, self.gps.alt_ft
+            elif isinstance(p, Raw):
+                self._rates(p.samples, now)
             elif isinstance(p, Health):
                 if self.health and p.t > self.health.t:
                     self._compare(self.health, p, now)
@@ -152,6 +159,17 @@ class State:
                     self.offset = diff if self.offset is None else self.offset + wrap180(diff - self.offset) / 160
                     self.mag_time, self.mag_calibrated = now, bool(p.calibrated)
                     self.check.add(now, self.att.roll, self.att.pitch, self.att.yaw, self.offset)
+
+    def _rates(self, samples, now):
+        """After a movement that the gyro could not follow, attitude and heading are wrong."""
+        for sample in samples:
+            for i, name in enumerate(AXES):
+                rate = abs(sample[i]) * GYRO_DPS
+                self.fast[i] = self.fast[i] + 1 if rate > MAX_RATE else 0
+                if self.fast[i] >= FAST_SAMPLES:
+                    self.faults[f"{name} TOO FAST"] = now
+                if rate >= GYRO_RANGE:
+                    self.faults["SENSOR OVERLOAD"] = now
 
     def _compare(self, old, new, now):
         """The board counts faults; a count that rises is a new fault."""

@@ -97,7 +97,8 @@ same data and warnings, and have a row of buttons at the bottom. The first pictu
 | `HORIZON UNCERTAIN` | The filter doubts its own horizon by more than 4° |
 | `HIGH VIBRATION` | More than 0.3 g RMS. The horizon can go wrong. Improve the mounting |
 | `SENSOR DATA LOST`, `SENSOR RESTARTED` | Samples were missed, or the sensor was restarted after a fault |
-| `SENSOR OVERLOAD` | A movement was larger than the sensor can measure |
+| `ROLL`, `PITCH` or `YAW TOO FAST` | More than 400°/s about that axis. The gyro can measure 500°/s |
+| `SENSOR OVERLOAD` | A movement was larger than the sensor can measure. Horizon and heading can be wrong for a while: hold still or fly straight and level, and check them |
 | `COMPASS LOST` | No compass data for 2 seconds |
 | `COMPASS DISTURBED` | In turns the compass and the gyro differ by more than 12°. Look for steel, magnets and currents nearby. Goes out after half a turn where they agree |
 | `HEADING UNCERTAIN` | The filter no longer trusts the heading, or the heading shown is more than 15° from the filter's own |

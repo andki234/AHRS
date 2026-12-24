@@ -11,7 +11,7 @@ import ahrs_display
 import classic_panel
 import pfd_full
 from ahrs_display import State, level_attitude
-from ahrs_link import ATT, HEADER, MAG, RAW, VERSION, Att, Calib, Decoder, Health, Mag, Raw, crc16, heading
+from ahrs_link import ATT, GYRO_DPS, HEADER, MAG, RAW, VERSION, Att, Calib, Decoder, Health, Mag, Raw, crc16, heading
 from gps_sim import ESSP, GpsSim, distance_bearing
 from heading_gyro import HeadingGyro
 from PySide6.QtCore import QPoint, Qt
@@ -302,6 +302,23 @@ class Shown(unittest.TestCase):
             s.packet(Att(now, 1, 0, 0, yaw, rate, 0, 0.5, 1, 5.0), now)
             s.packet(Mag(now, 1, 0, 0, 0, calibrated, -0.15 * math.sin(shown), 0.15 * math.cos(shown), -0.43), now)
         return start + seconds
+
+    def test_turning_too_fast(self):
+        def after(axis, dps, count=8):
+            s = State()
+            s.packet(self.att(), 10)
+            s.packet(Mag(0, 1, 0, 0, 0, 1, 0, 0.2, -0.4), 10)
+            sample = [0, 0, 0, 0, 0, 2049]
+            sample[axis] = round(dps / GYRO_DPS)
+            for i in range(count):  # one sample in each packet
+                s.packet(Raw(i / 417, i, [tuple(sample)]), 10)
+            return s.alarms(now=10)
+        self.assertEqual(after(1, 390), [])
+        self.assertEqual(after(1, 410), ["ROLL TOO FAST"])  # the sensor's Y arrow points forward
+        self.assertEqual(after(0, -410), ["PITCH TOO FAST"])
+        self.assertEqual(after(2, 410), ["YAW TOO FAST"])
+        self.assertEqual(after(2, 450, count=2), [])  # a knock
+        self.assertEqual(after(2, -505), ["SENSOR OVERLOAD", "YAW TOO FAST"])  # more than it can measure
 
     def test_compass_turns_with_the_gyro(self):
         def steel(yaw):
