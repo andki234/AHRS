@@ -31,10 +31,10 @@ Hardware: ESP32-S3 DevKit, Adafruit LSM6DSOX + LIS3MDL board, display program on
 
 ## C coding style (ESP-IDF)
 
-Follow [Espressif's style guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/contribute/style-guide.html). `components/nav_core/` and `sim/` are plain C: there the rules about ESP-IDF functions (`esp_err_t`, `ESP_*`) do not apply.
+Follow [Espressif's style guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/contribute/style-guide.html). `components/nav_core/` and `sim/` are plain C: there the rules about ESP-IDF functions (`esp_err_t`, `ESP_*`) do not apply, and programs in `sim/` may use `printf`.
 
 - **Check the API first**: look up functions, struct fields and Kconfig names in the headers under `$env:IDF_PATH`. Never write them from memory.
-- **Formatting**: C17, 4-space indent, no tabs, no trailing whitespace, LF line endings, max 120 columns. One space after `if`, `for`, `while` and `switch`. Always use braces: on the same line for control statements and on a new line for functions. Do not reformat unrelated code.
+- **Formatting**: C17 in `components/nav_core/` and `sim/`; other firmware uses ESP-IDF's default, gnu23. 4-space indent, no tabs, no trailing whitespace, LF line endings, max 120 columns. One space after `if`, `for`, `while` and `switch`. Always use braces: on the same line for control statements and on a new line for functions. Do not reformat unrelated code.
 - **Naming**:
   - `snake_case` for functions, variables and files. Public symbols start with the module name (`imu_read()`). File-level static variables start with `s_`.
   - `snake_case_t` for `typedef`, `struct` and `enum` types (`calib_t`).
@@ -49,10 +49,10 @@ Follow [Espressif's style guide](https://docs.espressif.com/projects/esp-idf/en/
   - Check lengths for overflow before arithmetic. Decode packets byte by byte; do not cast a buffer to a struct.
   - `float` with the `f` suffix (`1.5f`, `sinf()`). `double` is emulated in software on the S3 and slow.
   - `volatile` is not synchronisation. Use an RTOS object, a spinlock or `stdatomic.h`.
-- **Logging**: `ESP_LOGE`, `ESP_LOGW`, `ESP_LOGI` and `ESP_LOGD` with `static const char *TAG = "...";` in each file. Never `printf`, except for the results of the board tests, which `test/target/run.py` reads. No logging in the sensor loop at its full rate. Log an error once, where it is handled.
+- **Logging**: `ESP_LOGE`, `ESP_LOGW`, `ESP_LOGI` and `ESP_LOGD` with `static const char *TAG = "...";` in each file. Never `printf`, except for the results of the board tests, which `test/target/run.py` reads, and in `sim/`. No logging in the sensor loop at its full rate. Log an error once, where it is handled.
 - **Error handling**:
-  - Start-up and driver functions return `esp_err_t`. Portable code returns `bool` or an enum.
-  - `ESP_RETURN_ON_ERROR()` (`esp_check.h`) passes an error on; `ESP_GOTO_ON_ERROR()` when something must be cleaned up (needs a local `esp_err_t ret`). `ESP_ERROR_CHECK()` only where failure should restart the board, normally at start-up.
+  - Start-up and driver functions return `esp_err_t`. Portable code returns `bool`, an enum, or a length.
+  - `ESP_RETURN_ON_ERROR()` (`esp_check.h`) **logs** and passes an error on. Use a plain `return err;` where the caller logs, or where the call is made at the loop rate. Use `ESP_GOTO_ON_ERROR()` when something must be cleaned up (needs a local `esp_err_t ret`). `ESP_ERROR_CHECK()` only where failure should restart the board, normally at start-up.
   - `assert()` only for programming errors, never for input or hardware faults, and never with side effects: the expression may be compiled out.
   - FreeRTOS returns `pdPASS`/`pdTRUE` or a handle, not `esp_err_t`. Check those too.
   - A failed init releases what it created, in reverse order.
@@ -118,7 +118,7 @@ ESP-IDF runs an SMP version of FreeRTOS: two tasks can run **at the same time**,
 - **Never in an ISR**: waiting, heap, `printf`, `ESP_LOGx`, mutex, `float`, flash or NVS.
 - **IRAM**: an ISR registered with `ESP_INTR_FLAG_IRAM` needs `IRAM_ATTR`, its constants `DRAM_ATTR`, and **everything it calls** in internal RAM too. Otherwise it crashes during a flash write. Without that need, leave the flag out.
 - From v6.0 most FreeRTOS functions are in flash. Check those called from an IRAM ISR; `CONFIG_FREERTOS_IN_IRAM` moves them back.
-- **Memory**: no `malloc`/`calloc` after start-up. Prefer static allocation (`xTaskCreateStatic`, static buffers), so the heap cannot fragment.
+- **Memory**: no `malloc`/`calloc` after start-up. Prefer static allocation (`xTaskCreateStatic`, static buffers), so the heap cannot fragment. Exception: NVS allocates a handle while a calibration is saved, on the ground.
 - DMA buffers: `heap_caps_malloc(size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL)` at start-up, never on the stack.
 - If the board has PSRAM: only for large, slow data. Never for ISR data, DMA descriptors, spinlocks or the sensor loop.
 - **Flash writes** (NVS, calibration) normally stop other code on **both** cores, including the sensor loop. Never write while the attitude is in use. Write only changed values, and check `nvs_commit()`.
@@ -126,10 +126,10 @@ ESP-IDF runs an SMP version of FreeRTOS: two tasks can run **at the same time**,
 
 ## ESP32-S3 pins and drivers
 
-- GPIO22–25 do not exist. GPIO26–32 belong to flash/PSRAM. GPIO33–37 are taken too on modules with octal flash or PSRAM (such as R8).
+- GPIO22–25 do not exist. GPIO26–32 belong to flash/PSRAM. GPIO33–37 are taken too on modules with octal flash or PSRAM. **This board has octal flash**, so do not use them.
 - GPIO19/20 are USB; using them as GPIO disables USB-JTAG. GPIO43/44 are UART0.
 - GPIO0, 3, 45 and 46 are strapping pins: external circuits must not change their level at reset.
-- The pins are 3.3 V and not 5 V tolerant.
+- The pins are 3.3 V and not 5 V tolerant. GPIO47/48 may follow this board's 1.8 V flash supply: do not use them.
 - New drivers only: `driver/i2c_master.h`, `driver/gptimer.h`, `esp_adc/adc_oneshot.h`. `driver/i2c.h` is deprecated and goes away in v7.0; `driver/timer.h` and `driver/adc.h` are already gone.
 - Depend on the specific driver component (`esp_driver_i2c`, `esp_driver_gpio`, ...), not on `driver`.
 - Every bus transfer has a finite timeout. A missing, hung or stale sensor must lead to larger uncertainty or `FAIL`, never to old data shown as new.
@@ -151,7 +151,7 @@ ESP-IDF runs an SMP version of FreeRTOS: two tasks can run **at the same time**,
 - `components/nav_core/` is **plain C without ESP-IDF includes**, so the same code runs on the board and in the simulator. `float` in the fast path, no heap.
 - Body axes: X forward, Y right, Z down. Navigation axes: north, east, down. Sensor board: X right, Y forward, Z up.
 - **Never show a wrong attitude as valid.** When in doubt, report a larger uncertainty or `FAIL`.
-- No heap allocation and no waiting in the sensor loop. Long-running tasks feed the task watchdog.
+- No heap allocation and no unbounded waiting in the sensor loop: every wait has a time limit, and the worst case is known. Long-running tasks feed the task watchdog.
 - Bounds-check buffers, and validate everything received over USB or from a sensor.
 - A change of the USB packets needs a new `LINK_VERSION`, and `display/ahrs_link.py` must follow.
 
@@ -166,12 +166,14 @@ Run what the change affects, and report failures and skipped steps with the outp
 |---|---|
 | `nav_core` | `sim/run.py`, `sim/attack/regress.py`, then the board tests |
 | Other firmware | Build without warnings, then the board tests |
+| `link`, `calib`, `nav_core` | `test/host/run.py`: the unit tests on the PC, and C against `ahrs_link.py` |
 | Any C code | `tools/lint.py` (clang-tidy, rules in `.clang-tidy`); it must report 0 findings |
 | Any Python code | `tools/lint.py --py` (ruff, rules in `ruff.toml`); it must report 0 findings |
 | `display/` | `display/test_display.py`, `display/test_calibrate.py`, and look at a picture (`--shot`) |
 
 - Board tests: `python test\target\run.py COM12` in the ESP-IDF environment. They replace the firmware: **flash the main project again afterwards.**
 - Add a test that shows a bug before fixing it.
+- `sim/run.py` fails only when a flight crashes or is missing. **Read its table**: large errors do not give an exit code. `regress.py` has limits.
 - `sim/run.py --final` uses unseen flights. Never tune against it.
 - The simulator is not flight proof. Say whether a result comes from the simulator, the bench, a car or a flight.
 
