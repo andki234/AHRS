@@ -193,7 +193,8 @@ Without GPS nothing limits the filter's speed, and a wrong speed makes a wrong p
 gives that limit, the wind, and a proof of flight against a strong headwind. The filter must work without it.
 
 The board and its pressure block are in [cad/airdata/](cad/airdata/README.md). Three Bosch BMP581 measure Pstatic, Ptotal and TE
-under one block with nipples for glider hose. Checked in CAD only. The firmware does not read it yet.
+under one block with nipples for glider hose. Checked in CAD and
+simulated in LTspice only. The firmware does not read it yet.
 
 - **Airspeed is Ptotal minus Pstatic.** Zero it before each flight. After that the error is about 17 Pa for 20 degrees of temperature
   change, by calculation from typical data sheet values: 2 km/h at 100 km/h, but 19 km/h near standstill. Not measured.

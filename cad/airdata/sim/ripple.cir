@@ -1,0 +1,27 @@
+* SPDX-License-Identifier: GPL-3.0-or-later
+* Noise on the 5 V supply: how much reaches a sensor? In dB, 0 dB = all of it.
+.step param rev list 1 2
+V1 vin 0 5 AC 1
+Lcable vin n1 1u Rser=0.4
+C10 n1 0 {if(rev==1, 1p, 100n)} Rser=20m
+Lfb n1 n2 1.5u Rser=0.15 Rpar=600
+R13 n2 v5f {if(rev==1, 1m, 10)}
+C1 v5f 0 7u Rser=5m
+* U1: fitted to the data sheet: -90, -82, -65, -60 dB at 100 Hz, 1, 10 and 100 kHz. Nothing is known above that
+E1 reg 0 v5f 0 Laplace=2.5e-5*(1+s/(2*pi*320))/(1+s/(2*pi*12800))
+Rout reg v33 0.05
+C2 v33 0 1u Rser=10m
+C9 v33 0 {if(rev==1, 0.1u, 1.1u)} Rser=10m
+R5 v33 vs1 10
+C7 vs1 0 1u Rser=10m
+Ltrack vs1 vte 15n Rser=0.03
+C8 vte 0 {if(rev==1, 0.1u, 1.0u)} Rser=10m
+.ac dec 50 10 100k
+.meas ac v5f_10k FIND V(v5f) AT=10k
+.meas ac v5f_100k FIND V(v5f) AT=100k
+.meas ac v5f_worst MAX mag(V(v5f))
+.meas ac sensor_100 FIND V(vte) AT=100
+.meas ac sensor_1k FIND V(vte) AT=1k
+.meas ac sensor_10k FIND V(vte) AT=10k
+.meas ac sensor_100k FIND V(vte) AT=100k
+.end

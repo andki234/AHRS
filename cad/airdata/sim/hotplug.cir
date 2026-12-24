@@ -1,0 +1,36 @@
+* SPDX-License-Identifier: GPL-3.0-or-later
+* The cable is plugged in with 5 V on: how high does the input of U1 swing? Absolute maximum 6 V (LP5907, 5.1).
+* rev=1: board rev B, no damping. rev=2: rev C with C10 and R13.
+.step param rev list 1 2
+* USB at its highest. Assumed: 1 m cable, 1 uH and 0.4 ohm there and back
+V1 src 0 5.25
+S1 src plug ctl 0 sw
+V2 ctl 0 PULSE(0 1 10u 10n 10n 1)
+.model sw SW(Ron=20m Roff=10G Vt=0.5 Vh=0.1)
+Lcable plug n1 1u Rser=0.4
+* D1 is left out: only its lowest breakdown voltage (6 V) is given, so it is no proof of protection
+C10 n1 0 {if(rev==1, 1p, 100n)} Rser=20m
+* FB1: 0.15 ohm and 600 ohm at 100 MHz from the data sheet, 1.5 uH assumed
+Lfb n1 n2 1.5u Rser=0.15 Rpar=600
+R13 n2 v5f {if(rev==1, 1m, 10)}
+* 10 uF, 25 V, 0805: about 7 uF left at 5 V (assumed)
+C1 v5f 0 7u Rser=5m
+* What U1 draws when idle, so that C1 is empty at the start
+Ridle v5f 0 400k
+* U1: starts in about 80 us, at most 500 mA, then all that hangs on 3.3 V
+B1 v33 0 I=-limit(0, 0.5, 20*(min(3.3*min(1, max(0, (time-20u)/80u)), V(v5f)-0.12)-V(v33)))
+B2 v5f 0 I=-I(B1)
+C2 v33 0 1u Rser=10m
+Cu5 v33 0 1.1u Rser=10m
+Rload v33 0 1k
+R3 v33 vs 3.33
+Cs vs 0 6.3u Rser=10m
+.tran 0 1m 0 20n
+.meas tran v5f_start FIND V(v5f) AT=5u
+.meas tran v5f_peak MAX V(v5f)
+.meas tran v33_peak MAX V(v33)
+.meas tran v33_end FIND V(v33) AT=0.9m
+.meas tran v5f_end FIND V(v5f) AT=0.9m
+.meas tran r13_peak_w MAX (V(n2)-V(v5f))*I(R13)
+.meas tran r13_energy_j INTEG (V(n2)-V(v5f))*I(R13)
+.end

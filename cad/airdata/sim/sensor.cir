@@ -1,0 +1,22 @@
+* SPDX-License-Identifier: GPL-3.0-or-later
+* The supply of one BMP581: does it rise slowly enough (10 us, 10 to 90 %), and how much does it dip when the sensor
+* measures (260 uA peak)? 3.3 V is switched on in 1 us, much faster than U1 does it.
+.step param rev list 1 2
+V1 v33 0 PULSE(0 3.3 1u 1u 1u 1)
+R5 v33 vs1 10
+* 1 uF 0603 50 V and 1 uF 0402 25 V: 0.9 and 0.8 uF left at 3.3 V (assumed)
+C7 vs1 0 0.9u Rser=10m
+* 16 mm of track, 0.25 mm wide
+Ltrack vs1 vte 15n Rser=0.03
+C8 vte 0 100n Rser=20m
+C14 vte 0 {if(rev==1, 1p, 0.8u)} Rser=10m
+I1 vte 0 PULSE(0 260u 500u 10n 10n 5u 50u)
+.tran 0 1m 0 5n
+.meas tran t10 WHEN V(vte)=0.33 RISE=1
+.meas tran t90 WHEN V(vte)=2.97 RISE=1
+.meas tran ramp PARAM t90-t10
+.meas tran inrush MAX I(R5)
+.meas tran high MAX V(vte) FROM 499u TO 1m
+.meas tran low MIN V(vte) FROM 499u TO 1m
+.meas tran dip PARAM high-low
+.end

@@ -4,7 +4,7 @@ Measures the three pressures of a glider: **TE** (total energy, for the variomet
 Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 **Never a primary flight reference. Do not connect it to a pitot or static line that a certified or primary instrument uses.**
 
-**Status: board rev B and block rev C, drawn and checked on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
+**Status: board rev C and block rev C, drawn, checked and simulated on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
 
 ![Board and block](assembly.png)
 
@@ -24,23 +24,56 @@ Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 - After zeroing, the typical values are ±6 Pa and ±0.5 Pa per degree for each sensor. With 20 degrees of temperature change that is
   about 17 Pa by calculation: 2 km/h at 100 km/h, but 19 km/h near standstill. **Not measured.**
 - **No TE tube:** connect the TE port to the static hose with a T-piece. The two sensors then check each other.
-- The board has its own 3.3 V regulator, and a filter for each sensor.
+- The board has its own 3.3 V regulator, and a filter for each sensor. See below.
+
+## Clean supply for the sensors
+
+| Layer | Contents |
+|---|---|
+| 1 | Parts, signals, ground |
+| 2 | Ground, unbroken |
+| 3 | 3.3 V under the electronics, ground under the sensors |
+| 4 | A few signals, ground |
+
+| Place | Filter |
+|---|---|
+| 5 V in | C10 100 nF at the connector, ferrite FB1, R13 10 Ω, C1 10 µF. R13 stops the swing when the cable is plugged in |
+| 3.3 V | Regulator U1 with C2 1 µF |
+| Each sensor | 10 Ω and 1 µF outside the block, then 100 nF and 1 µF beside the sensor, inside its chamber |
+| I2C switch U5 | C9 100 nF and C11 1 µF |
+
+Simulated in LTspice with `python cad/airdata/sim/run.py`. Rev B is the earlier board without R13, C10 to C14, and with 4.7 kΩ at
+the cable:
+
+| Simulation | Rev B | Rev C | Limit |
+|---|---|---|---|
+| Highest voltage at U1 when 5 V is plugged in | 6.12 V | 5.21 V | 6 V |
+| Noise on 5 V that reaches a sensor, 10 kHz | -66 dB | -82 dB | |
+| The same at 100 kHz | -93 dB | -115 dB | |
+| Dip in a sensor's supply when it measures | 1.1 mV | 0.7 mV | |
+| Rise time of a sensor's supply | 22 µs | 40 µs | At least 10 µs |
+| Rise time of SCL and SDA, 1 m cable | 603 ns | 282 ns | 300 ns at 400 kHz |
+
+**These are models, not measurements.** Cable, ferrite and the loss of capacitance under voltage are assumed; each `.cir` file says how.
+Not simulated: how U1 regulates in detail, static discharge, noise above 100 kHz, and what the noise does to the pressure.
 
 ## Folders
 
 | Path | Contents |
 |---|---|
 | `pcb/` | KiCad 10 project: schematic, board, own symbols, footprints and 3D models. The 3D view also shows the block and nipples from `block/`. Drawn by the [schematic rules](../SCHEMATIC_RULES.md) |
+| `sim/` | LTspice simulations of the supply and the I2C lines |
 | `block/` | Block and hose nipple: `.sc` (SolidCraft, the source), STEP file, drawing with the threads |
 | `production/` | Files for JLCPCB, schematic as PDF, picture. Made by `python cad/airdata/export.py`: do not edit |
 
 ## Order
 
-Prices and stock change. All 29 parts on the list were in stock at JLCPCB on 2026-12-24.
+Prices and stock change. All 35 parts on the list were in stock at JLCPCB on 2026-12-24 or 25.
 
 **1. Board with parts (JLCPCB, PCB assembly)**
 
-1. Upload `production/airdata-gerbers.zip`. 2 layers, 70 x 38 mm, 1.6 mm, 1 oz. **Surface: ENIG**, because the pads of the
+1. Upload `production/airdata-gerbers.zip`. **4 layers**, 70 x 38 mm, 1.6 mm, 1 oz outside, stackup JLC04161H-7628. Check that
+   the order is L1 `F_Cu`, L2 `In1_Cu`, L3 `In2_Cu`, L4 `B_Cu`. **Surface: ENIG**, because the pads of the
    BMP581 are small and must be flat. **Via covering: plugged**, if offered.
 2. Choose assembly of the top side. Upload `airdata-bom.csv` and `airdata-positions.csv`.
 3. **Check pin 1 of U1 to U5, D1 and J1 in the preview.** JLCPCB's own models are sometimes turned compared with KiCad's.
@@ -95,7 +128,8 @@ wrong pressure.
 | 4 | GND | GND |
 
 - Use the second I2C bus of the ESP32-S3, not the bus of the IMU: a fault here must never stop the attitude.
-- SDA and SCL are 3.3 V, pulled up on this board with 4.7 kΩ.
+- SDA and SCL are 3.3 V, pulled up on this board with 2.2 kΩ. Do not add more pull-ups. Cable at most 1 m at 400 kHz; use
+  100 kHz for a longer one.
 
 ## Test before it flies
 
@@ -112,8 +146,9 @@ wrong pressure.
 | Check | Result |
 |---|---|
 | Electrical rules (ERC), all levels | 0 findings |
+| LTspice, supply and I2C | All limits kept, see the table above |
 | Design rules (DRC), board against schematic | 0 findings, 0 unconnected |
-| Block and nipples against board and parts in 3D | No overlap except thread in thread. 1.8 mm between bought nipples with a 14 mm spanner size, by calculation |
+| Block and nipples against board and parts in 3D | Checked with rev B: no overlap except thread in thread. The new capacitors in the chambers fit by calculation. 1.8 mm between bought nipples with a 14 mm spanner size, by calculation |
 | Machinability of the block (SolidCraft) | No issues before the text was added. The text needs an engraving tool. The block was then made 2 mm deeper |
 | Walls of the block | 1.5 mm at the M3 threads beside the short ends, by calculation; JLCCNC advises 1.5 mm for plastic |
 | Fit of a real hose on the nipple | **Not tested** |
@@ -125,6 +160,8 @@ wrong pressure.
 - Hose size: [Winter instrument tubing, 5 mm inside, 1.5 mm wall](https://www.cumulus-soaring.com/store/winter-tubing-connectors-and-miscellaneous). Names of the ports: LXNAV manuals
 - G1/8 thread: ISO 228-1
 - Bosch BST-BMP581-DS004-13: pins (table 28), land pattern (figure 32), 10 Ω in the supply (6.2.5), soldering (8.4)
+- [TI LP5907 data sheet](https://www.ti.com/lit/ds/symlink/lp5907.pdf): 6 V limit, capacitors, ripple rejection.
+  [ST USBLC6-2 data sheet](https://www.st.com/resource/en/datasheet/usblc6-2.pdf)
 - [TI TCA9548A data sheet](https://www.ti.com/lit/ds/symlink/tca9548a.pdf), SCPS207H: pins and the resistor at RESET (table 4-1)
 - [JLCCNC design guideline](https://jlccnc.com/help/article/CNC-Machining-Design-Guideline) and
   [thread guideline](https://jlccnc.com/help/article/Threaded-Hole-Guideline)

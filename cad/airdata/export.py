@@ -18,7 +18,7 @@ SCHEMATIC = HERE / "pcb" / "airdata.kicad_sch"
 BOARD = HERE / "pcb" / "airdata.kicad_pcb"
 OUT = HERE / "production"
 CLI = os.environ.get("KICAD_CLI", r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe")
-LAYERS = "F.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
+LAYERS = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
 
 
 def kicad(*args):

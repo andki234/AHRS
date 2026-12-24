@@ -1,0 +1,22 @@
+* SPDX-License-Identifier: GPL-3.0-or-later
+* Rise time of SCL and SDA, 30 to 70 % of 3.3 V. At most 300 ns at 400 kHz and 1000 ns at 100 kHz.
+* No channel open, which is the slowest case for the cable side. rp: R1 and R2.
+.param cable=1
+.step param rp list 4.7k 2.2k 1.5k
+V1 v33 0 3.3
+R1 v33 bus {rp}
+* Assumed: cable 100 pF/m, ESP32 10 pF, tracks 10 pF. Data sheets: D1 3.5 pF, U5 28 pF
+Cbus bus 0 {cable*100p+51.5p}
+S1 bus 0 ctl 0 sw
+V2 ctl 0 PULSE(1 0 1u 1n 1n 5u)
+.model sw SW(Ron=30 Roff=100Meg Vt=0.5 Vh=0.1)
+* A channel: R10 4.7k, sensor 10 pF (assumed), tracks 10 pF, U5 28 pF
+R10 v33 chan 4.7k
+Cchan chan 0 48p
+S2 chan 0 ctl 0 sw
+.tran 0 5u 0 1n
+.meas tran bus_rise TRIG V(bus)=0.99 RISE=1 TARG V(bus)=2.31 RISE=1
+.meas tran channel_rise TRIG V(chan)=0.99 RISE=1 TARG V(chan)=2.31 RISE=1
+* With a channel open, both pull-ups must be pulled low: at most 3 mA
+.meas tran sink_ma PARAM 1000*(3.3-0.4)*(1/rp+1/4.7k)
+.end
