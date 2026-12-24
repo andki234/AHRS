@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.ahs.display
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Bundle
@@ -25,6 +27,10 @@ class MainActivity : Activity() {
         load()
         view = GlassView(this, instrument, ::beep, ::askHeading)
         setContentView(view)
+        val wanted = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        if (wanted.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
+            requestPermissions(wanted, 0) // the answer is seen by BlePort, which looks again and again
+        }
     }
 
     override fun onStart() {
@@ -35,7 +41,7 @@ class MainActivity : Activity() {
             null // no sound is available; the alarms are still on the screen
         }
         val demo = intent.getBooleanExtra("demo", false)
-        view.source = (if (demo) DemoFlight(instrument.state) else UsbSource(this, instrument.state)).also(Source::start)
+        view.source = (if (demo) DemoFlight(instrument.state) else BoardSource(this, instrument.state)).also(Source::start)
     }
 
     override fun onStop() {
@@ -49,7 +55,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && android.os.Build.VERSION.SDK_INT >= 30) {
+        if (hasFocus) {
             window.insetsController?.run {
                 systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(WindowInsets.Type.systemBars())

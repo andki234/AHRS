@@ -58,6 +58,14 @@ class Decoder {
     private var tooLong = false
     private var seq: Int? = null
 
+    /** The data comes from a new connection. */
+    fun restart() {
+        length = 0
+        tooLong = false
+        seq = null
+        clearCounts()
+    }
+
     fun clearCounts() {
         bad = 0
         lost = 0

@@ -1,11 +1,19 @@
 # AHRS display for Android
 
-Shows the horizon and the heading gyro of the sensor board on a phone. The phone also powers the board.
+Shows the horizon and the heading gyro of the sensor board on a phone, over Bluetooth or a USB cable.
 **Never a primary flight reference.** Not yet tried in a car or an aircraft.
 
 ## Connect
 
-- Android 10 or newer, with USB host (OTG).
+Android 13 or newer. The app looks for the board by itself. A cable goes before Bluetooth.
+
+**Bluetooth LE.** Power the board from a power bank or 5 V USB, and allow "nearby devices" when Android asks. The board
+is called AHRS. No pairing: the board only sends, so a phone cannot change anything on it, but anybody near can listen.
+It serves one phone at a time. The PC display can be connected by USB at the same time.
+
+**Cable.** The phone also powers the board.
+
+- The phone must have USB host (OTG).
 - USB-C cable with data, from the phone to the port of the ESP32-S3 that the PC uses (its built-in USB, 303A:1001).
   If the board gets no power from a C-to-C cable, use an OTG adapter and a USB-A cable.
 - The app opens when the board is plugged in. Tick "always" when Android asks.
@@ -43,4 +51,4 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 `core/` has no Android code: packets (`Link.kt`), values and alarms (`State.kt`), compass check, free gyro, settings.
 It follows `display/ahrs_link.py`, `state.py`, `compass_check.py` and `heading_gyro.py`: **change both together.**
-The rest reads USB (`UsbSource.kt`) and draws (`GlassView.kt`, `Horizon.kt`, `Rose.kt`).
+The rest reads Bluetooth and USB (`BoardSource.kt`, `BlePort.kt`, `UsbPort.kt`) and draws (`GlassView.kt`, `Horizon.kt`, `Rose.kt`).
