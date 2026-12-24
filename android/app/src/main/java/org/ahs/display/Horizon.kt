@@ -14,7 +14,7 @@ import kotlin.math.floor
 import kotlin.math.min
 
 const val W = 640f
-const val HORIZON_H = 480f
+const val HORIZON_MIN_H = 480f
 const val AMBER = 0xFFFFB400.toInt()
 const val RED = 0xFFFF2020.toInt()
 const val CYAN = 0xFF28E0FF.toInt()
@@ -27,21 +27,25 @@ private const val PANEL = 0xA5141414.toInt()
 /** White, 0 to 1 opaque. */
 private fun white(alpha: Float) = Color.argb((255 * alpha.coerceIn(0f, 1f)).toInt(), 255, 255, 255)
 
-/** The upper part: the same picture as display/glass_panel.py. Logical size W x HORIZON_H. */
+/** The upper part: the parts of display/glass_panel.py, on a high screen. Logical size W x [h]. */
 class Horizon(private val b: Brush) {
-    private val sky = LinearGradient(0f, -230f, 0f, 0f, 0xFF3763F6.toInt(), 0xFF80ECF6.toInt(), Shader.TileMode.CLAMP)
-    private val ground = LinearGradient(0f, 0f, 0f, 215f, 0xFFCB8C2F.toInt(), 0xFF93402B.toInt(), Shader.TileMode.CLAMP)
+    private val sky = LinearGradient(0f, -420f, 0f, 0f, 0xFF3763F6.toInt(), 0xFF80ECF6.toInt(), Shader.TileMode.CLAMP)
+    private val ground = LinearGradient(0f, 0f, 0f, 400f, 0xFFCB8C2F.toInt(), 0xFF93402B.toInt(), Shader.TileMode.CLAMP)
+
+    /** Logical height; the rest of the screen decides it. */
+    var h = HORIZON_MIN_H
+    private val cy get() = (HEADING_H + h) / 2 // aircraft symbol
 
     fun draw(view: View, detail: String) {
         val att = view.att
         if (att == null) {
-            b.box(0f, 0f, W, HORIZON_H, DARK)
+            b.box(0f, 0f, W, h, DARK)
             noAttitude(view.status, detail)
         } else {
-            b.at(CX, CY, -att.roll.toFloat()) { ladder(att.pitch.toFloat()) }
+            b.at(CX, cy, -att.roll.toFloat()) { ladder(att.pitch.toFloat()) }
             rollArc(att.roll.toFloat())
-            aircraft()
-            slip(att)
+            b.at(CX, cy) { aircraft() }
+            b.at(0f, h - HORIZON_MIN_H) { slip(att) }
         }
         tape(0f, 62f, "KTS", "GS", 19f, view.nav?.speedKt, 10)
         tape(577f, 63f, "FEET", "GPS ALT", 14f, view.nav?.altFt, 100)
@@ -56,26 +60,26 @@ class Horizon(private val b: Brush) {
         }
         for (d in -90..90 step 5) {
             val y = y0 - d * PX_PER_DEG
-            if (d == 0 || abs(y) > 135) continue
-            val color = white((135 - abs(y)) / 70)
-            val half = if (d % 10 == 0) 103f else 51f
+            if (d == 0 || abs(y) > LADDER) continue
+            val color = white((LADDER - abs(y)) / 70)
+            val half = if (d % 10 == 0) 120f else 60f
             b.line(-half, y, half, y, color, 3f)
-            if (d % 10 == 0) for (x in floatArrayOf(-half - 26, half + 26)) b.text("${abs(d)}", x, y, 20f, color)
+            if (d % 10 == 0) for (x in floatArrayOf(-half - 26, half + 26)) b.text("${abs(d)}", x, y, 22f, color)
         }
     }
 
     private fun rollArc(roll: Float) {
-        b.at(CX + 1, 301f, -roll) {
+        b.at(CX, cy + ARC_DOWN, -roll) {
             b.arc(ARC_R, -150f, 120f, white(0.82f), 3f)
             for (a in -60..60 step 15) b.at(0f, 0f, a.toFloat()) {
                 b.line(0f, -ARC_R, 0f, -ARC_R - 19, white(0.82f), 3f)
             }
         }
-        b.polygon(POINTER, YELLOW)
+        b.at(CX, cy + ARC_DOWN - ARC_R) { b.polygon(POINTER, YELLOW) }
     }
 
     private fun aircraft() {
-        b.box(313f, 264f, 12f, 12f, YELLOW)
+        b.box(-7f, -7f, 14f, 14f, YELLOW)
         b.polygon(LEFT_WING, YELLOW)
         b.polygon(RIGHT_WING, YELLOW)
     }
@@ -95,28 +99,28 @@ class Horizon(private val b: Brush) {
     /** Speed and altitude come with GPS. */
     private fun tape(x: Float, w: Float, unit: String, name: String, nameSize: Float, value: Double?, step: Int) {
         val middle = x + w / 2
+        val half = cy - TAPE_TOP
         b.text(unit, middle, 115f, 19f, white(0.75f))
-        b.text(name, middle, 430f, nameSize, white(0.75f))
-        b.box(x, TAPE_TOP, w, 2 * TAPE_HALF, PANEL)
+        b.text(name, middle, cy + half + 21, nameSize, white(0.75f))
+        b.box(x, TAPE_TOP, w, 2 * half, PANEL)
         if (value != null) {
-            val y0 = TAPE_TOP + TAPE_HALF
             val nearest = Math.rint(value / step).toInt()
-            for (n in nearest - 3..nearest + 3) {
+            for (n in nearest - TAPE_NUMBERS..nearest + TAPE_NUMBERS) {
                 if (n < 0 && value >= 0) continue // there is no negative speed
-                val y = y0 - ((n - value / step) * TAPE_STEP).toFloat()
-                if (abs(y - y0) < TAPE_HALF - 8 && abs(y - y0) > 24) b.text("${n * step}", middle, y, 17f, white(0.8f))
+                val y = cy - ((n - value / step) * TAPE_STEP).toFloat()
+                if (abs(y - cy) < half - 8 && abs(y - cy) > 24) b.text("${n * step}", middle, y, 17f, white(0.8f))
             }
-            b.box(x, y0 - 17, w, 34f, 0xFF050A18.toInt())
-            b.frame(x, y0 - 17, w, 34f, Color.WHITE, 1.5f)
-            b.text("${Math.rint(value).toInt()}", middle, y0, if (abs(value) < 9999.5) 23f else 19f, Color.WHITE, true)
+            b.box(x, cy - 17, w, 34f, 0xFF050A18.toInt())
+            b.frame(x, cy - 17, w, 34f, Color.WHITE, 1.5f)
+            b.text("${Math.rint(value).toInt()}", middle, cy, if (abs(value) < 9999.5) 23f else 19f, Color.WHITE, true)
             return
         }
-        b.text("NO", middle, 258f, 17f, AMBER, true)
-        b.text("GPS", middle, 281f, 17f, AMBER, true)
+        b.text("NO", middle, cy - 11, 17f, AMBER, true)
+        b.text("GPS", middle, cy + 12, 17f, AMBER, true)
     }
 
     private fun headingTape(heading: Double?) {
-        b.box(0f, 0f, W, 45f, 0xFF1C3A86.toInt())
+        b.box(0f, 0f, W, HEADING_H, 0xFF1C3A86.toInt())
         b.box(0f, 44.5f, W, 1.5f, white(0.8f))
         if (heading != null) {
             val middle = (floor(heading / 2) * 2).toInt()
@@ -133,15 +137,15 @@ class Horizon(private val b: Brush) {
 
     private fun noAttitude(status: Status, detail: String) {
         if (status == Status.ALIGN) {
-            b.text(status.text, W / 2, 230f, 34f, AMBER, true)
-            b.text(detail, W / 2, 275f, 18f, AMBER)
+            b.text(status.text, W / 2, cy - 25, 34f, AMBER, true)
+            b.text(detail, W / 2, cy + 20, 18f, AMBER)
             return
         }
-        b.line(75f, 60f, 565f, 465f, RED, 6f)
-        b.line(565f, 60f, 75f, 465f, RED, 6f)
-        b.box(180f, 222f, 280f, 84f, DARK)
-        b.text(status.text, W / 2, 247f, 34f, RED, true)
-        b.text(detail, W / 2, 285f, 15f, RED)
+        b.line(75f, 60f, 565f, h - 15, RED, 6f)
+        b.line(565f, 60f, 75f, h - 15, RED, 6f)
+        b.box(180f, cy - 42, 280f, 84f, DARK)
+        b.text(status.text, W / 2, cy - 17, 34f, RED, true)
+        b.text(detail, W / 2, cy + 21, 15f, RED)
     }
 
     /** Small amber texts under the heading tape, at the left or right side. */
@@ -150,16 +154,18 @@ class Horizon(private val b: Brush) {
             if (right) Paint.Align.RIGHT else Paint.Align.LEFT)
 
     private companion object {
-        const val CX = 319f // aircraft symbol
-        const val CY = 269f
-        const val PX_PER_DEG = 6.15f
-        const val ARC_R = 205f
+        const val CX = W / 2
+        const val HEADING_H = 45f
+        const val PX_PER_DEG = 9.2f
+        const val LADDER = 175f // the pitch lines are gone at this distance
+        const val ARC_R = 240f
+        const val ARC_DOWN = 32f // centre of the roll scale under the aircraft symbol
         const val FAR = 2000f
         const val TAPE_TOP = 131f
-        const val TAPE_HALF = 139f
         const val TAPE_STEP = 45.0 // px between two numbers
-        val POINTER = floatArrayOf(320f, 96f, 331f, 118f, 320f, 112f, 309f, 118f)
-        val LEFT_WING = floatArrayOf(199f, 264f, 290f, 264f, 290f, 288f, 280f, 288f, 280f, 274f, 199f, 274f)
-        val RIGHT_WING = floatArrayOf(438f, 264f, 347f, 264f, 347f, 288f, 357f, 288f, 357f, 274f, 438f, 274f)
+        const val TAPE_NUMBERS = 12 // up and down, more than fit
+        val POINTER = floatArrayOf(0f, 0f, 13f, 26f, 0f, 19f, -13f, 26f)
+        val LEFT_WING = floatArrayOf(-140f, -6f, -34f, -6f, -34f, 22f, -46f, 22f, -46f, 6f, -140f, 6f)
+        val RIGHT_WING = floatArrayOf(140f, -6f, 34f, -6f, 34f, 22f, 46f, 22f, 46f, 6f, 140f, 6f)
     }
 }

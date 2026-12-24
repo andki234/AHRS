@@ -64,9 +64,11 @@ class Instrument(val state: State) {
         brightness = value.coerceIn(0.2, 1.0)
     }
 
-    /** Why a key did nothing, for three seconds; otherwise the level that is in use. */
-    fun levelText(now: Double): String {
-        if (now - noteTime < 3) return note
+    /** What a key did or why it did nothing, for three seconds. */
+    fun answer(now: Double) = if (now - noteTime < 3) note else ""
+
+    /** The level that is in use. */
+    fun levelText(): String {
         val (roll, pitch) = state.level
         return if (max(abs(roll), abs(pitch)) > 0.05) "LEVEL ${signed(roll)}/${signed(pitch)}" else ""
     }

@@ -28,13 +28,15 @@ what the horizon has to do without.
 
 ## Use
 
+The horizon has 60 % of the screen, the heading gyro and the keys the rest.
+
 | Key | Function |
 |---|---|
 | BUG SYNC | Heading bug to the present heading. Drag round the rose to move it |
 | FREE | Heading from the gyro alone. Drag round the rose to turn the card |
 | SET CMPS | Free gyro to the compass |
 | DIM, BRIGHT | Darker or lighter picture. Alarms are never dimmed |
-| LEVEL (hold 1 s) | Present roll and pitch become zero. Refused in a turn |
+| LEVEL (hold 1 s) | Present roll and pitch become zero. Refused in a turn, or above 15°; the screen says why |
 | LEVEL CLR (hold 1 s) | Remove that correction |
 | HDG SYNC (hold 1 s) | Tell the app which way the aircraft points, or clear the correction |
 

@@ -17,6 +17,7 @@ import org.ahs.display.core.threeDigits
 import org.ahs.display.core.wrap180
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -50,7 +51,7 @@ class GlassView(
     private val brush = Brush()
     private val horizon = Horizon(brush)
     private val rose = Rose(brush)
-    private val back = LinearGradient(0f, HORIZON_H, 0f, 1200f, 0xFF26354A.toInt(), 0xFF0D131C.toInt(), Shader.TileMode.CLAMP)
+    private val back = LinearGradient(0f, 0f, 0f, ROSE_MIN_H + KEYS_H, 0xFF26354A.toInt(), 0xFF0D131C.toInt(), Shader.TileMode.CLAMP)
     private var warned = emptySet<String>()
 
     // Logical size: W wide, and as high as the screen gives
@@ -58,9 +59,9 @@ class GlassView(
     private var left = 0f
     private var top = 0f
     private var logicalH = 0f
-    private var roseX = W / 2
-    private var roseY = 0f
+    private val roseX = W / 2
     private var roseScale = 1f
+    private var roseY = 0f
 
     private var pressed: Key? = null
     private var dragAngle: Double? = null
@@ -73,12 +74,13 @@ class GlassView(
         val cutout = rootWindowInsets?.displayCutout
         top = (cutout?.safeInsetTop ?: 0).toFloat()
         val h = height - top - (cutout?.safeInsetBottom ?: 0)
-        scale = min(width / W, h / (HORIZON_H + ROSE_MIN_H + KEYS_H))
+        scale = min(width / W, h / (HORIZON_MIN_H + ROSE_MIN_H + KEYS_H))
         left = (width - W * scale) / 2
         logicalH = h / scale
-        val room = logicalH - HORIZON_H - KEYS_H - 2 * MARGIN
-        roseScale = min(room / (Rose.TOP + Rose.R), (W / 2 - 8) / Rose.R)
-        roseY = HORIZON_H + MARGIN + Rose.TOP * roseScale + (room - (Rose.TOP + Rose.R) * roseScale) / 2
+        horizon.h = max(HORIZON_MIN_H, HORIZON_SHARE * logicalH)
+        val room = logicalH - horizon.h - KEYS_H - 2 * MARGIN
+        roseScale = min(room / (Rose.TOP + Rose.R), ROSE_MAX_R / Rose.R)
+        roseY = horizon.h + MARGIN + Rose.TOP * roseScale + (room - (Rose.TOP + Rose.R) * roseScale) / 2
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -100,18 +102,19 @@ class GlassView(
         heading(view.att?.turn ?: 0.0, now)
         view.nav?.let(::position)
         canvas.save()
-        canvas.clipRect(0f, 0f, W, HORIZON_H)
+        canvas.clipRect(0f, 0f, W, horizon.h)
         horizon.draw(view, detail)
         if (source.simulated) {
             horizon.note("SIMULATION", 0, right = false)
         } else {
             horizon.note(instrument.gpsNote(view), 0, right = false)
         }
-        horizon.note(instrument.levelText(now), 1, right = false)
+        horizon.note(instrument.levelText(), 1, right = false)
         horizon.note(instrument.headingNote(view), 0, right = true)
         horizon.note(instrument.syncText(), 1, right = true)
         canvas.restore()
         keys()
+        answer(instrument.answer(now))
         val dark = ((1 - instrument.brightness) * 255).toInt()
         if (dark > 0) brush.box(0f, 0f, W, logicalH, Color.argb(dark, 0, 0, 0))
         warn(view.status, source.lost, now) // last, so that alarms are never dimmed
@@ -120,7 +123,7 @@ class GlassView(
     }
 
     private fun heading(turn: Double, now: Double) {
-        brush.box(0f, HORIZON_H, W, logicalH - HORIZON_H, Color.BLACK, back)
+        brush.at(0f, horizon.h) { brush.box(0f, 0f, W, logicalH - horizon.h, Color.BLACK, back) }
         brush.at(roseX, roseY, scale = roseScale) { rose.draw(instrument.shownHeading(now), turn, instrument.bug) }
         val free = instrument.gyro.free
         side(12f, "HDG BUG", threeDigits(instrument.bug) + "°", CYAN)
@@ -137,7 +140,7 @@ class GlassView(
         brush.text(angleText(nav.lon, 3, "EW"), W - 77, y + 46, 17f, Color.WHITE, true)
     }
 
-    private fun side(x: Float, title: String, text: String, color: Int, y: Float = HORIZON_H + 14) {
+    private fun side(x: Float, title: String, text: String, color: Int, y: Float = horizon.h + 14) {
         brush.round(x, y, 130f, 56f, 5f, SIDE)
         brush.text(title, x + 65, y + 15, 14f, GREY)
         brush.text(text, x + 65, y + 38, if (text.length < 6) 24f else 19f, color, true)
@@ -154,6 +157,14 @@ class GlassView(
         }
     }
 
+    /** What a key did, or why it did nothing: large, next to the finger. */
+    private fun answer(text: String) {
+        if (text.isEmpty()) return
+        val y = logicalH - KEYS_H - 54
+        brush.round(40f, y, W - 80, 46f, 6f, AMBER)
+        brush.text(text, W / 2, y + 23, 27f, Color.BLACK, true)
+    }
+
     private fun warn(status: Status, lost: Int, now: Double) {
         val alarms = instrument.state.alarms(lost, now)
         val all = alarms.toMutableSet()
@@ -162,8 +173,9 @@ class GlassView(
         warned = all
         val shown = if (alarms.size > 3) alarms.take(2) + "+ ${alarms.size - 2} MORE FAULTS" else alarms
         for ((i, text) in shown.withIndex()) {
-            brush.box(W / 2 - 130, 310f + 30 * i, 260f, 28f, AMBER)
-            brush.text(text, W / 2, 324f + 30 * i, 18f, Color.BLACK, true)
+            val y = horizon.h - 165 + 30 * i // between the aircraft symbol and the slip ball
+            brush.box(W / 2 - 130, y, 260f, 28f, AMBER)
+            brush.text(text, W / 2, y + 14, 18f, Color.BLACK, true)
         }
     }
 
@@ -227,8 +239,10 @@ class GlassView(
     private companion object {
         const val SIDE = 0xEB080C12.toInt()
         const val GREY = 0xFF9AA3B0.toInt()
-        const val ROSE_MIN_H = 380f
-        const val MARGIN = 10f
+        const val HORIZON_SHARE = 0.6f // of the screen; heading gyro and keys share the rest
+        const val ROSE_MIN_H = 320f
+        const val ROSE_MAX_R = 172f // the boxes at its sides stay free
+        const val MARGIN = 8f
         const val KEYS_PER_ROW = 4
         const val KEY_W = W / KEYS_PER_ROW
         const val KEY_H = 64f
