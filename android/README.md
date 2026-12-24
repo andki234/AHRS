@@ -1,7 +1,8 @@
 # AHRS display for Android
 
 Shows the horizon and the heading gyro of the sensor board on a phone, over Bluetooth or a USB cable.
-**Never a primary flight reference.** Not yet tried in a car or an aircraft.
+**Never a primary flight reference.** Tried over Bluetooth on a Samsung S25+ (Android 17), standing
+still. Not yet tried in a car or an aircraft.
 
 ## Connect
 

@@ -2,7 +2,7 @@
 # ahs: attitude, heading and navigation for an experimental aircraft
 
 An ESP32-S3 board reads a gyro, an accelerometer and a compass, calculates the attitude with a Kalman filter, and sends
-it over USB to an instrument display on a PC.
+it over USB or Bluetooth to an instrument display on a PC, or to an [app on an Android phone](#use-the-android-app).
 
 > **Never use this as a primary flight reference.** It is experimental, not certified, and has not been tested in a
 > car or in flight. Known cases where it can show a wrong horizon are listed under [Known limits](#known-limits).
@@ -20,6 +20,7 @@ it over USB to an instrument display on a PC.
 | Display, alarms, calibration tool | Work |
 | GPS (u-blox NEO-M9N) | Works on the board, standing still. Not tested in motion. `GPS SIM` in the display is invented data |
 | Speed, altitude, position | In the PC display and in the app. Tested standing still only |
+| Android app | Works over Bluetooth on a Samsung S25+ with Android 17, standing still. The cable is not tested with a phone |
 | Test in a car or an aircraft | Not done |
 
 ## Hardware
@@ -28,6 +29,7 @@ it over USB to an instrument display on a PC.
 - Adafruit LSM6DSOX + LIS3MDL board (gyro, accelerometer, compass)
 - SparkFun NEO-M9N GPS board (SMA) with an active GPS antenna. Optional
 - Windows PC with USB
+- Android phone, Android 13 or newer. Optional
 
 | Sensor board | ESP32-S3 |
 |---|---|
@@ -128,6 +130,34 @@ same data and warnings, and have a row of buttons at the bottom. The first pictu
 `NOT PROVED` beside the heading means that the filter has not yet seen enough turns to check the compass. It is normal
 after each start. The heading may be right, but compare it with another source.
 
+## Use the Android app
+
+<img src="docs/images/android_app.png" width="270" alt="The app: a large horizon, below it the heading gyro and eight keys">
+
+*The app with a simulated flight.*
+
+The app shows the horizon, heading, GPS speed, altitude, track and position, with the same warnings as the PC display.
+Everything comes from the board; the phone's own sensors and GPS are not used.
+
+**Install.** On the phone, turn on USB debugging in the developer options. On a Samsung, first turn off *Auto Blocker*
+under Security and privacy. Connect the phone to the PC, answer *Allow* on the phone, and in PowerShell:
+
+```
+cd android
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+.\gradlew assembleDebug
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+The app is called **AHRS** and is found among the phone's apps. Afterwards turn Auto Blocker on and USB debugging off again.
+
+**Start.** Give the board power, turn on Bluetooth, open the app and allow *nearby devices*. It finds the board by itself:
+do not pair. Only one receiver at a time can use Bluetooth, but the PC can be connected by USB meanwhile.
+
+**Keys.** LEVEL, LEVEL CLR and HDG SYNC must be held for one second, so that a touch by mistake changes nothing. The answer
+stands above the keys. These corrections are kept in the phone and are not shared with the PC. All keys, and the
+connection by cable, are described in [android/README.md](android/README.md).
+
 ## Known limits
 
 Without GPS, these can give a wrong horizon **without a warning** (found in the simulator):
@@ -158,6 +188,7 @@ Also:
 | `test\host\run.py` | Unit tests of the C code on the PC, and its packets against the Python code |
 | `sim\run.py --quick` | The filters on simulated flights, some seconds. Read the table: large errors give no exit code |
 | `sim\attack\regress.py` | Failures found earlier |
+| `android\test\run.py` | The app's calculations against the PC display |
 | `tools\lint.py` | C and Python lint; build the firmware first. `--py` checks only Python |
 
 Tests on the board, in the ESP-IDF environment: `python test\target\run.py COM12`. They replace the firmware, so flash
