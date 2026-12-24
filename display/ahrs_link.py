@@ -155,6 +155,8 @@ def find_port():
 class Reader(threading.Thread):
     """Reads the board in the background and reconnects when it disappears."""
 
+    can_send = True
+
     def __init__(self, port, on_packet):
         super().__init__(daemon=True)
         self.port, self.on_packet = port, on_packet

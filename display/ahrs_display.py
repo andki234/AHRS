@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""AHRS display. Usage: .venv/Scripts/python display/ahrs_display.py [COM12] [--gyro] [--gps-sim] [--sim]
+"""AHRS display. Usage: .venv/Scripts/python display/ahrs_display.py [COM12 | BT] [--gyro] [--gps-sim] [--sim]
 
+BT: over Bluetooth instead of the cable.
 Keys: P or LEVEL = present roll and pitch become zero (sensor still, on the table), Shift+P = clear,
 Up/Down = brightness, F = full screen,
 S or right click = settings (display style, brightness, level, heading sync, calibration),
@@ -88,7 +89,7 @@ class Display(QWidget):
         self.settings.setValue("level_pitch", self.state.level[1])
 
     def message(self):
-        """Why LEVEL was refused, for three seconds."""
+        """Why something was refused, for three seconds."""
         return self.note if time.monotonic() - self.note_time < 3 else ""
 
     def level_text(self):
@@ -99,6 +100,9 @@ class Display(QWidget):
         """Open the calibration window. It shares the port with the display, which keeps running."""
         if self.calibration:
             self.calibration.raise_()
+            return
+        if not getattr(self.source, "can_send", True):
+            self.note, self.note_time = "CALIBRATE: USE THE CABLE", time.monotonic()
             return
         session = calibrate.Session(first)
 
@@ -270,7 +274,7 @@ class Display(QWidget):
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("port", nargs="?", help="default: find the board")
+    a.add_argument("port", nargs="?", help="COM port, or BT for Bluetooth; default: find the board on a cable")
     a.add_argument("--sim", action="store_true", help="simulated flight, no hardware")
     a.add_argument("--gps-sim", action="store_true", help="start with the GPS simulator on")
     a.add_argument("--gyro", action="store_true", help="also open the live gyro window")
@@ -293,7 +297,12 @@ def main():
                     f(p)
                 except Exception:  # a fault in one window must not stop the others from getting data
                     traceback.print_exc()
-        source = Reader(args.port, fan_out)
+        if args.port and args.port.upper() == "BT":
+            from ble_reader import BleReader  # only then: the cable works without bleak
+            source = BleReader(fan_out)
+            app.aboutToQuit.connect(source.stop)
+        else:
+            source = Reader(args.port, fan_out)
         if args.gyro:
             windows.append(gyro_live.GyroWindow(store, source))
     windows.append(Display(state, source, sinks))

@@ -63,6 +63,9 @@ python "$env:IDF_PATH\tools\idf.py" -p COM12 flash
 **4. Calibrate**, then **5. start the display.** Only one program can use the port at a time. Later you can also
 start a calibration from the display's settings (right click).
 
+Without the cable: write `BT` instead of `COM12` to start the display over Bluetooth. Power the board from a power bank
+or 5 V USB. It serves one receiver at a time, so not the phone as well. Calibration needs the cable.
+
 ```
 .venv\Scripts\python display\calibrate.py COM12
 .venv\Scripts\python display\ahrs_display.py COM12

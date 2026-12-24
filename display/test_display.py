@@ -11,6 +11,7 @@ import classic_panel
 import pfd_full
 import soft_keys
 from ahrs_link import ATT, GYRO_DPS, HEADER, MAG, RAW, VERSION, Att, Calib, Decoder, Health, Mag, Raw, crc16, heading
+from ble_reader import BleReader
 from gps_sim import ESSP, GpsSim, distance_bearing
 from heading_gyro import HeadingGyro
 from PySide6.QtCore import QPoint, Qt
@@ -70,6 +71,25 @@ class Link(unittest.TestCase):
         d = Decoder()
         list(d.feed(frame(ATT, 65535, ATT_BODY) + frame(ATT, 2, ATT_BODY)))
         self.assertEqual(d.lost, 2)
+
+
+class Bluetooth(unittest.TestCase):
+    def test_packets_across_blocks(self):
+        got = []
+        r = BleReader(got.append)
+        data = frame(ATT, 1, ATT_BODY) + frame(ATT, 2, ATT_BODY)
+        r.data(None, bytearray(data[:70]))
+        r.data(None, bytearray(data[70:]))
+        self.assertEqual((len(got), r.decoder.bad, r.decoder.lost, r.status), (2, 0, 0, "Bluetooth"))
+
+    def test_calibration_needs_the_cable(self):
+        app = QApplication.instance() or QApplication([])
+        d = ahrs_display.Display(State(), BleReader(lambda p: None))
+        d.calibrate("accel")
+        self.assertIsNone(d.calibration)
+        self.assertEqual(d.message(), "CALIBRATE: USE THE CABLE")
+        d.close()
+        app.processEvents()
 
 
 class Board(State):
