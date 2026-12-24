@@ -18,15 +18,19 @@ def check_packets(exe):
     decoder = link.Decoder()
     out = subprocess.run([exe, "frames"], capture_output=True, check=True).stdout
     got = {type(p).__name__: p for p in decoder.feed(out)}
-    if decoder.bad or set(got) != {"Att", "Raw", "Health", "Mag", "Calib"}:
+    if decoder.bad or set(got) != {"Att", "Raw", "Health", "Mag", "Calib", "Gnss", "Nav"}:
         return [f"decoded only {sorted(got)}, {decoder.bad} refused"]
     att, raw, health, mag = got["Att"], got["Raw"], got["Health"], got["Mag"]
+    gnss, nav = got["Gnss"], got["Nav"]
     checks = {
         "Att": (att.t, att.mode, att.roll, att.pitch, att.yaw, att.turn, att.heading_sigma, att.gyro_yaw)
         == (5, 1, 10, -5, 90, 3, 4, 77),
         "Raw": (raw.first, raw.samples) == (7, [(1, 0, 3, 4, 5, -6)]),
         "Health": (health.samples, health.rate_hz, health.restarts, health.vibration_g) == (1000, 417, 3, 0.25),
         "Mag": (mag.ok, mag.calibrated, mag.z) == (1, 1, -0.5),
+        "Gnss": (gnss.usable, gnss.satellites, gnss.lat, gnss.lon, gnss.alt, gnss.sacc, gnss.age)
+        == (1, 21, 58.5, -16.25, 32, 0.25, 0.125),
+        "Nav": (nav.valid, nav.lat, nav.lon, nav.alt, nav.down, nav.sigma) == (1, 58.5, -16.25, 900, -2, 3),
         "Calib": link.pack_calib(got["Calib"]) == link.pack_calib(CALIB),
     }
     sent = link.encode(link.SET_CALIB, link.pack_calib(CALIB))
@@ -45,8 +49,10 @@ def check_engine():
 def main():
     parts = [ROOT / "components" / c for c in ("nav_core", "link", "calib")]
     sources = [*parts[0].glob("*.c"), parts[1] / "link.c", parts[2] / "calib.c",
-               *(ROOT / "test/cases").glob("*.c"), ROOT / "test/host/main.c"]
-    includes = [a for p in (parts[1] / "include", parts[2] / "include", ROOT / "test/cases") for a in ("-I", str(p))]
+               *(ROOT / "test/cases").glob("*.c"), ROOT / "components/gnss_ubx/ubx.c", ROOT / "test/host/main.c"]
+    includes = [a
+                for p in (parts[1] / "include", parts[2] / "include", ROOT / "components/gnss_ubx/include",
+                          ROOT / "test/cases") for a in ("-I", str(p))]
     exe = ROOT / "sim/out/test/host.exe"
     if hostcc.build(exe, [*map(str, sources), *includes]):
         sys.exit("build failed")

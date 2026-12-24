@@ -7,11 +7,15 @@
 
 #include "ahrs_task.h"
 #include "ble_link.h"
+#include "gnss_ubx.h"
 
 static const char *TAG = "main";
 
 #define PIN_SDA 8
 #define PIN_SCL 9
+#define PIN_GNSS_TX 16 // to the receiver's RX
+#define PIN_GNSS_RX 17 // from the receiver's TX
+#define PIN_GNSS_PPS 15
 
 void app_main(void)
 {
@@ -29,9 +33,14 @@ void app_main(void)
     i2c_master_bus_handle_t bus = NULL;
     ESP_ERROR_CHECK(i2c_new_master_bus(&config, &bus));
     // Before the sensor loop, because it takes a while. The attitude does not depend on it
-    const esp_err_t err = ble_link_start();
+    esp_err_t err = ble_link_start();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "no Bluetooth: %s", esp_err_to_name(err));
+    }
+    const gnss_pins_t gnss = {.tx = PIN_GNSS_TX, .rx = PIN_GNSS_RX, .pps = PIN_GNSS_PPS};
+    err = gnss_start(&gnss);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "no GPS: %s", esp_err_to_name(err));
     }
     ESP_ERROR_CHECK(ahrs_task_start(bus));
 }

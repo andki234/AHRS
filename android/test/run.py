@@ -89,6 +89,9 @@ class Board:
         if self.fault != "no mag":
             m = self.field()
             out += self.frame(link.MAG, link._MAG.pack(1, *m, int(self.t % 100 > 5), *m))
+        if rng.random() < 0.2:  # the app reads past these
+            out += self.frame(link.NAV, link._NAV.pack(1, 585000000, 162500000, 900, 30, 40, 0, 3))
+            out += self.frame(link.GNSS, link._GNSS.pack(1, 3, 1, 12, 1, 0, 0, *[0.0] * 8))
         if rng.random() < 0.05:
             a, b, c, d, e, f = self.counts
             out += self.frame(link.HEALTH, link._HEALTH.pack(

@@ -6,7 +6,7 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 
 /** The packets of components/link/include/link.h, in the form of display/ahrs_link.py. */
-const val LINK_VERSION = 6
+const val LINK_VERSION = 7
 private const val HEADER_SIZE = 12
 private const val MAX_FRAME = 1024
 
@@ -127,7 +127,7 @@ class Decoder {
             2 -> raw(b)
             3 -> health(b, t)
             4 -> mag(b)
-            5 -> null
+            5, 6, 7 -> null // calibration, GPS receiver, position
             else -> throw BadPacket("type")
         }
     }

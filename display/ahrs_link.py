@@ -9,9 +9,9 @@ from collections import deque, namedtuple
 import serial
 from serial.tools import list_ports
 
-VERSION = 6
+VERSION = 7
 HEADER = struct.Struct("<BBHQ")
-ATT, RAW, HEALTH, MAG, CALIB, SET_CALIB = 1, 2, 3, 4, 5, 16
+ATT, RAW, HEALTH, MAG, CALIB, GNSS, NAV, SET_CALIB = 1, 2, 3, 4, 5, 6, 7, 16
 Att = namedtuple("Att", "t mode roll pitch yaw turn slip tilt_sigma heading_valid heading_sigma gyro_yaw",
                  defaults=(0.0, 0, 180.0, 0.0))  # gyro_yaw: not corrected by compass or GPS, so it never jumps
 Raw = namedtuple("Raw", "t first samples")
@@ -22,10 +22,15 @@ Health = namedtuple(
 )
 Mag = namedtuple("Mag", "t ok raw_x raw_y raw_z calibrated x y z")
 Calib = namedtuple("Calib", "acc_ok mag_ok acc_offset acc_scale mag_offset mag_matrix")
+# Degrees, m, m/s; track and velocity are relative to true north, unlike the compass
+Gnss = namedtuple("Gnss", "t ok fix_type usable satellites pps lat lon alt north east down hacc vacc sacc age")
+Nav = namedtuple("Nav", "t valid lat lon alt north east down sigma")
 _ATT = struct.Struct("<B6fB2f")
 _HEALTH = struct.Struct("<BB4B6I2f3f2H3If")
 _MAG = struct.Struct("<B3fB3f")
 _CALIB = struct.Struct("<2B18f")
+_GNSS = struct.Struct("<5B2i8f")
+_NAV = struct.Struct("<B2i5f")
 _RAW = struct.Struct("<IB")
 _SAMPLE = struct.Struct("<6h")
 GYRO_DPS = 0.0175
@@ -62,6 +67,14 @@ def finite(values):
     if not all(map(math.isfinite, values)):
         raise ValueError("not finite")
     return values
+
+
+def position(values, i):
+    """The same values, with latitude and longitude at i and i + 1 in degrees."""
+    lat, lon = values[i] / 1e7, values[i + 1] / 1e7
+    if abs(lat) > 90 or abs(lon) > 180:
+        raise ValueError("position out of range")
+    return *values[:i], lat, lon, *values[i + 2:]
 
 
 def cobs_decode(block):
@@ -123,6 +136,10 @@ class Decoder:
             return unpack_calib(body)
         if kind == MAG:
             return Mag(t, *finite(_MAG.unpack(body)))
+        if kind == GNSS:
+            return Gnss(t, *position(finite(_GNSS.unpack(body)), 5))
+        if kind == NAV:
+            return Nav(t, *position(finite(_NAV.unpack(body)), 1))
         if kind == RAW:
             first, n = _RAW.unpack_from(body)
             if len(body) != _RAW.size + n * _SAMPLE.size:

@@ -2,6 +2,7 @@
 """Run: .venv/Scripts/python -m unittest discover -s display"""
 import math
 import struct
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -10,7 +11,25 @@ import ahrs_display
 import classic_panel
 import pfd_full
 import soft_keys
-from ahrs_link import ATT, GYRO_DPS, HEADER, MAG, RAW, VERSION, Att, Calib, Decoder, Health, Mag, Raw, crc16, heading
+from ahrs_link import (
+    ATT,
+    GYRO_DPS,
+    HEADER,
+    MAG,
+    NAV,
+    RAW,
+    VERSION,
+    Att,
+    Calib,
+    Decoder,
+    Gnss,
+    Health,
+    Mag,
+    Nav,
+    Raw,
+    crc16,
+    heading,
+)
 from ble_reader import BleReader
 from gps_sim import ESSP, GpsSim, distance_bearing
 from heading_gyro import HeadingGyro
@@ -450,6 +469,78 @@ class Shown(unittest.TestCase):
         s = Board()
         s.packet(self.att(), 1)
         self.assertEqual(s.view(1)[3:], (None, None))
+
+
+def nav(t, valid=1, north=30.0, east=40.0, down=-2.54, lat=58.0):
+    return Nav(t, valid, lat, 16.0, 304.8, north, east, down, 3.0)
+
+
+class RealGps(unittest.TestCase):
+    def test_values(self):
+        s = Board()
+        s.packet(Att(5, 3, 0, 0, 0, 0, 0), 1)
+        s.packet(nav(5), 1)
+        self.assertAlmostEqual(s.view(1)[3], 50 / 0.514444, 3)
+        self.assertAlmostEqual(s.view(1)[4], 1000)
+        real = s.navigation()
+        self.assertAlmostEqual(real.track, 53.13, 2)
+        self.assertAlmostEqual(real.vs_fpm, 500)
+        s.packet(nav(5.1, north=0.1, east=0), 1.1)
+        self.assertIsNone(real.track)  # standing: the direction means nothing
+
+    def test_old_or_invalid_values_are_not_shown(self):
+        s = Board()
+        s.packet(Att(5, 3, 0, 0, 0, 0, 0), 1)
+        s.packet(nav(5), 1)
+        s.packet(Att(5.6, 3, 0, 0, 0, 0, 0), 1.6)  # attitudes go on, positions do not
+        self.assertEqual(s.view(1.6)[3:], (None, None))
+        s.packet(nav(5.6), 1.6)
+        self.assertIsNotNone(s.view(1.6)[3])
+        s.packet(nav(5.6, valid=0), 1.6)
+        self.assertEqual(s.view(1.6)[3:], (None, None))
+        self.assertIsNone(s.navigation())
+
+    def test_simulator_hides_the_real_one(self):
+        s = Board()
+        s.packet(Att(5, 3, 0, 0, 0, 0, 0), 1)
+        s.packet(nav(5), 1)
+        s.simulate_gps(True)
+        self.assertEqual(s.view(1)[3:], (110, 3000))
+        s.simulate_gps(False)
+        self.assertAlmostEqual(s.view(1)[4], 1000)
+
+    def test_loss_is_told(self):
+        s = Board()
+        s.packet(Att(5, 1, 0, 0, 0, 0, 0), 1)
+        s.packet(Att(5.02, 3, 0, 0, 0, 0, 0), 1.02)
+        self.assertNotIn("GPS LOST", s.alarms(now=1.02))
+        s.packet(Att(5.04, 4, 0, 0, 0, 0, 0), 1.04)
+        self.assertIn("GPS LOST", s.alarms(now=1.04))
+
+    def test_satellites(self):
+        s = Board()
+        s.packet(Att(5, 1, 0, 0, 0, 0, 0), 1)
+        self.assertIsNone(s.satellites())
+        fix = Gnss(5, 1, 0, 0, 4, 0, *[0.0] * 10)
+        s.packet(fix, 1)
+        self.assertEqual(s.satellites(), 4)
+        s.packet(fix._replace(ok=0), 1)
+        self.assertIsNone(s.satellites())
+
+    def test_impossible_position_is_dropped(self):
+        d = Decoder()
+        self.assertEqual(list(d.feed(frame(NAV, 1, struct.pack("<B2i5f", 1, 910000000, 0, 0, 0, 0, 0, 1)))), [])
+        self.assertEqual(d.bad, 1)
+
+    def test_drawing(self):
+        d = ahrs_display.Display(Board(), type("Source", (), {"status": "", "can_send": True})())
+        now = time.monotonic()
+        d.state.packet(Att(5, 3, 0, 0, 0, 0, 0), now)
+        for north in (30.0, 0.0):
+            d.state.packet(nav(5, north=north, east=0), now)
+            for style in ahrs_display.STYLES:
+                d.show_style(style)
+                d.grab()
 
 
 class SimulatedGps(unittest.TestCase):

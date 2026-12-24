@@ -13,7 +13,7 @@ An ESP32-S3 board reads an IMU and a GPS receiver, estimates attitude, heading, 
 | Board | ESP32-S3 DevKit, 32 MB octal flash, 8 MB PSRAM, chip revision v0.1 (read from the board) |
 | Framework | ESP-IDF v6.1.1, target `esp32s3` |
 | IMU | Adafruit LSM6DSOX (gyro + accelerometer) + LIS3MDL (magnetometer) |
-| GPS | u-blox EVK-F10N |
+| GPS | u-blox NEO-M9N on a SparkFun breakout (SMA). It replaced the planned EVK-F10N |
 | Air data | None. Altitude and vertical speed come from GPS/INS |
 | PC link | USB, binary packets |
 | Horizon display | Pitch ladder, roll arc, slip ball, rate of turn, bezel with DIM and PITCH SYNC. No battery symbol |
@@ -39,14 +39,14 @@ An ESP32-S3 board reads an IMU and a GPS receiver, estimates attitude, heading, 
 | I2C data | GPIO8 | SDA |
 | I2C clock | GPIO9 | SCL |
 | IMU data ready | GPIO10 | INT1 (accel/gyro) |
-| GPS to board | GPIO18 (UART1 RX) | EVK pin 3, TXD |
-| Board to GPS | GPIO17 (UART1 TX) | EVK pin 2, RXD |
-| GPS time pulse | GPIO16 | EVK pin 8, TIMEPULSE |
-| GPS ground | GND | EVK pin 1 |
-| GPS power | 5V | EVK pin 14, 5V_IN |
+| GPS to board | GPIO17 (UART1 RX) | TX/SDO |
+| Board to GPS | GPIO16 (UART1 TX) | RX/SDI |
+| GPS time pulse | GPIO15 | PPS |
+| GPS ground | GND | GND |
+| GPS power | 3V3 | 3V3 |
 
 - I2C addresses: LSM6DSOX `0x6A`, LIS3MDL `0x1C`.
-- EVK signals are 3.3 V logic. u-blox specifies a cable of at most 25 cm.
+- The GPS signals are 3.3 V logic. Leave its SPI jumper open, and do not feed its 3V3 pin while its own USB port is connected.
 - These pins avoid the strapping pins (0, 3, 45, 46), native USB (19, 20), UART0 (43, 44) and the flash/PSRAM pins (26 to 37).
 - Do not use GPIO47 and GPIO48 for 3.3 V signals: this board's flash runs at 1.8 V, and these two pins may follow that voltage.
 - The flash is octal, so the build needs `CONFIG_ESPTOOLPY_OCT_FLASH=y` and a 32 MB flash size.
@@ -65,13 +65,13 @@ An ESP32-S3 board reads an IMU and a GPS receiver, estimates attitude, heading, 
 |---|---|
 | `imu_lsm6dsox` | 416 Hz, ±16 g, ±500 °/s, read through the sensor's FIFO |
 | `mag_lis3mdl` | Magnetometer at about 80 Hz |
-| `gnss_ubx` | Configures the EVK, reads UBX NAV-PVT at 5 Hz, uses the time pulse for timing |
+| `gnss_ubx` | Configures the receiver, reads UBX NAV-PVT at 5 Hz, uses the time pulse for timing |
 | `calib` | Offsets, scale, mounting and magnetometer calibration, stored in NVS |
 | `nav_core` | Attitude and navigation filter. Plain C, no ESP-IDF includes |
 | `health` | Sensor checks, filter checks, validity flags |
 | `telemetry` | Packets to the PC, commands from the PC |
 
-**GPS rate.** With L1 and L5 the receiver manages at most 7 Hz, so 5 Hz leaves a margin. The configuration is written to RAM only, so the EVK keeps its stored settings.
+**GPS rate.** The receiver manages 25 Hz, but the filter is made and simulated for 5 Hz. The configuration is written to RAM only, so the receiver keeps its stored settings.
 
 **Filter.** Error-state Kalman filter with 15 states: attitude, velocity, position, gyro bias and accelerometer bias. GPS position and velocity correct it. The magnetometer corrects heading only, so magnetic disturbance cannot tilt the horizon.
 

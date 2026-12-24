@@ -131,6 +131,7 @@ class State {
             epoch++
             recent.clear()
         }
+        if (att?.mode == INS && valid && p.mode != INS) faults["GPS LOST"] = now
         att = p
         attTime = sent
         shown = levelAttitude(p, level)
@@ -263,6 +264,7 @@ class State {
         const val LONG_AGO = -1e9
         const val STALE_S = 0.2
         const val ALIGN = 0
+        const val INS = 3
         val VALID = setOf(1, 3, 4) // without GPS, with GPS, GPS just lost
         const val ALARM_S = 10.0
         const val MAX_VIBRATION_G = 0.3

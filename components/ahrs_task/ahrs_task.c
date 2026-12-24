@@ -16,6 +16,7 @@
 #include "calib.h"
 #include "calib_store.h"
 #include "engine_eskf.h"
+#include "gnss_ubx.h"
 #include "imu_lsm6dsox.h"
 #include "imu_monitor.h"
 #include "link.h"
@@ -33,6 +34,7 @@ static const char *TAG = "ahrs";
 #define TASK_CORE 1 // the system tasks are on core 0
 #define POLL_MS 5
 #define ATT_DIVIDER 8 // 416 Hz / 8 = 52 Hz to the display
+#define NAV_DIVIDER 5 // of the attitudes: 10 Hz
 #define RAD (3.14159265f / 180.0f)
 #define IMU_LOST_US 100000
 #define GYRO_START_MS 80   // the gyro needs 70 ms after power-on
@@ -66,12 +68,17 @@ static void engine_reset(void)
 
 static void send_att(void)
 {
+    static uint32_t s_count;
     ahrs_output_t o = {0};
     s_engine->get(s_state, &o);
     if (s_imu_fail) {
         o.mode = AHRS_FAIL;
+        o.nav_valid = false; // the engine's clock is the IMU, so it does not see its position grow old
     }
     telemetry_att(&o, &s_view);
+    if (++s_count % NAV_DIVIDER == 0) {
+        telemetry_nav(&o);
+    }
 }
 
 // Lying on the ground, so that nobody is using the attitude
@@ -237,6 +244,18 @@ static void poll_mag(int64_t now)
     }
 }
 
+// GPS is optional: without it the attitude goes on, with more doubt
+static void poll_gnss(void)
+{
+    gnss_fix_t f = {0};
+    if (gnss_poll(&f)) {
+        if (!s_imu_fail) { // the engine's clock stands still without the IMU
+            s_engine->gnss(s_state, &f.m);
+        }
+        telemetry_gnss(&f);
+    }
+}
+
 // Storing stops both cores for some ms and restarts alignment, so it is refused unless the board lies still.
 static void set_calibration(const uint8_t *payload, size_t len)
 {
@@ -343,6 +362,7 @@ static void sensor_task(void *arg)
             last_ok = now;
             s_imu_fail = !ok;
         }
+        poll_gnss();
         if (++tick % 2 == 0) {
             poll_mag(now);
             poll_commands();
@@ -356,6 +376,9 @@ static void sensor_task(void *arg)
         if (t1 - last_health >= 1000000) {
             send_health(busy, t1 - last_health, ok);
             telemetry_send(LINK_CALIB, &s_calib, sizeof(s_calib));
+            if (!gnss_answers()) {
+                telemetry_gnss(NULL);
+            }
             log_stack(t1);
             last_health = t1;
             busy = 0;

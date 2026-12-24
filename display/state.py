@@ -5,8 +5,9 @@ import threading
 import time
 from collections import deque
 
-from ahrs_link import GYRO_DPS, Att, Health, Mag, Raw, heading
+from ahrs_link import GYRO_DPS, Att, Gnss, Health, Mag, Nav, Raw, heading
 from compass_check import CompassCheck
+from gps_nav import GpsNav
 from gps_sim import GpsSim, wrap180
 
 STALE_S = 0.2
@@ -23,6 +24,8 @@ GYRO_RANGE = 495.0  # deg/s about each axis; the filter on the board refuses mor
 MAX_RATE = 400.0  # deg/s; warn before the gyro reaches its range
 FAST_SAMPLES = 4  # in a row, 10 ms; a knock is shorter
 AXES = ("PITCH", "ROLL", "YAW")  # sensor axes X right, Y forward, Z up
+NAV_STALE_S = 0.5  # board time; it comes ten times a second
+INS = 3
 LATE_CREEP = 1e-4  # the clocks of the board and the PC differ by less than this
 # Most important first: only the first ones are named when there are many
 PRIORITY = ("HORIZON UNCERTAIN", "SENSOR OVERLOAD", "HIGH VIBRATION", "HEADING UNCERTAIN", "COMPASS DISTURBED",
@@ -61,7 +64,9 @@ class State:
         self.level = (0.0, 0.0)  # roll and pitch the sensor shows when the aircraft is level
         self.recent = deque()  # (t, roll, pitch) of the last second
         self.heading_sync = 0.0  # set by the user: true direction minus compass, degrees
-        self.speed_kt = self.alt_ft = None  # filled by GPS later
+        self.speed_kt = self.alt_ft = None  # made up, by the simulator or the demo
+        self.nav = GpsNav()  # the real ones
+        self.gnss = None  # what the receiver last said
         self.gps = None  # GpsSim while the simulator is on
         self.shown = None  # attitude to show
         self.valid_since = None
@@ -95,6 +100,8 @@ class State:
                     if self.gps:
                         self.gps.restart()
                     self.recent.clear()
+                if self.att and self.att.mode == INS and p.mode in VALID and p.mode != INS:
+                    self.faults["GPS LOST"] = now
                 self.att, self.att_time, self.shown = p, sent, level_attitude(p, self.level)
                 self.recent.append((p.t, p.roll, p.pitch))
                 self.heading_known = self.heading_known or bool(p.heading_valid)
@@ -105,6 +112,10 @@ class State:
                     self.speed_kt, self.alt_ft = self.gps.speed_kt, self.gps.alt_ft
             elif isinstance(p, Raw):
                 self._rates(p.samples, now)
+            elif isinstance(p, Nav):
+                self.nav.update(p)
+            elif isinstance(p, Gnss):
+                self.gnss = p
             elif isinstance(p, Health):
                 if self.health and p.t > self.health.t:
                     self._compare(self.health, p, now)
@@ -219,19 +230,36 @@ class State:
             self.speed_kt, self.alt_ft = (self.gps.speed_kt, self.gps.alt_ft) if on else (None, None)
             self.epoch += 1  # yaw has jumped
 
+    def _navigation(self):
+        fresh = self.att and self.nav.last and abs(self.att.t - self.nav.last.t) < NAV_STALE_S
+        return self.nav if fresh and self.nav.last.valid else None
+
+    def navigation(self):
+        """GpsNav with real position and velocity, or None when they must not be shown."""
+        with self.lock:
+            return self._navigation()
+
+    def satellites(self):
+        """Used by the receiver, or None when it does not answer."""
+        with self.lock:
+            fresh = self.att and self.gnss and self.gnss.ok and abs(self.att.t - self.gnss.t) < 2.5
+            return self.gnss.satellites if fresh else None
+
     def view(self, now=None):
         """(status, attitude, heading, speed, altitude); status is OK, ALIGN, FAIL or NO DATA."""
         now = time.monotonic() if now is None else now
         with self.lock:
             if self.att is None or now - self.att_time > STALE_S:
                 return "NO DATA", None, None, None, None
+            nav = None if self.gps else self._navigation()
+            speed, alt = (nav.speed_kt, nav.alt_ft) if nav else (self.speed_kt, self.alt_ft)
             if self.att.mode == ALIGN:
-                return "ALIGN", None, None, self.speed_kt, self.alt_ft
+                return "ALIGN", None, None, speed, alt
             if self.att.mode not in VALID:
-                return "FAIL", None, None, self.speed_kt, self.alt_ft
+                return "FAIL", None, None, speed, alt
             if self.gps:
-                return "OK", self.shown, self.shown.yaw, self.speed_kt, self.alt_ft
+                return "OK", self.shown, self.shown.yaw, speed, alt
             hdg = self._compass(now)
             if hdg is not None:
                 hdg = (hdg + self.heading_sync) % 360
-            return "OK", self.shown, hdg, self.speed_kt, self.alt_ft
+            return "OK", self.shown, hdg, speed, alt

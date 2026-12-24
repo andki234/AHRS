@@ -19,6 +19,7 @@ void test_link(void);
 void test_calib(void);
 void test_monitor(void);
 void test_heading(void);
+void test_ubx(void);
 
 /** Everything above. */
 void test_all(void);

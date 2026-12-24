@@ -11,6 +11,7 @@ from gps_sim import ESSP, distance_bearing
 from heading_glass import AMBER, CENTER, CYAN, MAGENTA, RED, WHITE, font, three_digits
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPen, QPolygonF
+from state import INS
 
 W, H = 1024, 768
 CX, CY = 460, 268      # aircraft symbol
@@ -51,7 +52,8 @@ def poly(g, *points):
 
 def draw(g, v):
     """v: status, detail, att, hdg (compass), shown (heading gyro), speed, alt, bug, free, notes, clock,
-    calibrated, proved, unusual, gps (simulator or None), demo. The other styles also use level_text, sync_text,
+    calibrated, proved, unusual, gps (GpsNav, GpsSim or None), sim (it is GpsSim),
+    satellites (or None), demo. The other styles also use level_text, sync_text,
     heading_note and gyro (HeadingGyro)."""
     if v.att:
         _horizon(g, v.att.roll, v.att.pitch)
@@ -67,17 +69,18 @@ def draw(g, v):
         _tape_trend(g, 718, v.gps.vs_fpm / 60 * TREND_S * 0.5)
         _vertical_speed(g, v.gps.vs_fpm)
         if not v.unusual:
-            _map(g, v.gps)
-            _position(g, v.gps)
+            _map(g, v.gps, v.sim)
+            _position(g, v)
     g.save()
     g.translate(CX, ROSE_Y)
     g.scale(ROSE_SCALE, ROSE_SCALE)
     heading_glass.draw(g, v.shown, v.att.turn if v.att else 0.0, v.bug, v.free, alpha=165, boxes=not v.unusual,
-                       source="GPS SIM" if v.gps else "MAG", track=v.gps.track if v.gps and v.att else None)
+                       source="GPS SIM" if v.sim else "MAG",
+                       track=v.gps.track if v.sim and v.att else None)  # the real one is true, the rose magnetic
     g.restore()
     _top(g, v)
     if not v.unusual:
-        soft_keys.draw_keys(g, {"FREE": v.free, "GPS SIM": bool(v.gps)}, KEYS, W, KEYS_Y)
+        soft_keys.draw_keys(g, {"FREE": v.free, "GPS SIM": v.sim}, KEYS, W, KEYS_Y)
 
 
 def _horizon(g, roll, pitch):
@@ -221,11 +224,14 @@ def _vertical_speed(g, fpm):
     g.drawText(QRectF(x + 12, y - 12, 57, 24), RIGHT, str(text) if abs(text) >= 100 else "0")
 
 
-def _map(g, gps):
-    """Track up, the aircraft in the middle. No terrain or airspace, only the start airport and the path flown."""
+def _map(g, gps, sim):
+    """Track up, or north up when standing, with the aircraft in the middle.
+
+    No terrain or airspace, only the start airport and the path flown."""
     miles, bearing = distance_bearing(gps.lat, gps.lon, *ESSP[:2])
     reach = next((r for r in RANGES if miles < r * 1.1), RANGES[-1])
     radius = 104
+    up = gps.track or 0.0
     g.save()
     g.setClipRect(MAP, Qt.ClipOperation.IntersectClip)
     g.fillRect(MAP, QColor("#05080c"))
@@ -235,7 +241,7 @@ def _map(g, gps):
     g.drawEllipse(QPointF(0, 0), radius, radius)
 
     def place(distance, direction):
-        a = math.radians(direction - gps.track)
+        a = math.radians(direction - up)
         return QPointF(distance * math.sin(a) * radius / reach, -distance * math.cos(a) * radius / reach)
 
     g.setFont(font(14, True))
@@ -258,9 +264,12 @@ def _map(g, gps):
     g.setPen(QPen(QColor(255, 255, 255, 170), 1.4))
     g.setBrush(Qt.BrushStyle.NoBrush)
     g.drawRect(MAP)
-    for box, text, color in ((QRectF(MAP.right() - 82, MAP.top(), 82, 20), "TRACK UP", WHITE),
+    for box, text, color in ((QRectF(MAP.right() - 82, MAP.top(), 82, 20),
+                              "NORTH UP" if gps.track is None else "TRACK UP", WHITE),
                              (QRectF(MAP.right() - 58, MAP.bottom() - 20, 58, 20), f"{reach} NM", CYAN),
-                             (QRectF(MAP.left(), MAP.bottom() - 20, 76, 20), "SIMULATED", AMBER)):
+                             (QRectF(MAP.left(), MAP.bottom() - 20, 76, 20), "SIMULATED" if sim else "", AMBER)):
+        if not text:
+            continue
         g.setPen(QPen(QColor(255, 255, 255, 170), 1))
         g.setBrush(BOX)
         g.drawRect(box)
@@ -275,15 +284,18 @@ def angle(value, digits, signs):
     return f"{signs[value < 0]}{minutes // 6000:0{digits}d}°{minutes % 6000 / 100:05.2f}'"
 
 
-def _position(g, gps):
+def _position(g, v):
+    gps = v.gps
     miles, bearing = distance_bearing(gps.lat, gps.lon, *ESSP[:2])
     r = QRectF(746, 570, 264, 156)
     g.setPen(QPen(QColor(255, 255, 255, 170), 1.4))
     g.setBrush(QColor(0, 0, 0, 190))
     g.drawRect(r)
-    rows = (("GPS", "SIMULATED", AMBER),
+    source = ("SIMULATED", AMBER) if v.sim else (f"±{gps.sigma:.0f} M   {v.satellites or 0} SAT", GREEN)
+    track = "---" if gps.track is None else three_digits(gps.track) + ("°" if v.sim else "° TRUE")
+    rows = (("GPS", *source),
             ("POS", angle(gps.lat, 2, "NS"), WHITE), ("", angle(gps.lon, 3, "EW"), WHITE),
-            ("TRK", three_digits(gps.track) + "°", MAGENTA),
+            ("TRK", track, MAGENTA),
             ("ESSP", f"{miles:.1f} NM   " + (three_digits(bearing) + "°" if miles >= 0.05 else "---"), MAGENTA))
     for i, (name, text, color) in enumerate(rows):
         y = r.top() + 6 + i * 29
@@ -298,15 +310,18 @@ def _position(g, gps):
 def _top(g, v):
     g.fillRect(QRectF(0, 0, W, TOP), QColor("#000000"))
     g.fillRect(QRectF(0, TOP - 1, W, 1.5), QColor(255, 255, 255, 190))
-    att = {"OK": ("SIMULATED", AMBER) if v.demo else ("ATT DEGRADED", AMBER)}.get(
+    att = {"OK": ("SIMULATED", AMBER) if v.demo else ("ATT OK", GREEN) if v.att and v.att.mode == INS else
+           ("ATT DEGRADED", AMBER)}.get(
         v.status, (v.status, AMBER if v.status == "ALIGN" else RED))
     hdg = ("NO COMPASS", AMBER) if v.hdg is None else ("MAG NOT CAL", AMBER) if not v.calibrated else \
         ("MAG OK", GREEN) if v.proved else ("NOT PROVED", AMBER)
     if v.free:  # the rose shows the gyro, not the compass
         hdg = ("FREE GYRO", AMBER)
-    if v.gps or v.demo:
+    if v.sim or v.demo:
         hdg = ("SIMULATED", AMBER)
-    gps = ("SIMULATED", AMBER) if v.gps or v.demo else ("NO GPS", AMBER) if v.speed is None else ("GPS", GREEN)
+    gps = ("SIMULATED", AMBER) if v.sim or v.demo else \
+        ("OK", GREEN) if v.att and v.att.mode == INS else ("NOT USED", AMBER) if v.speed is not None else \
+        ("NO GPS", AMBER) if v.satellites is None else (f"SEARCHING {v.satellites}", AMBER)
     for i, (name, (text, color)) in enumerate((("ATT", att), ("HDG", hdg), ("GPS", gps))):
         x = i * 190
         g.setPen(GREY)

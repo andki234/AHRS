@@ -9,7 +9,7 @@ it over USB to an instrument display on a PC.
 
 ![The display, flying the built-in simulation](docs/images/display_full.png)
 
-*The display with a simulated flight. Speed and altitude need GPS, which is not connected yet.*
+*The display with a simulated flight. The picture was taken before GPS was connected.*
 
 ## Status
 
@@ -18,14 +18,15 @@ it over USB to an instrument display on a PC.
 | Horizon from gyro and accelerometer | Works on the board, tested on the bench |
 | Heading from gyro and compass | Works on the board, needs calibration where it is mounted |
 | Display, alarms, calibration tool | Work |
-| GPS (u-blox EVK-F10N) | **Not built yet.** The filter handles GPS in the simulator only; `GPS SIM` in the display is invented data |
-| Speed, altitude, position | Need GPS |
+| GPS (u-blox NEO-M9N) | Works on the board, standing still. Not tested in motion. `GPS SIM` in the display is invented data |
+| Speed, altitude, position | In the PC display, not in the app. Tested standing still only |
 | Test in a car or an aircraft | Not done |
 
 ## Hardware
 
 - ESP32-S3 DevKit with 32 MB octal flash
 - Adafruit LSM6DSOX + LIS3MDL board (gyro, accelerometer, compass)
+- SparkFun NEO-M9N GPS board (SMA) with an active GPS antenna. Optional
 - Windows PC with USB
 
 | Sensor board | ESP32-S3 |
@@ -35,8 +36,17 @@ it over USB to an instrument display on a PC.
 | SDA | GPIO8 |
 | SCL | GPIO9 |
 
+| GPS board | ESP32-S3 |
+|---|---|
+| 3V3 | 3V3 |
+| GND | GND |
+| TX/SDO | GPIO17 |
+| RX/SDI | GPIO16 |
+| PPS | GPIO15 |
+
 Mount the sensor with the **Y arrow forward, the X arrow to the right and the parts side up**. Connect the PC to the
-board's native USB port. The planned GPS wiring is in [PLAN.md](PLAN.md).
+board's native USB port. Give the GPS antenna a free view of
+the sky, and keep its magnet away from the compass.
 
 ## Get started
 
@@ -109,6 +119,7 @@ same data and warnings, and have a row of buttons at the bottom. The first pictu
 | `ROLL`, `PITCH` or `YAW TOO FAST` | More than 400°/s about that axis. The gyro can measure 500°/s |
 | `SENSOR OVERLOAD` | A movement was larger than the sensor can measure. Horizon and heading can be wrong for a while: hold still or fly straight and level, and check them |
 | `Board sends version …` | Firmware and display do not belong together. Flash the board again |
+| `GPS LOST` | The filter has had no usable GPS for a second. The horizon gets worse in long turns |
 | `COMPASS LOST` | No compass data for 2 seconds |
 | `COMPASS DISTURBED` | In turns the compass and the gyro differ by more than 12°. Look for loudspeakers, steel, magnets and currents nearby. Goes out after half a turn where they agree |
 | `HEADING UNCERTAIN` | The filter no longer trusts the heading, or the heading shown is more than 15° from the filter's own |
@@ -131,7 +142,9 @@ Also:
   `HEADING UNCERTAIN` catch many such cases but not all. In straight flight, or before the first turn of 60°, a
   disturbed compass is not noticed.
 - After a landing without GPS the horizon can be up to about 2.5° off for some minutes.
-- GPS velocity that arrives 0.5 s late gives a wrong horizon. This must be measured when GPS is connected.
+- GPS velocity that arrives 0.5 s late without the filter knowing gives a wrong horizon. The age is therefore measured
+  with the time pulse: 51 to 66 ms on the bench.
+- The track (`TRK`) is relative to true north, the heading to magnetic north.
 
 ## Test
 
@@ -154,6 +167,7 @@ the main project again afterwards.
 | `components/ahrs_task/` | Sensor loop, fault handling, packets to the PC |
 | `components/nav_core/` | The filters, in plain C. The board runs `engine_eskf*.c`; the others are for comparison |
 | `components/imu_lsm6dsox/`, `mag_lis3mdl/` | Sensor drivers |
+| `components/gnss_ubx/` | GPS receiver: set-up, messages, time pulse |
 | `components/calib/`, `link/` | Calibration storage, USB packets |
 | `display/` | PC display, calibration tool, packet decoder |
 | `sim/` | Flight simulator, attack tests, comparison with PX4, ArduPilot and VQF |
@@ -166,7 +180,7 @@ the main project again afterwards.
 
 - [Technical description, Word](docs/AHRS_Technical_Description.docx) and [PDF](docs/AHRS_Technical_Description.pdf): how
   it works, test results and limits
-- [PLAN.md](PLAN.md): the original plan, GPS wiring and milestones
+- [PLAN.md](PLAN.md): the original plan and milestones
 - [sim/README.md](sim/README.md): the simulator and how to read its results
 - [CLAUDE.md](CLAUDE.md): coding rules
 

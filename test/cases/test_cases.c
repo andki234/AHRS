@@ -21,4 +21,5 @@ void test_all(void)
     test_calib();
     test_monitor();
     test_heading();
+    test_ubx();
 }

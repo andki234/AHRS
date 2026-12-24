@@ -46,6 +46,34 @@ void telemetry_att(const ahrs_output_t *o, const ahrs_view_t *v)
     telemetry_send(LINK_ATT, &p, sizeof(p));
 }
 
+void telemetry_nav(const ahrs_output_t *o)
+{
+    link_nav_t p = {0};
+    if (o->nav_valid && isfinite(o->lat_deg + o->lon_deg) && fabs(o->lat_deg) <= 90.0 && fabs(o->lon_deg) <= 180.0 &&
+        isfinite(o->alt_m + o->vel_ned[0] + o->vel_ned[1] + o->vel_ned[2] + o->pos_sigma_m)) {
+        p.valid = 1;
+        p.lat_e7 = (int32_t)lround(o->lat_deg * 1e7);
+        p.lon_e7 = (int32_t)lround(o->lon_deg * 1e7);
+        p.alt_m = o->alt_m;
+        memcpy(p.vel_ned, o->vel_ned, sizeof(p.vel_ned));
+        p.pos_sigma_m = o->pos_sigma_m;
+    }
+    telemetry_send(LINK_NAV, &p, sizeof(p));
+}
+
+void telemetry_gnss(const gnss_fix_t *f)
+{
+    link_gnss_t p = {0};
+    if (f != NULL) {
+        p = (link_gnss_t){.ok = 1, .fix_type = f->pvt.fix_type, .usable = f->m.valid, .satellites = f->pvt.satellites,
+                          .pps = f->pps, .lat_e7 = f->pvt.lat_e7, .lon_e7 = f->pvt.lon_e7, .alt_m = f->pvt.alt_m,
+                          .hacc_m = f->pvt.hacc_m, .vacc_m = f->pvt.vacc_m, .sacc_mps = f->pvt.sacc_mps,
+                          .age_s = f->m.age_s};
+        memcpy(p.vel_ned, f->pvt.vel_ned, sizeof(p.vel_ned));
+    }
+    telemetry_send(LINK_GNSS, &p, sizeof(p));
+}
+
 void telemetry_raw(const imu_sample_t *s, int n, uint32_t first)
 {
     for (int i = 0; i < n; i += LINK_RAW_MAX) {

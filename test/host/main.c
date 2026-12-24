@@ -33,9 +33,14 @@ static bool frames(void)
     const link_health_t health = {.imu_ok = 1, .samples = 1000, .rate_hz = 417.0f, .temp_c = 25.0f, .restarts = 3,
                                   .vibration_g = 0.25f};
     const link_mag_t mag = {1, {0.1f, 0.0f, -0.4f}, 1, {0.2f, 0.0f, -0.5f}};
+    const link_gnss_t gnss = {.ok = 1, .fix_type = 3, .usable = 1, .satellites = 21, .pps = 1, .lat_e7 = 585000000,
+                              .lon_e7 = -162500000, .alt_m = 32.0f, .hacc_m = 3.0f, .vacc_m = 4.0f, .sacc_mps = 0.25f,
+                              .age_s = 0.125f};
+    const link_nav_t nav = {1, 585000000, -162500000, 900.0f, {40.0f, 30.0f, -2.0f}, 3.0f};
     return put(LINK_ATT, &att, sizeof(att)) && put(LINK_RAW, &raw, offsetof(link_raw_t, s) + sizeof(raw.s[0])) &&
            put(LINK_HEALTH, &health, sizeof(health)) && put(LINK_MAG, &mag, sizeof(mag)) &&
-           put(LINK_CALIB, &CALIB, sizeof(CALIB));
+           put(LINK_CALIB, &CALIB, sizeof(CALIB)) && put(LINK_GNSS, &gnss, sizeof(gnss)) &&
+           put(LINK_NAV, &nav, sizeof(nav));
 }
 
 static bool calib(void)

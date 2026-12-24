@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define LINK_VERSION 6
+#define LINK_VERSION 7
 #define LINK_MAX_PAYLOAD 200
 #define LINK_MAX_FRAME (LINK_MAX_PAYLOAD + 12 + 2 + 3)
 
@@ -22,6 +22,8 @@ typedef enum {
     LINK_HEALTH = 3,
     LINK_MAG = 4,
     LINK_CALIB = 5,      // calib_t in use, once a second and after a change
+    LINK_GNSS = 6,       // every fix, and once a second while the receiver is silent
+    LINK_NAV = 7,        // about 10 Hz
     LINK_SET_CALIB = 16, // from the PC: calib_t to use and store
 } link_type_t;
 
@@ -71,6 +73,29 @@ typedef struct __attribute__((packed)) {
     uint8_t calibrated;
     float field[3]; // gauss, after calibration; same as raw without one
 } link_mag_t;
+
+// What the receiver says
+typedef struct __attribute__((packed)) {
+    uint8_t ok;       // 0: receiver not answering, the rest is not valid
+    uint8_t fix_type; // 3: 3D
+    uint8_t usable;   // good enough for the filter to look at
+    uint8_t satellites;
+    uint8_t pps;            // the age is measured with the time pulse, not assumed
+    int32_t lat_e7, lon_e7; // 1e-7 degrees
+    float alt_m;            // above mean sea level
+    float vel_ned[3];       // m/s
+    float hacc_m, vacc_m, sacc_mps;
+    float age_s; // from the measurement until the filter got it
+} link_gnss_t;
+
+// What the filter makes of it
+typedef struct __attribute__((packed)) {
+    uint8_t valid; // 0: the rest must not be shown
+    int32_t lat_e7, lon_e7;
+    float alt_m;
+    float vel_ned[3]; // m/s, true north
+    float pos_sigma_m;
+} link_nav_t;
 
 /** CRC-16/CCITT-FALSE. */
 uint16_t link_crc16(const uint8_t *data, size_t len);

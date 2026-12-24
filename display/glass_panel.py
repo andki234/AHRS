@@ -36,7 +36,7 @@ def draw(g, v):
     _heading_tape(g, v)
     g.setFont(font(11, True))
     g.setPen(AMBER)
-    if v.gps:
+    if v.sim:
         g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "GPS SIMULATION: NOT REAL HEADING")
     elif att and not gps:
         g.drawText(QRectF(70, 48, 240, 16), Qt.AlignmentFlag.AlignLeft, "NO GPS: ATT DEGRADED IN TURNS")
@@ -53,7 +53,7 @@ def _heading_rose(g, v):
     g.save()
     g.translate(W / 2, H + 222)
     heading_glass.draw(g, v.shown, v.att.turn if v.att else 0.0, v.bug, v.free,
-                       source="GPS SIM" if v.gps else "MAG")
+                       source="GPS SIM" if v.sim else "MAG")
     g.restore()
 
 

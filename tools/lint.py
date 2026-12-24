@@ -63,7 +63,7 @@ def lint_c(files):
               *(a for d in system for a in ("-isystem", d))]
     firmware = firmware_flags()
     plain = [f"-I{ROOT / d}" for d in ("components/nav_core/include", "components/link/include",
-                                       "components/calib/include", "sim", "test/cases")]
+                                       "components/calib/include", "components/gnss_ubx/include", "sim", "test/cases")]
 
     root = "/".join(re.escape(p) for p in ROOT.parts[1:]).replace("/", r"[/\\]")
     ours = root + r"[/\\](components|main|sim|test[/\\](cases|host|target[/\\]main))[/\\]"

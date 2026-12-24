@@ -223,17 +223,19 @@ class Display(QWidget):
     def view(self):
         """Everything that a style needs for one picture."""
         status, att, hdg, speed, alt = self.state.view()
-        gps = self.state.gps
+        sim = bool(self.state.gps)
+        gps = self.state.gps or self.state.navigation()
         detail = {"ALIGN": "Keep the sensor still", "FAIL": "Sensor not answering"}.get(status, self.source.status)
         level, sync = self.level_text(), self.sync_text()
-        mode = "SIMULATION" if self.simulated else "GPS SIMULATION" if gps else ""
+        mode = "SIMULATION" if self.simulated else "GPS SIMULATION" if sim else ""
         return SimpleNamespace(
             status=status, detail=detail, att=att, hdg=hdg, speed=speed, alt=alt, bug=self.bug, gyro=self.gyro,
             shown=self.gyro.heading(att.gyro_yaw if att else None, self.state.epoch, hdg), free=self.gyro.free,
             level_text=level, sync_text=sync, heading_note=self.heading_note(hdg),
             notes=[text for text in (mode, level, sync) if text], clock=time.strftime("%H:%M:%S"),
             calibrated=self.state.mag_calibrated, proved=self.state.heading_proved(),
-            unusual=bool(att) and pfd_full.unusual(att.roll, att.pitch), gps=gps, demo=self.simulated)
+            unusual=bool(att) and pfd_full.unusual(att.roll, att.pitch), gps=gps, sim=sim, demo=self.simulated,
+            satellites=self.state.satellites())
 
     def paintEvent(self, _):
         v = self.view()
@@ -249,7 +251,7 @@ class Display(QWidget):
         {"full": pfd_full, "glass": glass_panel, "classic": classic_panel}[self.gyro_style].draw(g, v)
         g.setClipping(False)
         if self.gyro_style != "full":  # the full screen draws its own keys
-            draw_keys(g, {"FREE": v.free, "GPS SIM": bool(v.gps)}, KEYS[self.gyro_style], w, h - KEYS_H)
+            draw_keys(g, {"FREE": v.free, "GPS SIM": v.sim}, KEYS[self.gyro_style], w, h - KEYS_H)
         if self.brightness < 1.0:
             g.fillRect(QRectF(0, 0, w, h), QColor(0, 0, 0, int(255 * (1 - self.brightness))))
         self.warn(g, v.status, w)  # last, so that alarms are never dimmed

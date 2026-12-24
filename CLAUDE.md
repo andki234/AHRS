@@ -1,7 +1,7 @@
 # CLAUDE.md: ahs
 
 AHRS/INS for an experimental aircraft. **Never a primary flight reference.**
-Hardware: ESP32-S3 DevKit, Adafruit LSM6DSOX + LIS3MDL board, display program on a PC over USB. GPS (u-blox EVK-F10N) comes next.
+Hardware: ESP32-S3 DevKit, Adafruit LSM6DSOX + LIS3MDL board, display program on a PC over USB. GPS: SparkFun NEO-M9N board.
 
 - Plan, wiring and milestones: [PLAN.md](PLAN.md). Simulator and how to read its results: [sim/README.md](sim/README.md).
 - Check the data sheets before making hardware claims; quote pin numbers and values from them.

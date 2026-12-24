@@ -236,7 +236,7 @@ def _texts(g, v):
         g.setFont(font(24 if value is None else 34, True))
         g.drawText(QRectF(100, y + 26, 200, 54), CENTER, "NO GPS" if value is None else f"{value:.0f}")
     notes = ["SIMULATION" if v.demo else
-             "GPS SIMULATION: NOT REAL HEADING" if v.gps else
+             "GPS SIMULATION: NOT REAL HEADING" if v.sim else
              "NO GPS: ATT DEGRADED IN TURNS" if v.att and v.speed is None else "",
              v.heading_note, v.sync_text, v.level_text, "FREE GYRO" if v.free else ""]
     g.setPen(AMBER)
