@@ -292,6 +292,38 @@ class Shown(unittest.TestCase):
             window.close()
             self.assertEqual((sinks, d.calibration), ([s.packet], None))
 
+    @staticmethod
+    def turned(s, error, start=0.0, seconds=60, rate=6.0, calibrated=1):
+        """Turn level at a steady rate. error(heading) is what the compass shows wrong."""
+        for i in range(int(seconds * 50)):
+            now = start + i / 50
+            yaw = rate * now % 360
+            shown = math.radians(yaw + error(yaw))
+            s.packet(Att(now, 1, 0, 0, yaw, rate, 0, 0.5, 1, 5.0), now)
+            s.packet(Mag(now, 1, 0, 0, 0, calibrated, -0.15 * math.sin(shown), 0.15 * math.cos(shown), -0.43), now)
+        return start + seconds
+
+    def test_compass_turns_with_the_gyro(self):
+        def steel(yaw):
+            return 9 * math.sin(math.radians(yaw))
+        s = State()
+        now = self.turned(s, lambda yaw: 20)  # a fixed difference is only where the gyro started
+        self.assertNotIn("COMPASS DISTURBED", s.alarms(now=now))
+        s = State()
+        now = self.turned(s, lambda yaw: 3 * math.sin(math.radians(yaw)))  # a usable compass
+        self.assertNotIn("COMPASS DISTURBED", s.alarms(now=now))
+        s = State()
+        now = self.turned(s, steel)
+        self.assertIn("COMPASS DISTURBED", s.alarms(now=now))
+        self.assertFalse(s.heading_proved())
+        now = self.turned(s, lambda yaw: 0, now, 150, rate=0.0)  # flying straight proves nothing
+        self.assertIn("COMPASS DISTURBED", s.alarms(now=now))
+        now = self.turned(s, lambda yaw: 0, now, 180)  # good turns do
+        self.assertNotIn("COMPASS DISTURBED", s.alarms(now=now))
+        s = State()
+        now = self.turned(s, steel, calibrated=0)  # HDG NOT CALIBRATED says it already
+        self.assertNotIn("COMPASS DISTURBED", s.alarms(now=now))
+
     def test_unusual_attitude(self):
         for roll, pitch in ((0, 31), (0, -21), (66, 0), (-66, 0)):
             self.assertTrue(pfd_full.unusual(roll, pitch))

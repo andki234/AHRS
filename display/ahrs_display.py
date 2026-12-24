@@ -22,6 +22,7 @@ import classic_panel
 import heading_glass
 import pfd_full
 from ahrs_link import Att, Health, Mag, Reader, heading
+from compass_check import CompassCheck
 from gps_sim import GpsSim
 from heading_gyro import HeadingGyro
 from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, QTimer
@@ -101,6 +102,7 @@ class State:
         self.mag_calibrated = False
         self.epoch = 0  # changes whenever gyro yaw starts again
         self.offset = None  # magnetic heading minus gyro yaw
+        self.check = CompassCheck()
         self.level = (0.0, 0.0)  # roll and pitch the sensor shows when the aircraft is level
         self.recent = deque()  # (t, roll, pitch) of the last second
         self.heading_sync = 0.0  # set by the user: true direction minus compass, degrees
@@ -122,6 +124,7 @@ class State:
                     self.valid_since = now
                 if p.mode not in VALID or (self.att and p.t < self.att.t):
                     self.offset = None
+                    self.check.restart()
                     self.heading_known = False
                     self.epoch += 1
                     if self.gps:
@@ -148,6 +151,7 @@ class State:
                     diff = h - self.att.yaw
                     self.offset = diff if self.offset is None else self.offset + wrap180(diff - self.offset) / 160
                     self.mag_time, self.mag_calibrated = now, bool(p.calibrated)
+                    self.check.add(now, self.att.roll, self.att.pitch, self.att.yaw, self.offset)
 
     def _compare(self, old, new, now):
         """The board counts faults; a count that rises is a new fault."""
@@ -164,7 +168,7 @@ class State:
     def heading_proved(self):
         """The filter trusts its heading, and the compass heading on the screen agrees with it."""
         with self.lock:
-            return bool(self.att and self.att.heading_valid) and self._heading_agrees()
+            return bool(self.att and self.att.heading_valid) and self._heading_agrees() and not self.check.disturbed
 
     def alarms(self, link_lost=0, now=None):
         """Texts to warn with. link_lost: packets lost or damaged on the way from the board so far."""
@@ -182,6 +186,8 @@ class State:
                 return out  # the horizon itself shows that it is gone
             if now - max(self.mag_time, self.valid_since) > 2.0:
                 out.append("COMPASS LOST")
+            elif self.check.disturbed and self.mag_calibrated:
+                out.append("COMPASS DISTURBED")
             if self.att.tilt_sigma > MAX_DOUBT_DEG:
                 out.append("HORIZON UNCERTAIN")
             if self.health and self.health.vibration_g > MAX_VIBRATION_G:
