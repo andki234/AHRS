@@ -172,7 +172,7 @@ static void free_frame_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], c
         yaw_adopt(s, a, sig, vnow, pnow, m->pos_sigma_m);
         return;
     }
-    s->track_t = speed > 25.0f ? s->track_t + interval : 0.0f;
+    s->track_t = speed > ALIGN_MPS ? s->track_t + interval : 0.0f;
     if (s->track_t > 15.0f) {
         // Flying straight, no acceleration to compare: take the track, with the doubt that wind gives
         const float ub = atan2f(s->C[1][0], s->C[0][0]);
@@ -303,7 +303,7 @@ static void aided_gps(eskf_t *s, const ahrs_gnss_t *m, const float vi[3], const 
     }
 
     const float vh = sqrtf(sq(s->v[0]) + sq(s->v[1]));
-    if (vh > 20.0f && s->P[WND][WND] < sq(6.0f)) {
+    if (vh > FLYING_MPS && s->P[WND][WND] < sq(6.0f)) {
         const float va = sqrtf(sq(s->v[0] - s->wind[0]) + sq(s->v[1] - s->wind[1]));
         s->vcruise = s->vcruise_ok ? s->vcruise + 0.004f * (va - s->vcruise) : va;
         s->vcruise_ok = true;

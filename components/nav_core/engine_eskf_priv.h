@@ -44,6 +44,17 @@ enum { PHI = 0, VEL = 3, POS = 6, BG = 9, BA = 12, WND = 15, DEC = 17, TC = 18, 
 #define COAST_S 30.5f                // 30 s, plus the time in which the next fix was due
 #define GNSS_FRESH_S 1.0f
 
+// ---- Speed range of the aeroplane, m/s: flies at 50 to 300 km/h ----
+// Between the first two it stays what it was. To take rolling for flying costs little, because the rule for the air
+// allows more; to take flying for rolling turns the heading into the wind.
+#define FLYING_MPS 12.0f
+#define ROLLING_MPS 6.0f
+#define FLYING_UNSURE_MPS 24.0f      // by our own velocity when that is uncertain
+#define ALIGN_MPS 13.0f              // for alignment in motion and for a first azimuth from the track
+#define USUAL_MPS 48.0f              // before GPS has shown the usual airspeed
+#define USUAL_SIGMA 20.0f            // covers the whole range
+#define USUAL_TAU 300.0f             // s without GPS after which the usual airspeed is mostly forgotten
+
 // ---- Limits for the output ----
 #define TILT_FAIL_DEG 8.0f           // sigma; above this the attitude is not shown
 #define TILT_OK_DEG 5.0f             // sigma to show it again

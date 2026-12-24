@@ -296,7 +296,7 @@ void eskf_rest_check(eskf_t *s, const float g[3], const float a[3], float dt)
 // track, with the doubt that wind causes. The result stays hidden (ALIGN) until GPS has confirmed it.
 void eskf_motion_align(eskf_t *s)
 {
-    if (eskf_gps_speed(s) < 20.0f) {
+    if (eskf_gps_speed(s) < ALIGN_MPS) {
         s->mo_on = false;
         return;
     }
@@ -321,7 +321,7 @@ void eskf_motion_align(eskf_t *s)
     s->mo_on = false;
     const float an[2] = {(v2[0] - v1[0]) / T, (v2[1] - v1[1]) / T};
     const float vh2 = sq(v2[0]) + sq(v2[1]);
-    if (w2 > sq(5.0f * DEG) || vh2 < 225.0f) { // attitude changed too much for one mean value
+    if (w2 > sq(5.0f * DEG) || vh2 < sq(ALIGN_MPS)) { // attitude changed too much for one mean value
         return;
     }
     const float track = atan2f(v1[1] + v2[1], v1[0] + v2[0]);
