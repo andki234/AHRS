@@ -60,7 +60,8 @@ python -m venv .venv
 python "$env:IDF_PATH\tools\idf.py" -p COM12 flash
 ```
 
-**4. Calibrate**, then **5. start the display.** Only one program can use the port at a time.
+**4. Calibrate**, then **5. start the display.** Only one program can use the port at a time. Later you can also
+start a calibration from the display's settings (right click).
 
 ```
 .venv\Scripts\python display\calibrate.py COM12
@@ -84,7 +85,7 @@ same data and warnings, and have a row of buttons at the bottom. The first pictu
 | Key | Does |
 |---|---|
 | `P` or LEVEL | Present roll and pitch become zero (sensor still, aircraft level). `Shift+P` clears it |
-| `S` or right click | Settings: display style, brightness, level, heading sync |
+| `S` or right click | Settings: display style, brightness, level, heading sync, calibration |
 | `H` | Heading bug to the present heading |
 | `G`, `C` | Heading gyro free or slaved; set the free gyro to the compass |
 | `M` or GPS SIM | GPS simulator on or off |

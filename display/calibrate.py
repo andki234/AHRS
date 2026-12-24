@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Guided calibration of accelerometer and compass. Close the other AHRS windows first.
+"""Guided calibration of accelerometer and compass. Also in the settings of the display.
+Started from here it needs the port for itself: close the other AHRS windows first.
 Usage: .venv/Scripts/python display/calibrate.py [COM12]"""
 import argparse
 import math
@@ -33,7 +34,8 @@ IDENTITY = [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0]
 class Session:
     """The steps, without any screen. Fed from the reader thread."""
 
-    def __init__(self):
+    def __init__(self, first="accel"):
+        self.first = first  # "mag" = compass only
         self.lock = threading.RLock()
         self.board = None  # calibration the board reports
         self.last_data = -1e9
@@ -41,7 +43,7 @@ class Session:
 
     def restart(self):
         with self.lock:
-            self.step = "accel"
+            self.step = self.first
             self.window, self.held = [], []
             self.live = "Waiting for the sensor"
             self.hold = 0.0  # 0 to 1
@@ -162,9 +164,9 @@ class Session:
 
 
 class Window(QWidget):
-    def __init__(self, session, reader):
+    def __init__(self, session, reader, on_close=None):
         super().__init__()
-        self.s, self.reader = session, reader
+        self.s, self.reader, self.on_close = session, reader, on_close
         self.sent = self.sent_at = None
         self.setWindowTitle("AHRS calibration")
         self.resize(720, 560)
@@ -196,6 +198,12 @@ class Window(QWidget):
         self.timer = QTimer(self, timeout=self.refresh)
         self.timer.start(100)
         self.refresh()
+
+    def closeEvent(self, e):
+        self.timer.stop()
+        if self.on_close:
+            self.on_close()
+        super().closeEvent(e)
 
     def on_skip(self):
         with self.s.lock:
@@ -274,6 +282,9 @@ class Window(QWidget):
         self.detail.setText("\n".join(lines))
         if self.sent and board == self.sent:
             self.what.setText("Saved on the board")
+            old = [name for name, new in (("level", s.accel), ("heading sync", s.mag)) if new]
+            self.detail.setText("\n".join([*lines, "", f"Check {' and '.join(old)} in the display settings: "
+                                           "an old correction does not fit the new calibration."]))
         elif self.sent and time.monotonic() - self.sent_at > 3:
             self.what.setText("NOT saved")
             self.note.setText("⚠ The board refused the values or did not answer.")

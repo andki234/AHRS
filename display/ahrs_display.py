@@ -3,7 +3,8 @@
 
 Keys: P or LEVEL = present roll and pitch become zero (sensor still, on the table), Shift+P = clear,
 Up/Down = brightness, F = full screen,
-S or right click = settings (display style, brightness, level, heading sync), H = heading bug to present heading,
+S or right click = settings (display style, brightness, level, heading sync, calibration),
+H = heading bug to present heading,
 M = GPS simulator on/off (starts over ESSP, steered by tilting the sensor),
 G = heading gyro FREE/SLAVED, C (or the classic PUSH knob) = set the free gyro to the compass.
 Mouse wheel: turns the card in FREE, otherwise moves the heading bug.
@@ -16,6 +17,7 @@ import time
 from collections import deque
 from types import SimpleNamespace
 
+import calibrate
 import classic_panel
 import heading_glass
 import pfd_full
@@ -276,10 +278,15 @@ class Settings(QDialog):
         here, hclear = QPushButton("Sensor points this way now"), QPushButton("Clear")
         here.clicked.connect(lambda: (display.sync_heading(self.points.value()), self.show_sync()))
         hclear.clicked.connect(lambda: (display.sync_heading(None), self.show_sync()))
+        compass, both = QPushButton("Calibrate compass"), QPushButton("Calibrate accelerometer and compass")
+        for button, first in ((compass, "mag"), (both, "accel")):
+            button.setEnabled(not isinstance(display.source, Simulator))
+            button.clicked.connect(lambda _, first=first: (self.accept(), display.calibrate(first)))
         form = QFormLayout(self)
         for name, w in (("Display style", self.style_box), ("", self.free), ("GPS", self.gps),
                         ("Brightness", self.light), ("Level", self.sync), ("", level), ("", clear),
-                        ("Heading sync", self.hsync), ("Direction", self.points), ("", here), ("", hclear)):
+                        ("Heading sync", self.hsync), ("Direction", self.points), ("", here), ("", hclear),
+                        ("Calibration", compass), ("", both)):
             form.addRow(name, w)
         self.show_sync()
 
@@ -292,9 +299,11 @@ class Settings(QDialog):
 
 
 class Display(QWidget):
-    def __init__(self, state, source):
+    def __init__(self, state, source, sinks=()):
         super().__init__()
         self.state, self.source = state, source
+        self.sinks = sinks  # list of functions that get every packet from the board
+        self.calibration = None
         self.settings = QSettings("ahs", "display")
         state.level = (float(self.settings.value("level_roll", 0.0)), float(self.settings.value("level_pitch", 0.0)))
         self.note, self.note_time = "", -1e9
@@ -344,6 +353,25 @@ class Display(QWidget):
     def level_text(self):
         roll, pitch = self.state.level
         return self.message() or (f"LEVEL {roll:+.0f}°/{pitch:+.0f}°" if max(abs(roll), abs(pitch)) > 0.05 else "")
+
+    def calibrate(self, first):
+        """Open the calibration window. It shares the port with the display, which keeps running."""
+        if self.calibration:
+            self.calibration.raise_()
+            return
+        session = calibrate.Session(first)
+
+        def closed():
+            self.sinks.remove(session.packet)
+            self.calibration = None
+        self.sinks.append(session.packet)
+        self.calibration = calibrate.Window(session, self.source, closed)
+        self.calibration.show()
+
+    def closeEvent(self, e):
+        if self.calibration:
+            self.calibration.close()
+        super().closeEvent(e)
 
     def sync_text(self):
         return f"HDG SYNC {self.state.heading_sync:+.0f}°" if abs(self.state.heading_sync) > 0.05 else ""
@@ -770,12 +798,12 @@ def main():
         source = Simulator(state)
     else:
         def fan_out(p):
-            for f in sinks:
+            for f in tuple(sinks):  # the calibration window comes and goes
                 f(p)
         source = Reader(args.port, fan_out)
         if args.gyro:
             windows.append(gyro_live.GyroWindow(store, source))
-    windows.append(Display(state, source))
+    windows.append(Display(state, source, sinks))
     if args.style:
         windows[-1].show_style(args.style)
     if args.sim:

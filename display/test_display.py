@@ -11,13 +11,13 @@ import ahrs_display
 import classic_panel
 import pfd_full
 from ahrs_display import State, level_attitude
-from ahrs_link import ATT, HEADER, MAG, RAW, VERSION, Att, Decoder, Health, Mag, Raw, crc16, heading
+from ahrs_link import ATT, HEADER, MAG, RAW, VERSION, Att, Calib, Decoder, Health, Mag, Raw, crc16, heading
 from gps_sim import ESSP, GpsSim, distance_bearing
 from heading_gyro import HeadingGyro
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 
 def frame(kind, seq, body):
@@ -263,6 +263,34 @@ class Shown(unittest.TestCase):
                     self.assertTrue(s.gps)
                     click("GPS SIM")
                     self.assertFalse(s.gps)
+
+    def test_calibration_from_the_display(self):
+        QApplication.instance() or QApplication([])
+        store = SimpleNamespace(value=lambda k, default: default, setValue=lambda k, v: None)
+        board = Calib(1, 1, [0.01] * 3, [1.0] * 3, [0.1] * 3, [1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0])
+        with mock.patch.object(ahrs_display, "QSettings", return_value=store):
+            s = State()
+            sinks = [s.packet]
+            d = ahrs_display.Display(s, SimpleNamespace(status="", outbox=[]), sinks)
+            dialog = ahrs_display.Settings(d)
+            next(b for b in dialog.findChildren(QPushButton) if b.text() == "Calibrate compass").click()
+            window = d.calibration
+            self.assertEqual(window.s.step, "mag")
+            for f in tuple(sinks):
+                f(board)
+            self.assertEqual(window.s.board, board)  # it hears the board
+            d.calibrate("accel")
+            self.assertIs(d.calibration, window)  # only one at a time
+            window.s.mag, window.s.spread, window.s.step = ([0.2] * 3, board.mag_matrix), 0.01, "done"
+            window.on_save()
+            self.assertEqual(len(d.source.outbox), 1)
+            self.assertEqual(window.sent.acc_offset, window.s.result().acc_offset)
+            self.assertAlmostEqual(window.sent.acc_offset[0], 0.01, places=6)  # the skipped part is kept
+            window.s.board = window.sent
+            window.refresh()
+            self.assertIn("heading sync", window.detail.text())
+            window.close()
+            self.assertEqual((sinks, d.calibration), ([s.packet], None))
 
     def test_unusual_attitude(self):
         for roll, pitch in ((0, 31), (0, -21), (66, 0), (-66, 0)):
