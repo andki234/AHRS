@@ -13,12 +13,12 @@ still has its names for the board above the block.
 | Item | Value (mm) |
 |---|---|
 | Hose | 5 inside, 8 outside |
-| Barbs | Two, Ø6.2, end Ø4.8 |
-| Nipple | 16.5 long, bore Ø2.0, thinnest neck Ø5.4 |
+| Barbs | Three, Ø6.2, end Ø4.8. The hose covers 15.5 |
+| Nipple | 22 long, bore Ø2.5, thinnest neck Ø5.4, thinnest wall 1.15 (at least 1.0 for MJF at JLC3DP) |
 | Root at the block | Cone, Ø13 to Ø7.5 over 5 |
 | Holes for M3 | Ø2.5, plain: cut the threads with an M3 tap |
 
-Order one piece in **black MJF nylon (PA12)**. Resin is brittle, and a light colour lets light through to the sensors.
+Order one piece in **MJF nylon, PA12-HP, dyed black if it is offered**. Resin is brittle, and a light colour lets light through to the sensors.
 
 Before use:
 
