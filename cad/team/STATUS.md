@@ -5,6 +5,8 @@ Owner: project-leader. Written 2026-12-25. Roles and rules: [../TEAM_PROMPT.md](
 
 ## Now: phase 7, SOFTWARE, opened 2026-12-25 01:43 by project-leader
 
+**Stopped 01:49 by the usage limit, not finished. The times below no longer apply. Go on from [HANDOVER.md](HANDOVER.md).**
+
 The customer said start, and done **before 05:00**. The schematic is frozen, and pins and channels in `INTERFACES.md`
 match it. **First gate: without an air data board, the software works exactly as before.** Gates and roles:
 [../TEAM_PROMPT.md](../TEAM_PROMPT.md), part 3. No physical board exists: sensors are tested against a simulated one only.
