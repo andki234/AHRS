@@ -227,9 +227,35 @@ the rest is calculated with assumed values.
 
 1. Consider test points.
 2. U1, C1, R13 and FB1 have their names in a row below them, a little to the left.
-3. Decide the port order before an order: with the board above the block it is the same as on LXNAV.
+3. The customer wants the **board under the block** (STATUS row 16). Block, drawing and documents must follow before an order.
 4. Follow [SCHEMATIC_RULES.md](SCHEMATIC_RULES.md). Run `cad/airdata/export.py` and `cad/airdata/sim/run.py`. Keep only text rules in
-   `airdata.kicad_dru`: a copper gap there replaces the 0.20 mm, and the design check does not notice.
+   `airdata.kicad_dru`: a copper gap there replaces the 0.20 mm, and the design check does not notice. Then `cad/check.py`.
+
+### Rules for any new layout, also the carrier board
+
+Gates, no exceptions:
+
+- ERC, DRC with parity and unconnected: 0 findings, all severities. No rule relaxed, no finding excluded.
+- Use is known first: mounted where, which way up, how assembled. The maker's limits (assembly, edges, spacing) are listed before placement.
+- Schematic before board. Every supply pin compared with its data sheet, before the schematic is frozen **and again from the board file of every
+  version**, by somebody who did not draw it: pin, capacitors that the data sheet draws, capacitors on the board, distance, copper width, way to
+  ground. Something "recommended" is left out only with the customer's yes.
+- One unbroken ground plane: no tracks, no split, no via clearances that join into a slot.
+- Screw heads, rings and washers stay whole on the board. Fit with block, screws, plug and cable is checked in 3D.
+- Pictures of the top and of every layer are looked at. "0 errors" is not the same as a good layout.
+
+Targets, our own numbers. A stricter data sheet wins, and a missed target needs a reason:
+
+| Subject | Target |
+|---|---|
+| Supply order | Connector, ESD part, filter, regulator, load. One line, no bypass |
+| ESD part | Signals pass through its pads, no stubs. Own ground via beside it |
+| Regulator | Capacitors within 2 mm of its pins, edge to edge. Short, wide ground |
+| Decoupling | Supply reaches the capacitor before the pin, the smallest nearest. Ground via within 1 mm |
+| Return paths | Signals run over unbroken ground, not across a split. At most 2 vias per net, a ground via within 1.5 mm of each |
+| Sensors | Equal filters and equal copper. Tracks leave symmetrically, none under the sensor. Heat and noise far away |
+| Making | Signals 0.2 mm, sensor supply 0.25 to 0.3, 5 V at least 0.5. Vias 0.6/0.3. Thermal relief on ground pads |
+| Look | Parts in rows on a 0.5 mm grid, only 0, 45 and 90 degrees. Text one size, at most two directions, not on pads. Pin 1 marked |
 
 ## 10. More detail
 

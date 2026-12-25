@@ -175,6 +175,8 @@ connected to an aircraft.**
 
 ## Open questions
 
+State: [STATUS.md](team/STATUS.md), rows 9, 16 and 17. Number 4 is answered: no, the board is under the block.
+
 1. Which aircraft, and is it an EASA or Annex I aircraft?
 2. Which hose is in it? Measure inside and outside, and look for a TE probe.
 3. Own probes, or a T-piece in the existing lines?

@@ -106,6 +106,7 @@ Open decisions: [team/STATUS.md](team/STATUS.md).
 | [JLCPCB_ORDERING.md](JLCPCB_ORDERING.md) | How to order, and what can go wrong |
 | [SCHEMATIC_RULES.md](SCHEMATIC_RULES.md) | How schematics are drawn here |
 | [documents/README.md](documents/README.md) | List of data sheets. The PDF files are not in git, because they belong to their makers |
-| [TEAM_PROMPT.md](TEAM_PROMPT.md) | How the team of agents works, with a [chart](team/TEAM.pdf) |
+| [check.py](check.py) | One command that checks board, order files, 3D models and documents. Writes nothing |
+| [TEAM_PROMPT.md](TEAM_PROMPT.md) | How the agents work, with a [chart](team/TEAM.pdf) |
 
 Licence: GPL-3.0-or-later, as the rest of the project.

@@ -1,168 +1,103 @@
 # Status of the air data board
 
-Owner: project-leader. Written 2026-12-25. Roles and rules: [../TEAM_PROMPT.md](../TEAM_PROMPT.md).
-**This is the only list of open decisions.** Nothing is built or measured.
+2026-12-25. **This is the only list of open decisions.** Other documents link here. How we work: [../TEAM_PROMPT.md](../TEAM_PROMPT.md).
+Older text (first layout, times, approvals): `git show eb81678:cad/team/STATUS.md`.
 
-## Board and block rev A.02, 2026-12-25
+**Board and block rev A.02 are finished on paper, except row 16. Nothing is ordered, built or measured.**
+The software has started and is not reviewed: [HANDOVER.md](HANDOVER.md).
 
-**Finished on paper. Nothing is ordered, built or measured.** A.02 is A.01 with a larger board and a block that is screwed to the wall of a
-printed box. The customer decided the dimensions, the sensor areas and the grounding of the block through its screws.
+## Decisions
 
-| Decided by the customer | |
+**DECIDED** = the customer's own words, or a commit that shows them, with date. **ASSUMED** = our advice, used until the customer answers.
+**OPEN** = no answer, and work waits. Times are local, 2026-12-25. Numbers are never used again.
+
+| # | Question | State | Proof, or advice |
+|---|---|---|---|
+| 1 | Swap switch channels 0 and 2 | DECIDED | 00:56: "1: ja 2: b, 3:ja" |
+| 2 | Free a locked I2C switch: B, switched 5 V on a carrier board | DECIDED | 00:56, the same answer |
+| 3 | How many boards? | OPEN, before an order | Advice: 4. The panel gives an even number. 154 to 260 USD, **without filled vias** |
+| 4 | R13 from Vishay, C511457 | DECIDED | 00:56, the same answer |
+| 5 | TPS7A2033 and PCA9548A as spares for U1 and U5 | OPEN, before an order | Advice: yes, if the first choice is out of stock |
+| 6 | At the DevKit: 2 x 100 Ω in SCL and SDA; 47 Ω 1 W in 5 V until row 2 is built | ASSUMED | Needed before fault tests and flight |
+| 7 | Which DevKit? | DECIDED | ESP32-S3-DevKitC-1 v1.1, WROOM-2-N32R8V: customer's photo and USB, commit 87399d5. Measure the header distance |
+| 8 | Carrier board for GPS, gyro, compass, DevKit and internal pressure module, later | DECIDED | 10:17: "vi kommer senare behöva ett bärarkort" |
+| 9 | Is there a TE tube? | OPEN, before zero and vario are tested | Look in the aircraft. If not: T-piece to the static hose |
+| 10 | Outside temperature sensor | ASSUMED: no | 10 degrees wrong is 2 % of true airspeed |
+| 11 | Store the zero? | ASSUMED: no | Set before each flight |
+| 12 | Supply in the aircraft | OPEN, before flight | No advice yet |
+| 13 | Move H9 and H10, the block fits one way only | DECIDED | 09:18: "ja, kör på aluminium 6061 ...", to a question about both. Replaces the no of 01:05 |
+| 14 | Holes H5 to H10 3.4 mm | DECIDED | 01:07: "1: ja 2: ja gör det." |
+| 15 | Block: deeper G1/8 drill, M3 x 8, hole tolerance ±0.1 | DECIDED | 01:07, the same answer |
+| 16 | **Board under the block** (port order TE, Ptotal, Pstatic) | DECIDED, **not finished** | 16:50: "pcb ska vara nedåt i lådan". Replaces the sketch approved at 10:25, with the board above. See below |
+| 17 | Which aircraft, EASA or Annex I? Which hose? Own probes or T-pieces? | OPEN, hose before nipples are made, the rest before flight | Look and measure. Ask a technician first |
+| 18 | Block of aluminium 6061 | DECIDED | 09:18: "ja, kör på aluminium 6061". Black and anodised stood in the question |
+| 19 | Vias in the chambers, all filled and capped | DECIDED | 09:24: "borras hål skall det fyllas för täthet. men ok att borra. lösning 1" |
+| 20 | 100 nF at both supply pins, as Bosch draws it | DECIDED | 09:41: "på 2 alt B. gör 1-3" |
+| 21 | Block grounded through its screws | DECIDED | 09:50: "blocket jordas med skruvarna som drar fast det underifrån" |
+| 22 | Board 70 x 40, no H1 to H4. Block 30.2 deep, nose 4.2. Wall 4 mm, opening 55.0 x 24.0, holes 4.3, M3 x 10. No shims | DECIDED | 10:32: "Jag bestämmer: ...", with these numbers |
+| 23 | The box: made by JLCPCB, designed later with the carrier board | DECIDED | 10:15 and 10:17: "därför vi inte desigan lådan nu" |
+| 24 | Material and tolerance of the box | OPEN, when the box is designed | Advice: black PA12 (MJF), ASA in reserve. Sample of the wall first |
+| 25 | Metric units everywhere | DECIDED | Commit 87913cd |
+| 26 | How are the nipples for the aluminium block made? | OPEN, before an order | 16:33: "kan inte betala $76 per nippel". For the bench: one printed piece with nipples, [README](../airdata/block/print/README.md) |
+| 27 | How exact must the airspeed be? | ASSUMED: 5 km/h at 80, shown as "about" | Calculated today: 2 to 3 |
+| 28 | Search for the board only 5 s after power-on | ASSUMED: yes | Simplest. A cable that was loose at start then needs a restart. The old rule, search for ever, was ours too |
+| 29 | New phone app and new firmware together | ASSUMED: yes | With version 9 the old app shows no horizon |
+| 30 | Zero with a button on the PC only | ASSUMED: yes | The phone cannot send |
+| 31 | Air data off after a crash until the next power-on | ASSUMED: yes | |
+| 32 | May the filter use airspeed? | OPEN | **Not without a yes.** Decide with real recordings |
+| 33 | How fast is the vario? | ASSUMED: two filters of 0.5 s | Change after recordings |
+| 34 | Print deviations from JLCPCB's advice: outlines 0.12 mm, J1 0.8 mm from the edge | ASSUMED: accepted | Library outlines may print thin. The plug must reach J1. Tell JLCPCB |
+
+### Row 16: what still says the opposite
+
+With the board under the block, water in a hose runs **towards** the sensors. The old advice was the other way up for that reason. The cure must be
+hoses that lead downwards from the nipples, and water traps. This must be checked when the files are changed.
+
+| File | Says |
 |---|---|
-| Board | 70 x 40, H1 to H4 removed. All six ground rings whole |
-| Block | 30.2 deep, nose 4.2, flanges inside the wall. No shims. The nose may end a little inside or outside the wall |
-| Wall of the box | 4 mm, opening 55.0 x 24.0, screw holes 4.3, four M3 x 10 from outside. The heads may show |
-| Order sequence | First a sample of the wall from JLCPCB, measured. Then the block |
-| Box | **Designed later**, with a carrier board for GPS, gyro and compass, ESP32-S3 DevKit and an internal pressure module. JLCPCB prints it. Material and tolerance are settled then |
+| `airdata/block/airdata_block.sc`, `.step`, `-drawing.pdf` | Names are upright with the board above |
+| [MECHANICS.md](../MECHANICS.md), lines 50, 55, 82, 146 and 182 | Which way is up in the box (screw holes, free space), mounting position, water rule, engraving |
+| [AVIONICS.md](../AVIONICS.md), lines 13, 77, 155 and 183 | Board above, same order as LXNAV |
+| [airdata/README.md](../airdata/README.md), lines 137 and 143 | "Board above (advised)" |
+| [README.md](../README.md), line 84 | "Decide which way the unit is mounted" |
+| `HARDWARE_DESIGN.docx`, `airdata/block/MECHANICAL_DESIGN.docx` | Board above. Also old revisions |
 
-**For the box and carrier board:** the wall needs ribs round the flanges, a flat one is too weak ([MECHANICS.md](../MECHANICS.md)). A loose cable between the boards.
-An internal BMP581 on the same I2C bus must use address 0x47. A metal panel in front may exist: 5 mm away, insulating cover.
+Already right: the 3D print and its README. Not checked: whether the names on the circuit board read well from the side that is seen.
 
-**Before an order:** ask JLCPCB about 0.65 mm between the 0402 capacitors and the BMP581, draw the panel, get a price with filled vias, measure
-the hose, update both Word documents. The customer orders, nobody else.
+## Accepted deviations in the layout
 
-**This replaces board rev C (final2) and block rev D.** They are installed in `cad/airdata/`. Nothing is ordered.
+Measured on the draft before A.02; not measured again after it.
 
-| Change | Why |
+| Accepted | Why |
 |---|---|
-| Unbroken ground on L1 under the O-rings; the sensor lines pass on L4 | A flat surface to seal against (customer) |
-| 7 vias in each chamber; all 168 filled with epoxy and capped | Customer's choice. **Must be chosen in the order form** |
-| C15, C16, C17: 100 nF at pin 1. One copper area joins both supply pins and the capacitors | Bosch's figures 26 and 28 (customer) |
-| C10 at pin 5 of D1; copper areas at U1 | Data sheets of D1 and U1 |
-| Bare ground rings on the back at H5 to H10 | Ground the block through its screws (customer) |
-| H9 (91, 68), H10 (109, 68) | Less strain at U3, and the block fits one way only |
-| Block of 6061-T6, black anodised | Metal threads, no creep (customer). Price against POM is asked for in the order prompt |
-
-| Check | Result |
-|---|---|
-| ERC, DRC, parity, unconnected | 0, 0, 0, 0 |
-| hardware-reviewer, gate 8 | Each supply pin against its data sheet, A.01: yes. Rev A.02: **yes, no must**: pins, footprints and nets of U1 to U5, D1 and J1 compared with the data sheets |
-| Simulations | Run again with the new capacitors: all inside the limits |
-| system-design-reviewer, accuracy only | May be ordered, no change of the shape. [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) |
-
-Of the deviations accepted for final2 below, numbers 5, 6, 10 and the line at C10 are gone: EN is on L4. The sections about final2 are history.
-
-## Phase 7, SOFTWARE, opened 2026-12-25 01:43 by project-leader
-
-**Stopped 01:49 by the usage limit, not finished. The times below no longer apply. Go on from [HANDOVER.md](HANDOVER.md).**
-
-The customer said start, and done **before 05:00**. The schematic is frozen, and pins and channels in `INTERFACES.md`
-match it. **First gate: without an air data board, the software works exactly as before.** Gates and roles:
-[../TEAM_PROMPT.md](../TEAM_PROMPT.md), part 3. No physical board exists: sensors are tested against a simulated one only.
-
-| Until | Who | Result |
-|---|---|---|
-| 02:05 | software-leader | Breakdown, packet layout and function headers fixed. **Today's firmware measured** on the DevKit, before any change |
-| 02:50 | firmware-developer, test-engineer | `air_core` with the simulated board, unit tests pass. Reviewed by 03:05 |
-| 03:25 | firmware-developer | Driver, task and packets. Runs on the DevKit without a board. Reviewed by 03:40 |
-| 03:50 | display-developer | PC screens and Android accept version 9 and show air data when there is a board. Reviewed by 04:00 |
-| **04:00** | software-leader | **Code finished and merged.** After this only corrections |
-| 04:25 | test-engineer, code-reviewer | Board tests on COM12, main firmware back, measured again without a board. Review of the whole |
-| 04:35 | firmware-developer, display-developer | Corrections, checked again by code-reviewer |
-| 04:40 | project-leader | Gates S1 to S5: yes or no |
-| **04:45** | Main session | Everything committed |
-
-At most three agents at a time. code-reviewer starts with the first finished piece. The plan's test of one hour without a
-board does not fit tonight: about 20 minutes before 04:40, the full hour later. It is **not passed** until then.
-
-## The board: yes to final2, 2026-12-25, by project-leader
-
-**Installed in `cad/airdata/` 2026-12-25 01:34**, with block rev D: ERC 0, DRC 0, parity 0, `production/` exported again. One change after
-the approval: the block is no longer left out of the position file, so that KiCad's 3D view shows it. No copper changed, and
-`export.py` still leaves it out of JLCPCB's files. Phase 5 is closed.
-
-| | |
-|---|---|
-| Board | final2, SHA-256 `54226a0785d4...` when approved |
-| Schematic | Frozen 01:03, with 3.4 mm holes since 01:07: `83d22ad249be...`, unchanged in final2 |
-| DRC, parity, unconnected | 0, 0, 0, run again by project-leader. All 46 parts and holes stand as in final1 (checked) |
-| hardware-reviewer, 01:29 | "May be installed", no must fix |
-| jlcpcb-expert, 01:32 | Follows JLCPCB's guidelines, no must. Gate 7 passed |
-| mechanical-engineer, 01:12 | Block rev D fits final1 in 3D (calculated). Parts and holes are the same in final2 |
-
-## Accepted deviations in final2
-
-| # | Accepted | Why |
-|---|---|---|
-| 1 | KiCad's library outlines: 0.12 mm lines, 0.10 mm from 0402 pads. JLCPCB says 0.15 | They carry no information. May print thin |
-| 2 | D1's 5 V pin is a branch, 3.2 mm on L4 | 5 V must cross SCL or SDA somewhere |
-| 3 | Ground vias 1.03 to 1.16 mm from C10, C1, C2. Target 1 | Gives 0.35 mm from via to pad |
-| 4 | 0.2 mm supply at the sensor pins, on one side | The pins are small, the current very low |
-| 5 | EN cuts the direct ground from C1 to U1 pin 2, about 6 mm round | At most about 5 mA. EN on L4 is possible, by the hardware-reviewer's trial: for a later version |
-| 6 | EN is 0.2 mm wide, the one FAIL in `metrics.py` | No supply current |
-| 7 | Some positions on a 0.1, 0.05 or 0.01 mm grid | Clearances come first |
-| 8 | Advice not followed: sensors away from screws, D1 pin 5, place of C9 and C11 | Block holds the screws; the rest by the layout |
-| 9 | J1 at x 122.5, 1.3 mm to a 6 mm screw head at H4 | At H4 no head or washer over 7 mm |
-| 10 | A turned block is warned against, not prevented | Customer's decision 13. Test one port at a time |
-| 11 | Names C10 and R9 stand away from their parts | 1.0 mm text. **Next change: remove C10's line**, it points at D1 |
-| 12 | J1's body is 0.8 mm from the edge. JLCPCB says 2.5 | Edge connector, the plug needs it. Tell JLCPCB in the order |
+| Library outlines 0.12 mm wide, 0.10 mm from 0402 pads. JLCPCB says 0.15 | They carry no information |
+| D1's 5 V pin is a branch, 3.2 mm on L4 | 5 V must cross SCL or SDA somewhere |
+| Ground vias 1.03 to 1.16 mm from C1, C2, C10. Target 1 | Gives 0.35 mm from via to pad |
+| 0.2 mm supply at the sensor pins on one side | Small pins, very low current |
+| Some positions not on the 0.5 mm grid | Clearances come first |
+| Sensors are near screws, against Bosch's advice | The screws hold the block |
 
 ## Remaining work
 
-| What | State | Waits for |
-|---|---|---|
-| Panel for JLCPCB, 70 x 96 mm, routed, no V-cut | **Not drawn** | Customer wants an order prepared |
-| Carrier board with switched, current-limited 5 V | **Not designed**. Without it a short in the cable stops the attitude | DevKit type (7) |
-| Software | Phase 7 is stopped, see above and HANDOVER.md | |
-| One test list for the first board | Not written | Boards |
-| Cable | Not made. J1's pin order is fixed | |
-| Order | **Nothing is ordered.** Part rotation and stock must be checked in JLCPCB's preview | Customer |
-| Hardware | **Nothing is built or measured.** All results are calculated or simulated | |
-
-## Decisions for the customer
-
-**Nothing is physically ordered (customer, 2026-12-25). The team only prepares:** order files, parts list and checklist.
-
-Numbers 1, 2 and 4 were decided on 2026-12-25 at 00:55, and 8 in principle with 2. None of the rest stops the schematic.
-
-| # | Question | Advice | Needed before |
-|---|---|---|---|
-| 1 | Swap switch channels 0 and 2 | **Decided: yes** | |
-| 2 | Free a locked I2C switch | **Decided: B**, switched 5 V on a carrier board at the DevKit | |
-| 3 | How many boards? JLCPCB's panel gives an even number | **4**. Rough estimate 154 to 260 USD before duty and VAT | Order |
-| 4 | R13 from Vishay, C511457 | **Decided: yes** | |
-| 5 | TPS7A2033 and PCA9548A as spares for U1 and U5? | **Yes**, if the first choice is out of stock | Order |
-| 6 | At the DevKit end: 2 x 100 Ω in SCL and SDA, 47 Ω 1 W in 5 V? | **Yes.** No 47 Ω if 2 B limits the current | Fault tests, flight |
-| 7 | Which DevKit is it? | **Answered:** ESP32-S3-DevKitC-1 v1.1 with WROOM-2-N32R8V. Photo: Espressif module, "RGB@IO38", two micro-USB. Read over USB: 32 MB octal flash, 8 MB PSRAM. Compare the header distance with Espressif's drawing by measuring | |
-| 8 | A carrier board for DevKit, GPS, gyro and compass, internal pressure module, plugs and protection | **Decided: yes, later.** Needs answer 7 first | Integration |
-| 9 | Is there a TE tube? | Look in the aircraft. If not: T-piece to the static hose | Firmware step 5 |
-| 10 | Outside temperature sensor? | **Not now.** 10 degrees wrong is 2 % of true airspeed | Integration |
-| 11 | Store the zero? | **Not now.** Set it before each flight, from the PC first | Firmware step 5 |
-| 12 | Supply in the aircraft? | Not decided, no advice yet | Flight |
-| 13 | Move screw holes, so that the block fits one way only | **Decided: yes** for rev A.01: H9 and H10. Still test one port at a time | |
-| 14 | Block screw holes H5 to H10 as 3.4 mm | **Decided: yes** | |
-| 15 | Pressure block: deeper G1/8 drill, M3 x 8, hole tolerance ±0.1 | **Decided: yes** | |
-| 18 | Material of the block | **Decided: aluminium 6061, black anodised** | |
-| 19 | Holes in the chambers | **Decided: allowed, if every via is filled and capped** | |
-| 16 | Our ports are mirrored compared with LXNAV: TE and Pstatic change places. Turn the unit, or rename the ports? | **Changed 2026-12-25 by the customer: board under the block.** The order is then TE, Ptotal, Pstatic. The 3D print follows this; the aluminium block, drawing and the other documents still have the board above ([AVIONICS.md](../AVIONICS.md)) | **Order**: new names change schematic, board and block |
-| 17 | Which aircraft, and which hose does it have? Own probes or T-pieces in its lines? | Look and measure. Ask a technician first | Flight |
-
-Later choices about firmware (units, off after a crash, airspeed in the filter): [software plan](../AIRDATA_SOFTWARE_PLAN.md).
-
-## Documents
-
-| Document | Owner | Still to correct |
-|---|---|---|
-| [ELECTRONICS_REVIEW.md](../ELECTRONICS_REVIEW.md) | electronics-engineer | Join the tests for the first board to one list |
-| [INTERFACES.md](../INTERFACES.md) | interface-engineer | |
-| [AIRDATA_SENSOR_SETTINGS.md](../AIRDATA_SENSOR_SETTINGS.md) | algorithm-engineer | |
-| [AIRDATA_SOFTWARE_PLAN.md](../AIRDATA_SOFTWARE_PLAN.md) | software-leader | |
-| [JLCPCB_ORDERING.md](../JLCPCB_ORDERING.md) | jlcpcb-expert | |
-| [MECHANICS.md](../MECHANICS.md) | mechanical-engineer | |
-| [AVIONICS.md](../AVIONICS.md) | avionics-expert | |
-| [documents/](../documents/README.md) | jlcpcb-expert | |
-| [airdata/README.md](../airdata/README.md), [SCHEMATIC_RULES.md](../SCHEMATIC_RULES.md) | electronics-leader | |
-| [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) | system-design-reviewer | |
+| What | Waits for |
+|---|---|
+| Finish row 16, then `cad/check.py` and a review | - |
+| Software, one piece at a time | - |
+| Both Word documents to A.02, or marked as history | - |
+| Panel for JLCPCB, 70 x 96 mm, routed, no V-cut. Not drawn | Rows 3 and 16 |
+| Ask JLCPCB about 0.65 mm between 0402 and BMP581, and the price of filled vias | An order is wanted |
+| One test list for the first board, joined from the five documents that have tests | - |
+| Carrier board with limited 5 V. **Without it a short in the cable stops the attitude** | Customer says start |
+| Cable, marked at the DevKit end | - |
 
 ## Risks
 
 | Risk | What we do |
 |---|---|
-| 5 V shorted in the cable stops the S3 **and the attitude** | Decisions 2 and 6. No flight without protection |
-| Late order, if the customer wants to order | By 15 January 2027, before Chinese New Year |
-| A filled via leaks into a chamber | Order Epoxy Filled & Capped, leak test every board |
-| KiCad has the old board open and may save over the new one | The customer closes it without saving |
-| Fit of J1's cable, H4 and the block is only calculated | Checked in 3D by mechanical-engineer. Try the first parts by hand |
-| The ESP32-S3 module may be used at -40 to 65 °C round it, and WROOM-2-N32R8V is end of life (data sheet v1.7) | Air through the box, keep it out of the sun. Choose the module again when the carrier board is designed |
-| JLCPCB's panel or part rotation is wrong | Preview and checklist before paying |
+| 5 V shorted in the cable stops the ESP32-S3 **and the attitude** | Rows 2 and 6. No flight without protection |
+| A filled via leaks into a chamber | Order "Epoxy Filled & Capped", leak test every board |
+| Late order | By 15 January 2027, before Chinese New Year |
+| Fit is only calculated | Measure the sample of the wall before the block is ordered. Try the first parts by hand |
+| The module may be used at -40 to 65 °C, and WROOM-2-N32R8V is end of life (data sheet v1.7) | Air through the box. Choose again with the carrier board |
+| JLCPCB turns a part or the panel wrong | Look at the preview before paying |
+| KiCad has an old board open and saves over the new one | Close KiCad before files are changed |

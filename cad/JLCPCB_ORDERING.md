@@ -243,7 +243,7 @@ the exceptions below. Measured in the files; nothing has been built.
 | Names and texts: height, stroke, to pad | 1.0, 0.15, 0.15 | 1.0, 0.15, 0.22 |
 | Largest via hole for filling | 0.50 | 0.30 |
 
-**To accept by name, project-leader decides:** library outlines are 0.12 wide and 0.10 from the 0402 pads (JLCPCB: 0.15
+**To accept by name ([STATUS.md](team/STATUS.md), row 34):** library outlines are 0.12 wide and 0.10 from the 0402 pads (JLCPCB: 0.15
 and 0.15), so may print thin or be cut. J1 is 0.8 from the edge, because the plug must reach it.
 
 **To ask JLCPCB:** the 0402 capacitors in the chambers stand 0.65 from the body of the BMP581. JLCPCB advises 1.0 to QFN and BGA

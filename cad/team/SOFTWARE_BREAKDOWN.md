@@ -4,13 +4,13 @@
 "Question" answers: see [HANDOVER.md](HANDOVER.md). The times are from the night of 2026-12-25 and no longer apply.
 
 
-software-leader (was team-leader-sw), 2026-12-25. Based on cad/AIRDATA_SOFTWARE_PLAN.md (PLAN), cad/AIRDATA_SENSOR_SETTINGS.md (SET),
+Written 2026-12-25. Based on cad/AIRDATA_SOFTWARE_PLAN.md (PLAN), cad/AIRDATA_SENSOR_SETTINGS.md (SET),
 cad/INTERFACES.md and the code of commit 3c5ae72. Where this file differs from PLAN, this file applies.
 [S] = read in the source (ESP-IDF v6.1.1 or ours). Nothing here is run or tested yet.
 
 **RULE 0: no board detected = the software works as before and does not use air data.** Never cut, always proved.
-Rules for all: CLAUDE.md, own code, no new dependencies, delete no project file, no commit before code-reviewer's yes.
-Only software-leader flashes or opens COM12.
+Rules for all: CLAUDE.md, own code, no new dependencies, delete no project file, no commit before a reviewer's yes.
+Only the main session flashes or opens COM12.
 
 ## 1. Detection
 
@@ -24,7 +24,7 @@ Steps of one search, all in the `air` task on core 0, priority 4:
 2. **Not high: nothing more is done. The I2C driver is not even created.** This is the case without a board.
 3. High: create the bus (once), pull-downs off, write 0x00 to 0x70. No answer: search on.
 4. Per channel: CHIP_ID = 0x50, NVM status, settings, read back. **Detected = 0x70 answers and at least one CHIP_ID is right**
-   (project-leader, 01:42).
+   (our choice, 01:42).
 
 | Found | Result |
 |---|---|
@@ -55,7 +55,7 @@ After a restart by panic or watchdog (`esp_reset_reason()`), `air_start()` is no
 
 ## 2. Interfaces, fixed
 
-Change only through software-leader. Piece 1 puts them into the files, with SPDX lines, comments and `extern "C"`.
+Change only through main session. Piece 1 puts them into the files, with SPDX lines, comments and `extern "C"`.
 
 ### components/air_data/include/air_calc.h (plain C)
 
@@ -185,17 +185,18 @@ All floats finite, else the board sends 0 and clears the flag. A decoder refuses
 | firmware-developer | `components/air_data/**`, `components/air_bmp581/**`, `components/link/include/link.h`, `components/ahrs_task/**`, `main/**` |
 | display-developer | `display/**` with its tests, `android/**` with `android/test/**` |
 | test-engineer | `test/**`: new `test/cases/test_air.c`, `test/cases/air_fake.c/.h`, `test/host/no_board.py`, `test/target/no_board.py`; additions to `test_cases.h/.c`, `test/host/main.c`, `run.py`, the CMake files of `test/target` |
-| software-leader | COM12, this file |
+| Main session | COM12, this file |
 
 **Nobody changes** `components/nav_core/`, `sim/`, `imu_lsm6dsox`, `mag_lis3mdl`, `gnss_ubx`, `ble_link`, `calib`, `sdkconfig*`.
 
 ### Pieces, in the order of review
 
-Each piece is given to code-reviewer alone. A fault goes back to the owner of the file. Next pieces may be written meanwhile.
+Each piece is given to a new reviewer alone. **No new piece is started while one is unreviewed.** The owners firmware, display and test are
+now the same agent, `developer`, with one piece at a time ([TEAM_PROMPT.md](../TEAM_PROMPT.md)).
 
 | # | Piece | Owner | Needs | Ready | Passes when |
 |---|---|---|---|---|---|
-| 0 | Baseline of commit 3c5ae72: `sim/run.py` and `regress.py` results, host frames, screen pictures, saved outside the project. **First of all `test/target/no_board.py`**, so that software-leader can measure today's firmware, 3 runs | test, display | - | 02:05 | Files exist, spread known |
+| 0 | Baseline of commit 3c5ae72: `sim/run.py` and `regress.py` results, host frames, screen pictures, saved outside the project. **First of all `test/target/no_board.py`**, so that main session can measure today's firmware, 3 runs | test, display | - | 02:05 | Files exist, spread known |
 | 1 | **Headers and packet**, section 2. link.h, empty functions, CMake | firmware | - | 02:15 | `idf.py build` clean |
 | 2 | Decoders: `ahrs_link.py` and `Link.kt`, version 9, with tests | display | 1 | 02:35 | Fixed 60 bytes decode to the same in both; damage refused |
 | 3 | `air_calc.c` | firmware | 1 | 02:35 | Tests of piece 5 |
@@ -207,9 +208,9 @@ Each piece is given to code-reviewer alone. A fault goes back to the owner of th
 | 9 | Phone: the same two fields | display | 2, 8 | 03:50 | `android/test/run.py`, `gradlew assembleDebug lintDebug` |
 | 10 | ZERO button on the PC, answer in plain words | display | 7, 8 | 03:50 | `test_display.py` |
 | 11 | **No-board proof**, host and board scripts | test | 1 | 03:30 | Section 5 |
-| 12 | Whole: all tests, then board runs | test, software-leader | all | 04:20 | Section 5 |
+| 12 | Whole: all tests, then board runs | test, main session | all | 04:20 | Section 5 |
 
-Parallel after piece 1: 2, 3 and 5. Code finished 04:00, last review and board 04:00 to 04:35, commit 04:45.
+The times in the table no longer apply.
 
 ### Details that are easy to get wrong
 
@@ -255,7 +256,7 @@ Normal; one sensor missing; two missing; all gone after detection; cable gone an
 0xFF; late task; trigger over 2 ms; reset value 0x7F7F7F; equal values; jump. Always: **no sample marked fresh that is not**, invalid within 100/200 ms,
 other sensors go on, steps bounded, back within 2 s, zero kept. Calculation: IAS and vario against known values, zero with each refusal.
 
-### COM12, only software-leader, in this order
+### COM12, only the main session, in this order
 
 1. `test/target/no_board.py` on the present firmware, after a check that it is 3c5ae72 (else build and flash that).
 2. `python test\target\run.py COM12`, then flash the main project **again**.
@@ -272,7 +273,7 @@ Before flashing: read out nothing, erase nothing. The NVS calibration is kept by
 3. Vario and IAS in the less used PC styles.
 4. Retry of a single failed sensor in RUN; it then comes back only after a loss of the whole board.
 
-Never cut: rule 0 and N1 to N8, old values never shown as new, lint, build without warnings, code-reviewer's yes. If piece 7 is not
+Never cut: rule 0 and N1 to N8, old values never shown as new, lint, build without warnings, a reviewer's yes. If piece 7 is not
 accepted at 04:20, commit only what is accepted and does not run on the board, and leave the present firmware on it.
 
 ## 7. Not done now
@@ -281,6 +282,8 @@ Air data in the attitude filter: needs the customer's separate yes. No change of
 RESET. No 50 Hz recording. No storing of the zero. No unit setting: metric only.
 
 ## 8. Questions for the customer
+
+State of each one: [STATUS.md](STATUS.md), rows 28 to 30.
 
 | # | Question | Advice, used until answered |
 |---|---|---|

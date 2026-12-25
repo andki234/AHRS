@@ -132,6 +132,8 @@ is only specified at 3 mA for 0.4 V. Therefore **one channel at a time**.
 **GPS:** 3V3 to 3V3, GND, TX/SDO to GPIO17, RX/SDI to GPIO16, PPS to GPIO15. SPI jumper open. Input pins allow at most
 VCC + 0.5 V and 3.6 V [8]. Do not feed its 3V3 pin while its own USB is connected.
 
+**Internal pressure sensor, later on the carrier board:** a BMP581 on a bus where 0x46 is used must have address **0x47**.
+
 **PC:** the native USB port. It also powers everything. **Phone:** no wire.
 
 ## 7. Power
@@ -175,7 +177,7 @@ Steps: 5 V on, wait 20 ms, find 0x70, then for each channel check CHIP_ID and ST
    half-finished read. On the S3 it returns at once, even if the bus is still held [3]: wait 2 ms, then read both pins.
 3. Still held, and only with the 5 V switch: 5 V off, **the S3's pull-downs on for 3 s**, 5 V on, wait 20 ms, pull-downs
    off, full start. The switch resets below 0.8 V [1, p6]. With 45 kohm pull-downs the rail falls in 0.3 to 0.6 s (calc
-   by software-leader), released in 2 to 16 s (calc by electronics-engineer). Do not drive the pins low as GPIO: that
+   in the plan), released in 2 to 16 s (calc by electronics-engineer). Do not drive the pins low as GPIO: that
    disconnects the I2C controller from them, and the bus reset does not connect it again [3].
 4. The bus fails twice with the same channel open, and no good read from it in between: leave that channel closed until
    the next power-up and use the other two, if the bus came free again.
@@ -236,7 +238,9 @@ Rows on air data are PLAN and **not tested**.
 | GPS 3V3 short to GND | **Stops** | All is lost |
 | PC or phone gone | Goes on | Packets dropped. **USB may also be the power** |
 
-## 11. Decisions for the customer
+## 11. Questions, as they stood on 2026-12-25
+
+State of each one: [STATUS.md](team/STATUS.md), the only list of decisions. Number 5 is answered there, row 7.
 
 | # | Question | Advice |
 |---|---|---|

@@ -1,7 +1,7 @@
 # Air data: firmware plan
 
-Owner: software-leader. 2026-12-25. **A plan. No firmware is written, and nothing here is tested.** Never a primary
-flight reference.
+2026-12-25. **A plan, nothing here is tested.** Never a primary flight reference. Where
+[SOFTWARE_BREAKDOWN.md](team/SOFTWARE_BREAKDOWN.md) differs, that file applies. What is written: [HANDOVER.md](team/HANDOVER.md).
 
 Sensors, settings, limits and time stamps: [AIRDATA_SENSOR_SETTINGS.md](AIRDATA_SENSOR_SETTINGS.md). Pins, clock and cable:
 [INTERFACES.md](INTERFACES.md). This file says how the program does it, and where it differs from them.
@@ -12,7 +12,7 @@ Marks: **[S]** read in the source of ESP-IDF v6.1.1 or in our firmware. **[D]** 
 ## First requirement, from the customer
 
 **If no air data board is detected, the software works exactly as before and does not use air data.** The rules and the
-proof are in [TEAM_PROMPT.md](TEAM_PROMPT.md), part 3. They stand above everything below.
+proof are in [SOFTWARE_BREAKDOWN.md](team/SOFTWARE_BREAKDOWN.md), sections 1 and 5. They stand above everything below.
 
 ## In short
 
@@ -27,11 +27,11 @@ proof are in [TEAM_PROMPT.md](TEAM_PROMPT.md), part 3. They stand above everythi
 
 | Component | Contents | ESP-IDF |
 |---|---|---|
-| `components/air_core/` | Decode, checks, cycle, state machine, zero, IAS, vario. Plain C, runs on the PC | No |
-| `components/air_bmp581/` | I2C bus, pins, task, queue. Connects `air_core` to the hardware | Yes |
+| `components/air_data/` | Decode, checks, cycle, state machine, zero, IAS, vario. Plain C, runs on the PC | No |
+| `components/air_bmp581/` | I2C bus, pins, task, queue. Connects `air_data` to the hardware | Yes |
 | `components/ahrs_task/` | Collects the result in the sensor loop, sends the packets, takes the zero command | Yes |
 
-`air_core` reaches the hardware through a struct of functions: write, read, pin levels, pull-downs, 5 V on or off,
+`air_data` reaches the hardware through a struct of functions: write, read, pin levels, pull-downs, 5 V on or off,
 wait, clock. On the PC a false bus takes their place. Recovery is the part most likely to be wrong, and this way it is
 tested without hardware.
 
@@ -78,7 +78,7 @@ the next power-up. The attitude then cannot be caught in a circle of restarts by
 
 | State | What happens | Leaves when |
 |---|---|---|
-| **LOST** (also the first) | S3 pull-downs on. Once a second: read SCL and SDA. No transfer | Both high: START |
+| **LOST**. At the start: 5 s, then the task ends | S3 pull-downs on. Once a second: read SCL and SDA. No transfer | Both high: START |
 | **START** | Pull-downs off, close all channels, set up each sensor, trigger | A sensor answers: RUN. None: LOST |
 | **RUN** | Read cycle. A failed sensor is set up again once a second, at most one in a cycle | The bus fails: LOST |
 | **POWER** (only with a 5 V switch) | 5 V off, pull-downs on, 3 s, 5 V on, 20 ms | Always to LOST |
@@ -178,7 +178,7 @@ Each step is built, tested and committed alone. Steps 1 to 3 need no board.
 
 | # | Result | Done when |
 |---|---|---|
-| 1 | `air_core` | Unit tests on the PC pass, see below |
+| 1 | `air_data` | Unit tests on the PC pass, see below |
 | 2 | Packets, version 9, with made-up values | The tests in `test/host/`, `display/` and `android/test/` pass |
 | 3 | Task on the DevKit, **no board connected** | 1 hour: no gaps, no log noise, sensor loop as busy as before |
 | 4 | Real board on the bench: pressures in the recording | Bench table passes |
@@ -200,7 +200,7 @@ Each step is built, tested and committed alone. Steps 1 to 3 need no board.
 
 ### On the DevKit
 
-`test/target`: `air_core` runs on the S3, stack and time are measured, and the 12 ms rule holds while Bluetooth sends.
+`test/target`: `air_data` runs on the S3, stack and time are measured, and the 12 ms rule holds while Bluetooth sends.
 
 ### On the bench
 
@@ -218,7 +218,9 @@ is shown.** The first two need the 47 Ω or the switch in the 5 V wire if a wire
 
 And the measurements in AIRDATA_SENSOR_SETTINGS.md, "Measure".
 
-## Decisions for the customer
+## Questions, as they stood when the plan was written
+
+**The state of each one is in [STATUS.md](team/STATUS.md), the only list of decisions** (rows 2, 9, 11, 25, 30 to 33).
 
 | # | Question | Advice |
 |---|---|---|
