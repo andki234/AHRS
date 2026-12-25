@@ -176,6 +176,24 @@ at a time instead of a moved hole.
 - The cable has no key at the DevKit end: measure before plugging in.
 - There are no test points. Measure at C2 (3.3 V), C10 (5 V) and R12 (RESET).
 
+**U3 (Ptotal) stands exactly where the diagonals between the block screws cross**, at (100, 71). Bosch advises against that
+point (handling instructions, p. 16), because a bent board stresses the sensor most there. How much is not known. Log all
+three sensors before and after the screws are tightened, then over temperature. If U3 drifts more, change the screw pattern.
+
+### Checked against general advice on capacitors, 2026-12-25
+
+Compared with [Sierra Circuits' guidelines][sierra] after the layout was finished. Distances are measured in the board file,
+the rest is calculated with assumed values.
+
+| Advice | Here | Verdict |
+|---|---|---|
+| Capacitor close to the pin, supply through it first | 100 nF is 1.5 mm from VDD of each sensor, 1.4 mm from VCC of U5 | Good |
+| Ground via beside the capacitor | About 4 mm at the sensors: no via may be in the sealed chamber | Accepted: about 2 mV of noise |
+| Capacitors of equal value | 1 µF and 100 nF are mixed. Resonance at most 1.5 Ω near 10 MHz | Accepted: a sensor takes 0.26 mA |
+| Bulk capacitor of 10 µF or more | On 5 V only. The regulator allows at most 10 µF on 3.3 V | Follows the data sheet |
+
+[sierra]: https://www.protoexpress.com/blog/decoupling-capacitor-placement-guidelines-pcb-design/
+
 ## 8. Decided, and what was rejected
 
 | Decision | Instead of | Reason |
@@ -190,7 +208,8 @@ at a time instead of a moved hole.
 ## 9. Next time the board is changed
 
 1. Remove the line beside the name C10: it points at D1.
-2. EN of U1 can go on layer 4, so that C1 gets a straighter ground.
+2. EN of U1 can go on layer 4, so that C1 gets a straighter ground. Join VSS pins 3 and 5 of the sensors to the ground of
+   their capacitor on layer 1, if there is room.
 3. Consider a hole pattern that fits the block one way only, test points, and the name R9 closer to its part.
 4. Decide the port order before an order: with the board above the block it is the same as on LXNAV.
 5. Follow [SCHEMATIC_RULES.md](SCHEMATIC_RULES.md). Run `cad/airdata/export.py` and `cad/airdata/sim/run.py`. Keep only text rules in
