@@ -4,7 +4,7 @@ Measures the three pressures of a glider: **TE** (total energy, for the variomet
 Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 **Never a primary flight reference. Do not connect it to a pitot or static line that a certified or primary instrument uses.**
 
-**Status: board rev C and block rev C, drawn, checked and simulated on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
+**Status: board rev C and block rev D, drawn, checked and simulated on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
 
 ![Board and block](assembly.png)
 
@@ -12,17 +12,18 @@ Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 
 | Part | Job | Switch channel | From the data sheet |
 |---|---|---|---|
-| U2, Bosch BMP581 | Pstatic | 0 | 30–125 kPa, typical noise 0.08 Pa RMS, typical absolute error ±30 Pa |
+| U2, Bosch BMP581 | Pstatic | 2 | 30–125 kPa, typical noise 0.08 Pa RMS, typical absolute error ±30 Pa |
 | U3, Bosch BMP581 | Ptotal | 1 | The same |
-| U4, Bosch BMP581 | TE, for the variometer | 2 | The same |
+| U4, Bosch BMP581 | TE, for the variometer | 0 | The same |
 | U5, TI TCA9548A | I2C switch at 0x70 | | The BMP581 has only two addresses. All three use 0x46, each on its own channel |
 
 - JLCPCB fits every part. Nothing is soldered by hand, and there are no hoses on the board.
-- 0.08 Pa is about 7 mm of height near sea level. The variometer needs that; the hoses and the TE tube will add more noise.
-- **Airspeed is Ptotal minus Pstatic**, worked out in the program. Read both at the same moment. **Zero it before each flight:** two
+- 0.08 Pa is the best setting of the sensor, and only for slow readings. At our setting, 50 readings a second, expect about
+  **0.30 Pa**, or 25 mm of height near sea level. The hoses and the TE tube add more. See [SAMPLING.md](../SAMPLING.md).
+- **Airspeed is Ptotal minus Pstatic**, worked out in the program. Read both within 5 ms. **Zero it before each flight:** two
   sensors can differ by 60 Pa or more.
-- After zeroing, the typical values are ±6 Pa and ±0.5 Pa per degree for each sensor. With 20 degrees of temperature change that is
-  about 17 Pa by calculation: 2 km/h at 100 km/h, but 19 km/h near standstill. **Not measured.**
+- After zeroing, the typical values are ±6 Pa (at 700 to 1100 hPa and 15 to 55 °C) and ±0.5 Pa per degree for
+  each sensor. With 20 degrees of temperature change that is about 17 Pa by calculation: 2 km/h at 100 km/h, but 19 km/h near standstill. **Not measured.**
 - **No TE tube:** connect the TE port to the static hose with a T-piece. The two sensors then check each other.
 - The board has its own 3.3 V regulator, and a filter for each sensor. See below.
 
@@ -74,26 +75,31 @@ Prices and stock change. All 35 parts on the list were in stock at JLCPCB on 202
 
 1. Upload `production/airdata-gerbers.zip`. **4 layers**, 70 x 38 mm, 1.6 mm, 1 oz outside, stackup JLC04161H-7628. Check that
    the order is L1 `F_Cu`, L2 `In1_Cu`, L3 `In2_Cu`, L4 `B_Cu`. **Surface: ENIG**, because the pads of the
-   BMP581 are small and must be flat. **Via covering: plugged**, if offered.
-2. Choose assembly of the top side. Upload `airdata-bom.csv` and `airdata-positions.csv`.
+   BMP581 are small and must be flat. **Via covering: tented.**
+2. Choose **Standard** assembly of the top side; Economic does not take the BMP581. The board is smaller than the 70 x 70 mm that
+   Standard needs, so it must be ordered as a **panel of two, 70 x 92 mm, with routed gaps and tabs, not V-cut**. The panel is not
+   drawn yet. See [JLCPCB_ORDERING.md](../JLCPCB_ORDERING.md). Upload `airdata-bom.csv` and `airdata-positions.csv`.
 3. **Check pin 1 of U1 to U5, D1 and J1 in the preview.** JLCPCB's own models are sometimes turned compared with KiCad's.
    The dot beside U2, U3 and U4 is pin 1. Correct the turn in the preview.
 4. Ask for **no board washing** in the remarks: the BMP581 has an open hole and must not get wet.
 
 **2. Block (JLCCNC, CNC machining)**
 
-Upload `block/airdata_block.step` and `block/airdata_block-drawing.pdf`. Material **POM, black**, 1 piece. Say that it has threads:
-3 x G1/8 and 6 x M3. Machined POM is chosen instead of 3D printing because it is airtight and holds a thread.
+Upload `block/airdata_block.step` and `block/airdata_block-drawing.pdf`, rev D. Material **POM, black**, 1 piece. Say that it has
+threads: 3 x G1/8 and 6 x M3. Machined POM is chosen instead of 3D printing because it is airtight and holds a thread.
 
 **3. Nipples: buy them, or have them made**
 
-- **Buy:** 3 barbed hose fittings, **G1/8 male, parallel thread, for hose with 5 mm inside** (also sold as 3/16 inch barb).
-  Spanner size at most 14 mm, thread at most 8 mm long. Not R1/8 or NPT: a tapered thread can crack the plastic.
+- **Buy:** (none found for sale for 5 mm hose so far) 3 barbed hose fittings, **G1/8 male, parallel thread, for hose with 5 mm inside** (also sold as 3/16 inch barb).
+  Spanner size at most 14 mm. **Thread at most 7.5 mm long with the 1 mm washer, 6.5 mm if the nipple has its own seal:** a longer
+  one bottoms before it seals. Tighten with a deep socket, there is no room for an open spanner.
+  Not R1/8 or NPT: a tapered thread can crack the plastic.
 - **Or have them made** at JLCCNC, for example together with the block: `block/hose_nipple.step` and `block/hose_nipple-drawing.pdf`,
   aluminium 6061, 3 pieces.
 
 They are not a part of the block: a plastic barb breaks easily, and then the whole block is lost.
-**Measure your hose first.** 5 mm inside is typical in gliders. For 6 mm hose: Festo N-1/8-P-6 (3605).
+**Measure your hose first.** 5 mm inside, 8 mm outside is usual in gliders, and 3/16 inch fits too. 6 mm and 1/4 inch do **not** fit
+our nipple. See [AVIONICS.md](../AVIONICS.md). For 6 mm hose: Festo N-1/8-P-6 (3605).
 
 **4. Buy elsewhere**
 
@@ -101,22 +107,32 @@ They are not a part of the block: a plastic barb breaks easily, and then the who
 |---|---|---|
 | O-ring 8 x 1.5 mm, NBR 70 | 3 | Squeezed 23 % |
 | Flat sealing washer 10 x 13.5 x 1 mm, nylon or fibre | 3 | Between nipple and block. Not needed if the nipple has its own seal |
-| Screw M3 x 6 | 6 | Through the board, into the block |
+| Screw M3 x 8, head at most 6 mm wide | 6 | From under the board, into the block. No washer. M3 x 8 does not fit block rev C |
 | Cable, JST GH 4 pins | 1 | Pin order below |
 
 ## Assemble
 
 1. Look at the ring areas around U2, U3 and U4. They must be clean and without scratches. Do not wash the board.
-2. Put the three O-rings in the block. Put the block on the board, between the two corner marks. Tighten the six M3 screws
-   crosswise, by hand (the threads are plastic).
+2. Lay the block upside down and put the three O-rings in it. Lay the board on top, parts down, so that the rings cannot fall out.
+   **The names engraved on the block must be at the same ends as `Pstatic` and `TE` on the board, and the nipples must point the way
+   the arrows at `HOSES` point.** The block also fits half a turn wrong, and then TE and Pstatic change places.
+   Centre the block between the corner marks. Tighten the six M3 x 8 screws crosswise, about 0.2 Nm (the threads are plastic).
 3. Put a washer on each nipple. Screw them in by hand, then at most a quarter of a turn. Hold the nipple with a spanner when you
    pull a hose off.
 
-Seen from the hose side the nipples are, from left to right: **TE, Ptotal, Pstatic**. The names are engraved on top of the block and
-printed under the board.
+Seen from the hose side, from left to right:
 
-Mount the block with the hoses from the aircraft leaving downwards, or with a water trap in each hose. Water in a channel gives a
-wrong pressure.
+| Mounted with | Order |
+|---|---|
+| The board above the block (advised) | **Pstatic, Ptotal, TE**, the same as LXNAV S8x and S10x |
+| The block above the board | **TE, Ptotal, Pstatic**, the reverse |
+
+Go by the names, never by the place: with TE and Pstatic exchanged the values still look believable. The names are
+engraved on top of the block and printed under the board.
+
+**Mount it with the nipples pointing down, and never flat with the block on top of the board:** water runs down to the sensors, and
+they must stay dry. A water trap in each hose helps. Fix the board at three of the holes H1 to H4, or use soft washers, so that it is
+not bent. Leave 5 mm free under the board for the screw heads. Dimensions and rules: [MECHANICS.md](../MECHANICS.md).
 
 ## Connect
 
@@ -128,16 +144,22 @@ wrong pressure.
 | 4 | GND | GND |
 
 - Use the second I2C bus of the ESP32-S3, not the bus of the IMU: a fault here must never stop the attitude.
-- SDA and SCL are 3.3 V, pulled up on this board with 2.2 kΩ. Do not add more pull-ups. Cable at most 1 m at 400 kHz; use
-  100 kHz for a longer one.
+- SDA and SCL are 3.3 V, pulled up on this board with 2.2 kΩ. Do not add more pull-ups. Cable at most 1 m. Start at
+  200 kHz. 100 kHz is the lowest clock that the BMP581 allows.
+- **The DevKit end of the cable has no key.** Mark the wires and measure 5 V and GND in the plug before it is connected.
+- **A short circuit in this cable can stop the ESP32-S3, and with it the attitude.** The 5 V must be current-limited at the DevKit
+  before it flies. That small carrier board is not designed yet. See [INTERFACES.md](../INTERFACES.md).
 
 ## Test before it flies
 
 1. No hoses: 5 V to GND must not be a short circuit. Then 3.3 V over C2, and the switch at 0x70. A sensor must answer at 0x46 on each of
    channels 0, 1 and 2, one channel at a time.
 2. U2, U3 and U4 with open ports must agree within about 60 Pa. Note the differences.
-3. **Leak test:** T-piece with a syringe on one port at a time. Change the pressure by at most 2 kPa, close, and watch for a minute. If
-   the pressure falls, tighten or change the ring. **Never blow with the mouth or with compressed air.**
+3. **Port and leak test, after every assembly:** T-piece with a syringe on one port at a time. Pull a little suction, at most 2 kPa.
+   **Only the sensor with the same name may change.** If TE and Pstatic have changed places, the block is turned. Then close and watch
+   for a minute. If the pressure moves back by more than 20 Pa (our own limit), tighten or change the ring.
+   Do it once with suction and once with pressure: 1 °C changes a closed hose by about 350 Pa, and half the difference is the leak.
+   **Never blow with the mouth or with compressed air.**
 4. A small pressure on Ptotal must give a positive speed pressure. Suction on Pstatic must do the same.
 5. Shine a strong lamp on the board. The pressure must not change: the block must keep light out.
 
@@ -148,8 +170,8 @@ wrong pressure.
 | Electrical rules (ERC), all levels | 0 findings |
 | LTspice, supply and I2C | All limits kept, see the table above |
 | Design rules (DRC), board against schematic | 0 findings, 0 unconnected |
-| Block and nipples against board and parts in 3D | Checked with rev B: no overlap except thread in thread. The new capacitors in the chambers fit by calculation. 1.8 mm between bought nipples with a 14 mm spanner size, by calculation |
-| Machinability of the block (SolidCraft) | No issues before the text was added. The text needs an engraving tool. The block was then made 2 mm deeper |
+| Block and nipples against board and parts in 3D | Block rev D and the new board: no overlap except thread in thread, 0.78 mm from the nearest capacitor to the block. 1.8 mm between bought nipples with a 14 mm spanner size, by calculation |
+| Machinability of the block (SolidCraft) | Rev D: no finding on the body. All findings are in the engraved text, which needs an engraving tool |
 | Walls of the block | 1.5 mm at the M3 threads beside the short ends, by calculation; JLCCNC advises 1.5 mm for plastic |
 | Fit of a real hose on the nipple | **Not tested** |
 | Tightness, noise, light, temperature, vibration | **Not tested** |

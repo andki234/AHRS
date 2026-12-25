@@ -1,0 +1,14 @@
+(version 1)
+# JLCPCB's silkscreen limits, https://jlcpcb.com/capabilities/pcb-capabilities, read 2026-12-25.
+#
+# No copper or hole rules here, on purpose. A rule in this file REPLACES the net class and the clearance of the copper
+# areas. JLCPCB's 0.09 mm gap written here made KiCad fill the ground 0.09 mm from every track instead of 0.20.
+# The copper and hole limits are in airdata.kicad_pro (Board Setup, Constraints and Net Classes), and are stricter
+# than JLCPCB's: gap 0.20, track 0.20, via 0.50/0.30, ring 0.15, hole to hole 0.45, hole to copper 0.25, edge 0.50.
+#
+# Texts only: the outlines in KiCad's footprint library are 0.12 mm wide and 0.10 mm from the 0402 pads.
+(rule jlc_silk_pad_text (condition "(A.Type == 'Text' || A.Type == 'Field') && B.Type == 'Pad'") (constraint silk_clearance (min 0.15mm)))
+(rule jlc_silk_width (layer "F.Silkscreen") (constraint text_thickness (min 0.15mm)))
+(rule jlc_silk_width_b (layer "B.Silkscreen") (constraint text_thickness (min 0.15mm)))
+(rule jlc_silk_height (layer "F.Silkscreen") (constraint text_height (min 1.0mm)))
+(rule jlc_silk_height_b (layer "B.Silkscreen") (constraint text_height (min 1.0mm)))
