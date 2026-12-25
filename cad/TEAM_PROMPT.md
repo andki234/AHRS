@@ -49,13 +49,14 @@ On the software, 2026-12-25:
 The customer decides on schematic, parts, connector, money and orders. The main session starts agents, asks the
 customer, and alone changes the real board files.
 
-Fifteen roles, in two teams, with two reviewers and avionics outside both:
+Sixteen roles, in two teams, with three reviewers and avionics outside both:
 
 | Role | Responsible for | Decides | Delivers |
 |---|---|---|---|
 | project-leader | Goal, time, scope, risks | Missed targets, final yes or no | This file, `team/STATUS.md` |
 | hardware-reviewer | Finding faults in schematic, board, block and order files. Has made none of it | How serious a fault is | Report to project-leader |
 | code-reviewer | Finding real faults in C, Python and Kotlin. Writes no product code | How serious a fault is. **Nothing is committed before its yes** | Report to project-leader and main session |
+| measurement-reviewer | Finding faults in the whole measuring chain, from probe to displayed value. Has made none of it | How serious a fault is. **No freeze or order files with its must fix open** | Error budget and report to project-leader |
 | avionics-expert | Hoses, nipples, installation and use in the aircraft. Advises both teams | What suits aviation practice | `AVIONICS.md` |
 | **electronics-leader**, electronics | The board, from circuit to order files | Candidate, freeze, merging | Board, build scripts |
 | - electronics-engineer | **The schematic** of every board, first electrical test | When it is ready to freeze | Schematic, `ELECTRONICS_REVIEW.md` |
@@ -69,12 +70,15 @@ Fifteen roles, in two teams, with two reviewers and avionics outside both:
 | - display-developer | Screens on the PC and on Android | Code inside the plan | `display/`, `android/` |
 | - test-engineer | Tests, on the PC, the board and the bench | When a test has passed | `test/`, `sim/`, test reports |
 
-An indented role reports to the leader above it. Both leaders, both reviewers and avionics-expert report to
+An indented role reports to the leader above it. Both leaders, all three reviewers and avionics-expert report to
 project-leader. A leader answers for resting roles. Disagreement for more than five minutes: the leader decides, on the
 board. Between the teams: project-leader.
 
 **Where roles meet**
 
+- **measurement-reviewer** looks at the chain as one: probe, hose, block, sensor, supply, sampling, zero and filter. It works
+  at the end of phases 1, 3, 5 and 8, and rests otherwise. One report each time, at most one page. It changes no design: the
+  owner corrects, and it checks again. Only the customer can set aside its must fix.
 - **mechanical-engineer and pcb-designer share one table** in `MECHANICS.md`: holes, chambers, seals, keep-out areas,
   heights, tolerances. Neither changes a number without a yes from the other. Every layout gets a 3D fit check before
   review.
@@ -92,14 +96,14 @@ Roles that are not named rest.
 
 | Phase | Starts when | Leads | Works | Checks | Done when |
 |---|---|---|---|---|---|
-| 1. Requirements | Customer asks | electronics-leader | electronics-engineer, mechanical-engineer, interface-engineer, jlcpcb-expert, avionics-expert, software-leader, algorithm-engineer | | Rates, buses, limits, block dimensions agreed |
+| 1. Requirements | Customer asks | electronics-leader | electronics-engineer, mechanical-engineer, interface-engineer, jlcpcb-expert, avionics-expert, software-leader, algorithm-engineer | measurement-reviewer | Rates, buses, limits, block dimensions agreed |
 | 2. Schematic | 1 done | electronics-leader | **electronics-engineer** | hardware-reviewer, interface-engineer, jlcpcb-expert, software-leader | **Schematic frozen** |
-| 3. Placement | **Schematic frozen, table in `MECHANICS.md` frozen**, JLCPCB's limits listed | electronics-leader | pcb-designer | electronics-engineer, mechanical-engineer, interface-engineer, jlcpcb-expert, avionics-expert | Placement frozen |
+| 3. Placement | **Schematic frozen, table in `MECHANICS.md` frozen**, JLCPCB's limits listed | electronics-leader | pcb-designer | electronics-engineer, mechanical-engineer, interface-engineer, jlcpcb-expert, avionics-expert, measurement-reviewer | Placement frozen |
 | 4. Routing | Placement frozen, fit of block, screws and cable checked in 3D | electronics-leader | pcb-designer | mechanical-engineer | All gates in part 2 |
-| 5. Board review | 4 done | electronics-leader for corrections | hardware-reviewer, pcb-designer | | project-leader says yes |
+| 5. Board review | 4 done | electronics-leader for corrections | hardware-reviewer, pcb-designer | measurement-reviewer | project-leader says yes |
 | 6. Order files | 5 done, files exported from exactly the reviewed board | electronics-leader | jlcpcb-expert, mechanical-engineer (block, nipples) | hardware-reviewer | Files and checklist ready. **Nobody orders: only the customer can, later** |
 | 7. Software | Schematic frozen, pins and channels in `INTERFACES.md` match it, **customer says start** | software-leader | firmware-developer, display-developer, test-engineer | **code-reviewer**, algorithm-engineer | All gates in part 3 |
-| 8. First board test | Boards here, one test list, bench firmware (step 3) ready | electronics-leader | electronics-engineer, mechanical-engineer (leak test), software-leader, firmware-developer, test-engineer | | Electrical tests pass, measured by the customer |
+| 8. First board test | Boards here, one test list, bench firmware (step 3) ready | electronics-leader | electronics-engineer, mechanical-engineer (leak test), software-leader, firmware-developer, test-engineer | measurement-reviewer | Electrical tests pass, measured by the customer |
 | 9. Integration | 7 and 8 done, protection at the DevKit end built | software-leader | interface-engineer, mechanical-engineer, avionics-expert, firmware-developer, display-developer, test-engineer | hardware-reviewer, code-reviewer, electronics-engineer | Every fault tried, attitude never stopped |
 | 10. Road and flight tests | 9 done, supply in the aircraft decided | software-leader | algorithm-engineer, avionics-expert, firmware-developer, display-developer, test-engineer | code-reviewer | Customer's yes before each |
 
