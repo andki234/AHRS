@@ -180,6 +180,10 @@ an experienced designer would sign. Quiet supply, short return paths, low stress
    source of each limit, before review ends. Hard limits have no exceptions. A missed recommendation needs a reason and
    a yes from project-leader.
 
+8. **Every supply pin against its data sheet, before the schematic is frozen and again from the board file of every version.** One table: pin,
+   capacitors that the data sheet draws, capacitors on the board, distance, width of the copper, way to ground. Made by someone who
+   did not draw the board. "Recommended" in a data sheet may be left out only with the customer's yes.
+
 ### Targets
 
 Our own numbers, not data sheet values; a stricter data sheet wins. Measure baseline and candidate in the same way.

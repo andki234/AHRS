@@ -4,6 +4,8 @@
 For the block rev A.01 and the hose nipples, at JLCCNC (JLCPCB's service for machined parts). Written 2026-12-25 from
 JLCCNC's public pages. Nothing has been uploaded, quoted or ordered. The names in the form may differ.
 
+**Do not order yet, 2026-12-25:** the board is being changed, and the block must wait for it.
+
 ## Before you start
 
 1. Read the [drawing of the block](airdata_block-drawing.pdf) and the [drawing of the nipple](hose_nipple-drawing.pdf).

@@ -4,6 +4,8 @@ Measures the three pressures of a glider: **TE** (total energy, for the variomet
 Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 **Never a primary flight reference. Do not connect it to a pitot or static line that a certified or primary instrument uses.**
 
+**Do not order yet: the layout around the sensors is being drawn again.**
+
 **Status: board and block rev A.01, drawn, checked and simulated on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
 
 ![Board and block](assembly.png)

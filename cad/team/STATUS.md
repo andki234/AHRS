@@ -5,6 +5,10 @@ Owner: project-leader. Written 2026-12-25. Roles and rules: [../TEAM_PROMPT.md](
 
 ## Board and block rev A.01, 2026-12-25
 
+**NOT APPROVED. Do not order the board or the block.** The customer found weak supply routing at pins 1 and 10 of the sensors. Bosch draws
+one 100 nF at VDD and one at VDDIO; the board has one for both. Decided by the customer: add C15, C16 and C17, 100 nF, and draw the sensor
+areas again with copper areas. The whole layout is checked against the data sheets first. The approvals below came before this.
+
 **This replaces board rev C (final2) and block rev D.** Both are drawn, checked and installed in `cad/airdata/`. Nothing is ordered.
 
 | Change | Why |
