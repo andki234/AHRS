@@ -27,7 +27,7 @@ flowchart LR
 | Adafruit LSM6DSOX + LIS3MDL | Gyro, accelerometer, compass | Works on the bench |
 | SparkFun NEO-M9N, active antenna | Position, speed, time | Works, tested standing still only |
 | [Air data board rev A.02](airdata/README.md) | Static, total and TE pressure | Drawn and checked on the computer. The firmware does not read it yet |
-| [Pressure block rev A.02](MECHANICS.md) | Leads three glider hoses to the sensors | Drawn. [Design in Word](airdata/block/MECHANICAL_DESIGN.docx) (still rev A.01), [prompt for the order](airdata/block/ORDER_PROMPT.md) |
+| [Pressure block rev A.02](MECHANICS.md) | Leads three glider hoses to the sensors | Drawn. [Design in Word](airdata/block/MECHANICAL_DESIGN.docx) (still rev A.01), [prompt for the order](airdata/block/ORDER_PROMPT.md), [one-piece 3D print for the bench](airdata/block/print/README.md) |
 | Carrier board at the DevKit | Holds the plugs, limits the current to the air data board | **Not designed** |
 
 ## Wiring
