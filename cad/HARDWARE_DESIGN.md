@@ -9,14 +9,14 @@ In depth, with calculations and pictures: [HARDWARE_DESIGN.docx](HARDWARE_DESIGN
 [MECHANICAL_DESIGN.docx](airdata/block/MECHANICAL_DESIGN.docx).
 
 **Rev A.01 is the first version meant to be made.** The drafts were called board rev B and C, block rev B, C and D. The circuit is the same
-as in board rev C. The block needs the board of the same revision: older boards do not fit.
+as in board rev C, with three more capacitors: C15, C16 and C17. The block needs the board of the same revision: older boards do not fit.
 Where the work stands: [team/HANDOVER.md](team/HANDOVER.md). Decisions: [team/STATUS.md](team/STATUS.md).
 
 ## 1. How it works
 
 ```
 J1 5 V -> C10, D1 -> FB1 -> R13 10 ohm -> C1 -> U1 3.3 V -> C2 -> layer 3 -+-> U5 with C9, C11
-                                                                           +-> 10 ohm + 1 uF -> each sensor (100 nF + 1 uF)
+                                                                           +-> 10 ohm + 1 uF -> each sensor (2 x 100 nF + 1 uF)
 J1 SCL, SDA -> D1 -> R1, R2 -> U5 at 0x70 -+- channel 0 -> U4, TE
                                            +- channel 1 -> U3, Ptotal
                                            +- channel 2 -> U2, Pstatic
@@ -109,12 +109,13 @@ GPIO6 is planned as switch for the 5 V and GPIO7 for its fault signal. All ESP32
 | R13 | 10 Ω, 1206, 0.75 W, pulse proof | C511457 | Damps the swing when the cable is plugged in: 5.21 V at U1 instead of 6.12, limit 6. Peak 5.2 W (simulated). **Do not replace it with an ordinary resistor** |
 | FB1 | 600 Ω at 100 MHz | C85833 | Stops radio noise on the 5 V |
 | C1 | 10 µF, 0805 | C15850 | Input of U1, and the filter with R13 |
-| C2 | 1 µF, 0603 | C15849 | Output of U1. All capacitors on 3.3 V: 8.4 µF, U1 allows 0.7 to 10. **Add no large ones** |
+| C2 | 1 µF, 0603 | C15849 | Output of U1. All capacitors on 3.3 V: 8.7 µF, U1 allows 0.7 to 10. **Add no large ones** |
 | C3, C5, C7 | 1 µF, 0603 | C15849 | Sensor filter, outside the block |
-| C4, C6, C8 | 100 nF, 0402 | C1525 | At the sensor's pins, inside the chamber |
+| C4, C6, C8 | 100 nF, 0402 | C1525 | At pin 10, VDD, of each sensor, inside the chamber |
+| C15, C16, C17 | 100 nF, 0402 | C1525 | At pin 1, VDDIO, of each sensor. Bosch draws one capacitor at each supply pin |
 | C12, C13, C14 | 1 µF, 0402 | C52923 | Feeds a measurement, inside the chamber |
 | C9, C11 | 100 nF, 1 µF, 0402 | C1525, C52923 | At U5 |
-| C10 | 100 nF, 0402 | C1525 | At J1 and D1 |
+| C10 | 100 nF, 0402 | C1525 | At pin 5 of D1, as ST draws it |
 | U1 | LP5907MFX-3.3 | C80670 | Low noise |
 | U2, U3, U4 | BMP581 | C5362283 | JLCPCB fits it, 0.30 Pa noise at our setting. JLCPCB: Standard assembly only |
 | U5 | TCA9548APWR | C130026 | The BMP581 has only two addresses, and we need three sensors |
@@ -132,10 +133,12 @@ Possible spares, not decided: TPS7A2033 for U1, PCA9548A for U5. Check pins and 
 | Layer 1 | Parts and signals. 0.21 mm above the ground of layer 2 |
 | Layer 2 | Ground, unbroken. **Never put a track here** |
 | Layer 3 | 3.3 V under the electronics, ground under the sensors. Border at y 85.0 |
-| Layer 4 | Ground and 138 mm of tracks. The sensor lines pass under the O-rings here |
+| Layer 4 | Ground and 118 mm of tracks. The sensor lines pass under the O-rings here |
 | Tracks | Signals 0.2 mm, sensor supply 0.25 to 0.3, 5 V at least 0.5 except close to a pad |
 | Gap to ground areas | 0.20 mm |
-| Vias | 153, hole 0.3, diameter 0.6 mm. **All filled with epoxy, capped with copper** and covered by solder mask |
+| Vias | 164, hole 0.3, diameter 0.6 mm. **All filled with epoxy, capped with copper** and covered by solder mask |
+| Sensor supply | One solid copper area on layer 1 joins pin 1, pin 10, both 100 nF and the 1 µF |
+| Ground for the block | Bare copper rings, 6.4 mm, on the back at H5 to H10. The screws carry it to the block. H1 to H4 are isolated by solder mask only |
 | Text | At least 1.0 mm high, 0.15 mm line, 0.15 mm from pads |
 
 Main positions in KiCad, mm: U2 (82, 71), U3 (100, 71), U4 (118, 71), U5 (98.5, 91.5), U1 (109.8, 94), J1 (122.5, 94.75).
@@ -146,7 +149,7 @@ Main positions in KiCad, mm: U2 (82, 71), U3 (100, 71), U4 (118, 71), U5 (98.5, 
 - the chambers: parts inside radius 3.2 mm, at most 2.65 mm high
 - the O-ring seats, radius 3.5 to 5.55 mm: unbroken ground on layer 1 under the solder mask. No track,
   gap, pad, via, mask opening or print
-- vias in a chamber: six, within 3.0 mm of the sensor's centre, all filled. None between there and 6.25 mm
+- vias in a chamber: seven, centres within 3.15 mm of the sensor's centre, all filled. None between there and 6.25 mm
 - under the block: parts only inside the chambers, only ground on layer 1, other copper at least 0.7 mm from the block's outline
 
 Holes: H1 to H4 3.2 mm for mounting, at (69, 64), (131, 64), (69, 94), (131, 94). H5 to H10 3.4 mm for the block, at (76, 63), (124, 63),
@@ -160,7 +163,7 @@ Holes: H1 to H4 3.2 mm for mounting, at (69, 64), (131, 64), (69, 94), (131, 94)
 | Chambers | Three, radius 3.5 mm, 18 mm apart |
 | O-rings | 8 x 1.5 mm, NBR 70, squeezed 23 % |
 | Ports | G1/8, 14 mm above the board |
-| Screws | Six M3 x 8 from under the board, head at most 6 mm, 0.4 Nm |
+| Screws | Six M3 x 8 from under the board, head 5.5 mm advised, at most 6, 0.4 Nm. Zinc plated or stainless: they ground the block, at most 1 ohm |
 | Nipple | Own design, three barbs Ø6.2, for hose 5 mm inside. 6 mm hose does not fit |
 
 **The block fits one way only:** H9 and H10 are both on the hose side, so a turned block misses them by 6 mm. Still test one port at
@@ -196,8 +199,8 @@ the rest is calculated with assumed values.
 
 | Advice | Here | Verdict |
 |---|---|---|
-| Capacitor close to the pin, supply through it first | 100 nF is 1.5 mm from VDD of each sensor, 1.4 mm from VCC of U5 | Good |
-| Ground via beside the capacitor | 0.94 mm from the 100 nF at the sensors, centre to centre; 3.8 mm from the 1 µF beside it | Good, better than the draft's 4.25 mm |
+| Capacitor close to the pin, supply through it first | Edge to edge: 100 nF is 0.67 mm from VDD and from VDDIO of each sensor, 0.92 mm from VCC of U5 | Good |
+| Ground via beside the capacitor | Centre to centre at the sensors: 0.94 and 0.97 mm from the 100 nF, 1.10 mm from the 1 µF | Good, better than the draft's 4.25 mm |
 | Capacitors of equal value | 1 µF and 100 nF are mixed. Resonance at most 1.5 Ω near 10 MHz | Accepted: a sensor takes 0.26 mA |
 | Bulk capacitor of 10 µF or more | On 5 V only. The regulator allows at most 10 µF on 3.3 V | Follows the data sheet |
 
@@ -213,13 +216,15 @@ the rest is calculated with assumed values.
 | Recovery by switching the 5 V at the DevKit | RESET as pin 5 in J1 | Also frees a hung sensor and limits a short circuit |
 | 4 layers | 2 layers | An unbroken ground under the sensors |
 | Vias in the chambers, all filled and capped | Tracks on layer 1 under the O-rings | The rings seal on flat ground copper without 35 µm steps |
+| 100 nF at pin 1 and at pin 10 | One 100 nF for both | Bosch draws one at each. The first layout had none at pin 1, and the customer rejected it |
+| Block grounded by its screws | A floating block | A charge from the hoses could spark to the parts |
 | Block of aluminium 6061 | POM plastic | Metal threads, no creep, half the strain, moves with the board in cold |
 | H9 and H10 on the same side | A pattern that also fits turned | Fits one way only, less strain at U3 |
 
 ## 9. Next time the board is changed
 
 1. Consider test points.
-2. The name C10 is also close to R13. U1, C1, R13 and FB1 have their names in a row below them, a little to the left.
+2. U1, C1, R13 and FB1 have their names in a row below them, a little to the left.
 3. Decide the port order before an order: with the board above the block it is the same as on LXNAV.
 4. Follow [SCHEMATIC_RULES.md](SCHEMATIC_RULES.md). Run `cad/airdata/export.py` and `cad/airdata/sim/run.py`. Keep only text rules in
    `airdata.kicad_dru`: a copper gap there replaces the 0.20 mm, and the design check does not notice.

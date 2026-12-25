@@ -4,7 +4,7 @@ Measures the three pressures of a glider: **TE** (total energy, for the variomet
 Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 **Never a primary flight reference. Do not connect it to a pitot or static line that a certified or primary instrument uses.**
 
-**Do not order yet: the layout around the sensors is being drawn again.**
+**Do not order yet, 2026-12-25:** the board and the block are being changed so that they fit in a box.
 
 **Status: board and block rev A.01, drawn, checked and simulated on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
 
@@ -41,21 +41,21 @@ Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 
 | Place | Filter |
 |---|---|
-| 5 V in | C10 100 nF at the connector, ferrite FB1, R13 10 Ω, C1 10 µF. R13 stops the swing when the cable is plugged in |
+| 5 V in | C10 100 nF at the surge protector D1, ferrite FB1, R13 10 Ω, C1 10 µF. R13 stops the swing when the cable is plugged in |
 | 3.3 V | Regulator U1 with C2 1 µF |
-| Each sensor | 10 Ω and 1 µF outside the block, then 100 nF and 1 µF beside the sensor, inside its chamber |
+| Each sensor | 10 Ω and 1 µF outside the block, then 100 nF at pin 1, 100 nF at pin 10 and 1 µF, all on one copper area beside the sensor, inside its chamber |
 | I2C switch U5 | C9 100 nF and C11 1 µF |
 
-Simulated in LTspice with `python cad/airdata/sim/run.py`. Rev B is the earlier board without R13, C10 to C14, and with 4.7 kΩ at
+Simulated in LTspice with `python cad/airdata/sim/run.py`. Rev B is the earlier board without R13, C10 to C17, and with 4.7 kΩ at
 the cable:
 
 | Simulation | Rev B | Now | Limit |
 |---|---|---|---|
 | Highest voltage at U1 when 5 V is plugged in | 6.12 V | 5.21 V | 6 V |
 | Noise on 5 V that reaches a sensor, 10 kHz | -66 dB | -82 dB | |
-| The same at 100 kHz | -93 dB | -115 dB | |
+| The same at 100 kHz | -93 dB | -116 dB | |
 | Dip in a sensor's supply when it measures | 1.1 mV | 0.7 mV | |
-| Rise time of a sensor's supply | 22 µs | 40 µs | At least 10 µs |
+| Rise time of a sensor's supply | 22 µs | 42 µs | At least 10 µs |
 | Rise time of SCL and SDA, 1 m cable | 603 ns | 282 ns | 300 ns at 400 kHz |
 
 **These are models, not measurements.** Cable, ferrite and the loss of capacitance under voltage are assumed; each `.cir` file says how.
@@ -72,14 +72,14 @@ Not simulated: how U1 regulates in detail, static discharge, noise above 100 kHz
 
 ## Order
 
-Prices and stock change. All 35 parts on the list were in stock at JLCPCB on 2026-12-24 or 25.
+Prices and stock change. All 38 parts on the list were in stock at JLCPCB on 2026-12-24 or 25.
 
 **1. Board with parts (JLCPCB, PCB assembly)**
 
 1. Upload `production/airdata-gerbers.zip`. **4 layers**, 70 x 38 mm, 1.6 mm, 1 oz outside, stackup JLC04161H-7628. Check that
    the order is L1 `F_Cu`, L2 `In1_Cu`, L3 `In2_Cu`, L4 `B_Cu`. **Surface: ENIG**, because the pads of the
    BMP581 are small and must be flat. **Via covering: Epoxy Filled & Capped, all vias.** It costs extra and must be chosen in the
-   form: the files do not carry it. 18 vias lead into the pressure chambers, and an open one is a leak.
+   form: the files do not carry it. 21 vias lead into the pressure chambers, and an open one is a leak.
 2. Choose **Standard** assembly of the top side; Economic does not take the BMP581. The board is smaller than the 70 x 70 mm that
    Standard needs, so it must be ordered as a **panel of two, 70 x 92 mm, with routed gaps and tabs, not V-cut**. The panel is not
    drawn yet. See [JLCPCB_ORDERING.md](../JLCPCB_ORDERING.md). Upload `airdata-bom.csv` and `airdata-positions.csv`.
@@ -113,17 +113,21 @@ our nipple. See [AVIONICS.md](../AVIONICS.md). For 6 mm hose: Festo N-1/8-P-6 (3
 |---|---|---|
 | O-ring 8 x 1.5 mm, NBR 70 | 3 | Squeezed 23 % |
 | Flat sealing washer 10 x 13.5 x 1 mm, nylon or fibre | 3 | Between nipple and block. Not needed if the nipple has its own seal |
-| Screw M3 x 8, head at most 6 mm wide | 6 | From under the board, into the block. No washer |
+| Screw M3 x 8, head **5.5 mm** wide, at most 6 mm, **zinc plated or stainless steel, not painted or black coated** | 6 | From under the board, into the block. No washer. They also connect the block to GND |
+| Washer or spacer for M3, nylon | 8 | Both sides of the board at H1 to H4. Only solder mask separates the ground there from the screws |
 | Thread grease | A little | On the threads of the nipples |
 | Cable, JST GH 4 pins | 1 | Pin order below |
 
 ## Assemble
 
 1. Look at the ring areas around U2, U3 and U4. They must be clean and without scratches. Do not wash the board.
+   Lay a steel ruler on the bare board. It may bow at most 0.15 mm along and 0.05 mm across (our own limit). Above 0.35 mm along: use another board.
 2. Lay the block upside down and put the three O-rings in it. Lay the board on top, parts down, so that the rings cannot fall out.
    **The names engraved on the block must be at the same ends as `Pstatic` and `TE` on the board, and the nipples must point the way
    the arrows at `HOSES` point.** If the two middle screws do not meet their holes, the block is turned.
    Put in all six M3 x 8 screws by hand. Tighten crosswise in two rounds: 0.2 Nm, then 0.4 Nm.
+   **The six screws ground the block:** measure at most 1 ohm from a screw head, and from the bare thread of a port, to GND at J1. The black
+   surface is anodised and does not conduct. **The block and metal nipples must not touch the airframe:** that would be a second ground.
 3. Fit the nipples before the board if you can: a washer on each, a thin film of grease on the thread, none in the bore. About 3 Nm. Hold the nipple with a spanner when you
    pull a hose off.
 

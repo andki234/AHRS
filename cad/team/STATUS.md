@@ -5,23 +5,36 @@ Owner: project-leader. Written 2026-12-25. Roles and rules: [../TEAM_PROMPT.md](
 
 ## Board and block rev A.01, 2026-12-25
 
-**NOT APPROVED. Do not order the board or the block.** The customer found weak supply routing at pins 1 and 10 of the sensors. Bosch draws
-one 100 nF at VDD and one at VDDIO; the board has one for both. Decided by the customer: add C15, C16 and C17, 100 nF, and draw the sensor
-areas again with copper areas. The whole layout is checked against the data sheets first. The approvals below came before this.
+**The board was drawn again the same day.** The customer rejected the first layout: weak supply routing at pins 1 and 10 of the sensors, and
+one 100 nF where Bosch draws two. The customer has approved the new sensor area and asked for the block to be grounded by its screws.
+
+**Do not order: new requirement from the customer, 2026-12-25.** The board and block shall be mounted in a 3D printed box:
+
+- The board is made larger. H5 and H6 stand too near the edge: their ground rings are cut. No ring may be cut.
+- The front of the block goes through the wall and ends flush with its outside. A shoulder on the block rests against the inside.
+- The block is screwed to the box, so that side forces from the hoses do not reach the board.
+- The box is not designed now. Its wall thickness is specified, so that board and block fit it.
+
+**Before an order, besides that:** ask JLCPCB about 0.65 mm between the 0402 capacitors and the BMP581, draw the panel, get a price with filled vias, measure
+the hose, decide the port order. The customer orders, nobody else.
 
 **This replaces board rev C (final2) and block rev D.** Both are drawn, checked and installed in `cad/airdata/`. Nothing is ordered.
 
 | Change | Why |
 |---|---|
 | Unbroken ground on L1 under the O-rings; the sensor lines pass on L4 | A flat surface to seal against (customer) |
-| 6 vias in each chamber; all 153 filled with epoxy and capped | Customer's choice. **Must be chosen in the order form** |
+| 7 vias in each chamber; all 164 filled with epoxy and capped | Customer's choice. **Must be chosen in the order form** |
+| C15, C16, C17: 100 nF at pin 1. One copper area joins both supply pins and the capacitors | Bosch's figures 26 and 28 (customer) |
+| C10 at pin 5 of D1; copper areas at U1 | Data sheets of D1 and U1 |
+| Bare ground rings on the back at H5 to H10 | Ground the block through its screws (customer) |
 | H9 (91, 68), H10 (109, 68) | Less strain at U3, and the block fits one way only |
 | Block of 6061-T6, black anodised | Metal threads, no creep (customer). Price against POM is asked for in the order prompt |
 
 | Check | Result |
 |---|---|
 | ERC, DRC, parity, unconnected | 0, 0, 0, 0 |
-| hardware-reviewer | Yes, with small changes. They are made, and checked by script |
+| hardware-reviewer, gate 8 | Each supply pin against its data sheet, on the redrawn board: **yes, the board needs no change.** Corrections in documents only, made |
+| Simulations | Run again with the new capacitors: all inside the limits |
 | system-design-reviewer, accuracy only | May be ordered, no change of the shape. [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) |
 
 Of the deviations accepted for final2 below, numbers 5, 6, 10 and the line at C10 are gone: EN is on L4. The sections about final2 are history.
@@ -87,7 +100,7 @@ the approval: the block is no longer left out of the position file, so that KiCa
 |---|---|---|
 | Panel for JLCPCB, 70 x 92 mm, routed, no V-cut | **Not drawn** | Customer wants an order prepared |
 | Carrier board with switched, current-limited 5 V | **Not designed**. Without it a short in the cable stops the attitude | DevKit type (7) |
-| Software | Phase 7 is running, see above | |
+| Software | Phase 7 is stopped, see above and HANDOVER.md | |
 | One test list for the first board | Not written | Boards |
 | Cable | Not made. J1's pin order is fixed | |
 | Order | **Nothing is ordered.** Part rotation and stock must be checked in JLCPCB's preview | Customer |

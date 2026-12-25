@@ -28,7 +28,8 @@ Names of buttons may differ. Rows marked (?) were not found on a public page: lo
 | Delivery format | **Panel, 1 column, 2 rows, 2 mm routed gaps, tabs, 5 mm rails**. 70 x 92 mm, see Panel |
 | Quantity | Counts **panels**, not boards [3] |
 | Surface | **ENIG**. Costs extra since July 2026, about $20 per m² more than OSP [4]: little for us |
-| Via covering | **Epoxy Filled & Capped, all vias.** Costs extra on 4 layers. The Gerber files do not carry this choice. **Never tented only:** 18 vias lead into the pressure chambers, and an open one leaks |
+| Via covering | **Epoxy Filled & Capped, all vias.** Costs extra on 4 layers. The Gerber files do not carry this choice. **Never tented only:** 21 vias lead into the pressure chambers, and an open one leaks |
+| Bow of the board | Ask for **at most 0.5 %** in the remarks. JLCPCB's blog says it is possible on request; 0.75 % is normal |
 | Confirm production file | Yes. Compare the panel, the rails and the layers with KiCad before approving |
 | Assembly | **Standard**, top side only |
 | Tooling holes, fiducials | In the rails [5]. In our own panel we must draw them |
@@ -43,7 +44,8 @@ Names of buttons may differ. Rows marked (?) were not found on a public page: lo
 **Remark, ready to copy.** JLCPCB says that remarks take longer to review [10], so keep it to this:
 
 > U2, U3, U4 (BMP581) are pressure sensors with an open vent hole. Do not wash the boards, no ultrasonic cleaning,
-> no coating, no liquid on these parts. J1 is an edge connector, its position is intended.
+> no coating, no liquid on these parts. J1 is an edge connector, its position is intended. Bow and twist at most 0.5 %, please.
+> The six bare copper rings on the back are intended.
 
 JLCPCB uses no-clean paste and does not wash by default [11]. The remark guards against an exception, for example after
 hand repair. I found no page that promises to follow it. Bosch forbids washing with an open hole (HS000-00, p11) and
@@ -85,7 +87,7 @@ package. B = Basic, E = Extended. In Standard assembly every type costs a $1.53 
 | FB1 | C85833 | BLM18KG601SN1D | E | 1.3 M | 0.02 | Low |
 | C1 | C15850 | CL21A106KAYNNNE | B | 9.1 M | 0.07 | Low |
 | C2 C3 C5 C7 | C15849 | CL10A105KB8NNNC | B | 12 M | 0.02 | Low |
-| C4 C6 C8 C9 C10 | C1525 | CL05B104KO5NNNC | B | 42 M | 0.004 | Low |
+| C4 C6 C8 C9 C10 C15 C16 C17 | C1525 | CL05B104KO5NNNC | B | 42 M | 0.004 | Low |
 | C11 to C14 | C52923 | CL05A105KA5NQNC | B | 12 M | 0.008 | Low |
 | R1 R2 | C25879 | 0402WGF2201TCE | B | 4.8 M | 0.001 | Low |
 | R3 R4 R5 | C25077 | 0402WGF100JTCE | B | 2.2 M | 0.001 | Low |
@@ -104,7 +106,7 @@ package. B = Basic, E = Extended. In Standard assembly every type costs a $1.53 
 | FB1 | C710379 BLM18KG601SH1D, 14 491 | Murata, listed with the same values |
 | C1 | C95841 CL21B106KOQNNNE, 555 446 | 16 V, X7R instead of 25 V, X5R. Enough for 5 V |
 | C2 C3 C5 C7 | C29936 CL10B105KA8NNNC, 4.2 M | 25 V, X7R instead of 50 V, X5R |
-| C4 C6 C8 C9 C10 | C307331 CL05B104KB54PNC, 21 M | 50 V, X7R, Basic |
+| C4 C6 C8 C9 C10 C15 C16 C17 | C307331 CL05B104KB54PNC, 21 M | 50 V, X7R, Basic |
 | C11 to C14 | C29266 CL05A105KO5NNNC, 0.8 M | 16 V instead of 25 V. X5R |
 | R13 | C17903 1206W4F100JT5E, 1.3 M | The earlier part. 0.25 W and no pulse data: only for a test board |
 
@@ -159,7 +161,7 @@ An older table [21] has -90 for SOT-23, so do not trust any table blindly.
 
 | Problem | Prevention |
 |---|---|
-| Part missing on the board | JLCPCB fits only ticked parts [8]. Count: 35 per board, 14 types |
+| Part missing on the board | JLCPCB fits only ticked parts [8]. Count: 38 per board, 14 types |
 | Part replaced or matched wrongly | Look for the yellow warning. Compare every C-number with the BOM above |
 | Part turned | Preview, then "Confirm parts placement", then a look at the pictures they send |
 | Not fitted on purpose (DNP) | We have none. An unmatched line is a fault, not a DNP |
@@ -214,13 +216,14 @@ US dollars. Fees from JLCPCB's price page [6], parts from [12].
 - [ ] Files exported after the last layout change; date in the zip checked
 - [ ] 4 layers in the right order, 1.6 mm, stackup JLC04161H-7628, ENIG
 - [ ] **All vias Epoxy Filled & Capped**, in the form and in the price
-- [ ] Panel 70 x 92 mm, routed gaps, tabs away from J1, fiducials and tooling holes in the rails
+- [ ] Panel 70 x 92 mm, routed gaps, tabs away from J1 and from the screw holes H5 and H6, fiducials and tooling holes in the rails
 - [ ] Holes: H1 to H4 3.2 mm, H5 to H10 **3.4 mm**, all unplated. Block rev A.01 with M3 x 8
 - [ ] Board, `.kicad_pro` and `.kicad_dru` all rev A.01, then DRC: 0 findings. See the next section
 - [ ] **Standard** assembly, top side, panel data question answered (see the form table)
-- [ ] 35 parts a board, 14 types, no warning, every C-number compared. BMP581: 3 a board plus losses
+- [ ] 38 parts a board, 14 types, no warning, every C-number compared. BMP581: 3 a board plus losses
 - [ ] Pin 1 of U1 to U5, D1 and J1 compared with KiCad, one by one. Screenshot kept
 - [ ] No cleaning, no coating, remark included
+- [ ] JLCPCB asked before the order: is 0.65 mm between a 0402 capacitor and the BMP581 accepted? See the next section
 - [ ] Placement confirmation on, Review Before Payment chosen
 - [ ] Number of panels and of boards understood
 - [ ] Delivery date against 5 February, DDP, address and phone number
@@ -228,7 +231,7 @@ US dollars. Fees from JLCPCB's price page [6], parts from [12].
 ## Board rev A.01 against JLCPCB's limits
 
 Checked on the draft final2, and again for what changed in rev A.01 (DRC, vias, holes). **It follows JLCPCB's guidelines**, with
-the two exceptions below. Measured in the files; nothing has been built.
+the exceptions below. Measured in the files; nothing has been built.
 
 | What, in mm | JLCPCB | Rev A.01 |
 |---|---|---|
@@ -243,14 +246,18 @@ the two exceptions below. Measured in the files; nothing has been built.
 **To accept by name, project-leader decides:** library outlines are 0.12 wide and 0.10 from the 0402 pads (JLCPCB: 0.15
 and 0.15), so may print thin or be cut. J1 is 0.8 from the edge, because the plug must reach it.
 
+**To ask JLCPCB:** the 0402 capacitors in the chambers stand 0.65 from the body of the BMP581. JLCPCB advises 1.0 to QFN and BGA
+parts and does not name LGA. They must be close, because Bosch wants them at the pins.
+
 **Copper and hole limits are in `airdata.kicad_pro`, text limits in `airdata.kicad_dru`. Both are needed.** Never put a
 copper gap in the `.kicad_dru`: it replaces the 0.20 mm. A first version, 2026-12-25 01:16, did that and was withdrawn.
 
 DRC does **not** see these. Check by eye: silkscreen lines (width, distance to pads), thin mask between pads, vias
 near pads, parts near the edge or each other, panel, rotation, parts list and stock.
 
-Trial export: 11 layers in the right order, 153 plated holes 0.3, unplated 4 of 3.2 and 6 of 3.4, paste on all 127 pads
-and none on the back, all vias covered on both sides, 70 x 38. 35 parts, 14 types, R13 = C511457.
+Trial export: 11 layers in the right order, 164 plated holes 0.3, unplated 4 of 3.2 and 6 of 3.4, paste on all 133 pads
+and none on the back, all vias covered on both sides, 70 x 38. The back mask has six openings on purpose: the ground rings under the
+block screws H5 to H10. 38 parts, 14 types, R13 = C511457.
 
 ## When the boards arrive
 

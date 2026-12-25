@@ -40,7 +40,7 @@ Cabin pressure is not a reference (absolute sensors). It enters only through lea
 ## Findings
 | No. | Level | Finding | Owner |
 |---|---|---|---|
-| 1 | Must, order | Fill and cap the 18 chamber vias, leak test every board | Layout, buyer |
+| 1 | Must, order | Fill and cap the 21 chamber vias, leak test every board | Layout, buyer |
 | 2 | Must, before use | `air_calc.c` computes the shown IAS from single 50 Hz pairs. The planned mean of 3 is not there. Filter the pressure difference (about 0.3 s) before the square root for the display. | Software |
 | 3 | Should | A tone near 50 or 100 Hz becomes a false slow vario that no later filter removes. Record one sensor in CONTINUOUS mode at 8x (about 155 Hz) with real hoses. If a tone is there: vary the trigger time by some ms, or use 16x (-4 dB at 50, -28 at 100 Hz; needs up to 15 ms, so the 12 ms rule must change). | Software |
 | 4 | Should | Correct each sensor's offset with its own temperature after test B. Could bring 16.5 Pa near 10 (estimate). | Software |

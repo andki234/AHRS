@@ -23,17 +23,18 @@ up from the board = Z. The hoses are on the side with low y.
 | Ports | U2 Pstatic, U3 Ptotal, U4 TE | Z 14, pitch 18, G1/8 | ±0.1 |
 | Chamber | Parts inside radius 3.2 (body) | Radius 3.5, roof 2.65 above the board | ISO 2768-m |
 | O-ring seat | Radius 3.5 to 5.55: unbroken ground copper under solder mask, no ink | Ø11.0, 1.15 deep | +0.1/0; ±0.05 |
-| Vias | Six in each chamber, within radius 3.0, **filled and capped**. None from there to 6.25 | | |
+| Vias | Seven in each chamber, centres within radius 3.15, **filled and capped**. None from there to 6.25 | | |
 | Tracks under a ring | None on L1. On L4 only | | |
 | H5, H6, H7, H8 | Ø3.4: (76, 63), (124, 63), (76, 79), (124, 79) | M3: X ±24, Y ±8 | Board ±0.075 [1], block ±0.1 |
 | H9, H10 | Ø3.4: (91, 68), (109, 68) | M3: (-9, 3), (9, 3) | The same |
-| Mounting H1 to H4 | Ø3.2: (69, 64), (131, 64), (69, 94), (131, 94) | 4.0 from H1, H2 to block | |
+| Mounting H1 to H4 | Ø3.2: (69, 64), (131, 64), (69, 94), (131, 94). Nylon washers on both sides | 4.0 from H1, H2 to block | |
 | Under the block | No parts or ink outside the chambers. L1: only ground | Flat within 0.03, Ra 1.6 | 0.05 accepted |
 | Beside the block | Parts at least 1.0 from it, ink 0.5 | | |
 | Above the board | J1 with plug 4.35 high | Nipples start 7.25 up; top of block 23 | |
 | Under the board | Screw heads: at least 5 free | | |
 
-Screws: six M3 x 8 from under the board, head at most Ø6, no washer needed.
+Screws: six M3 x 8 from under the board, head Ø5.5 advised, at most Ø6, no washer needed.
+H5 and H6 are 3.0 from the edge: a Ø5.5 head has 96 % of its face on bare copper, a Ø6 head 93 %.
 No 7 mm washers at H1 and H5, or H2 and H6, on the same side:
 the holes are 7.07 apart. Screwdriver at H1, H2 and H4: shaft at most Ø6.
 
@@ -44,7 +45,7 @@ the holes are 7.07 apart. Screwdriver at H1, H2 and H4: shaft at most Ø6.
 | Overlap | None, except the nipples' threads in the block's |
 | BMP581, at most 0.8 high (DS004-13 p1), to the roof | 1.8 with solder. Bosch asks 0.1 (HS000-00 p10) |
 | Chamber capacitors to the block | 0.78; 0.63 with the block 0.48 off centre (worst case) |
-| Furthest capacitor corner, and the ring's inner edge | Radius 3.09 (pad 3.27) and 3.72. Worst ring 3.48 |
+| Furthest capacitor corner, and the ring's inner edge | Radius 3.02 (pad 3.15) and 3.72. Worst ring 3.48 |
 | C3, C5, C7 to the block | 1.1 |
 | J1 to a 6 mm head, a 7 mm washer at H4 | 1.4 and 0.9. The plug itself 3.3 to the head |
 | J1 to the block | 9.3. Cable and hoses leave on opposite sides |
@@ -69,7 +70,7 @@ The plug reaches 2 to 3 mm outside the board edge (estimated). Leave 15 mm more 
 
 - **Flat copper under the ring.** No track crosses a ring on L1, so there are no 35 µm steps to fill. The lines leave the
   chamber through vias and pass on L4.
-- **Vias in the chamber.** 18 holes of 0.3 mm. One open hole costs about 0.8 km/h with a 2 m hose (calculated). They must be
+- **Vias in the chamber.** 21 holes of 0.3 mm. One open hole costs about 0.8 km/h with a 2 m hose (calculated). They must be
   ordered "Epoxy Filled & Capped". JLCPCB does not promise that they are airtight, so test every board.
 - **Screws.** Three rings push with 110 N, at most 190. One M3 thread in 6061 holds about 10 000 N (calculated): the screw
   fails first. Tighten to 0.4 Nm: about 670 N each (friction 0.2 assumed).
@@ -78,13 +79,20 @@ The plug reaches 2 to 3 mm outside the board edge (estimated). Leave 15 mm more 
   holes:** a face 0.03 out of flat can give 510 at U3, 0.1 can give 1300. Trust the direction, not the numbers. Bosch gives
   none, only warnings about nearby screws (HS000-00 p14, p16). The constant part is zeroed before flight, the part that
   follows temperature is not.
+- **Grounding the block.** Each of the six screw heads rests on a bare copper ring on the back of the board, connected to GND.
+  The way is GND, ring, head, thread, block. The M3 threads must be free from anodising. A block without ground could
+  charge from the hoses and spark to parts 0.8 to 1.8 mm away. H1 to H4 are isolated
+  by solder mask only: use nylon washers. The block and metal nipples must not touch the airframe, or there is a second ground.
+- **A bowed board** is pulled flat by the screws. 0.31 mm of bow over the block (the 0.75 % of IPC) gives about 920
+  microstrain at U3, 0.1 mm about 480 (calculated). Nearly all is steady and zeroed. Limit for the bare board: 0.15 mm
+  along, 0.05 mm across (judgement).
 - **Screw length.** M3 x 8 through 1.6 mm reaches 6.4 into the block: 5.9 to 6.9 with board ±10 % and screw ±0.3
   (assumed). The thread is 7.0 deep, the drill 8.5: it never bottoms. With a 0.5 washer it reaches 5.4 to 6.4.
 - **Temperature.** 6061 grows 23 ppm/K, FR4 about 14. From 20 to -30 °C the outer screws move 0.011 mm of the 0.20 that is free.
 - **Walls.** Drill points and full threads included: M3 to port 2.4, M3 to O-ring seat 2.44, M3 to the short side 1.5, port
   to port 8.3, port to the top 4.1. All others are larger.
-- **Off centre.** At the very worst the chamber capacitors could touch the inside of a thick ring (3.57 against 3.48).
-  With random errors added there is 0.14 left. The seal itself is further out.
+- **Off centre.** At the very worst the chamber capacitors could touch the inside of a thick ring (3.50 against 3.48).
+  With random errors added there is about 0.2 left. The seal itself is further out.
 - **Machinability (SolidCraft).** No finding on the body: no undercut, no hole too deep. All findings are in the
   engraved text. The drawing allows rounded corners there.
 - **Leaks between pressures.** Port to port 8.3 mm of solid metal. A leak at a ring goes to the
@@ -142,7 +150,8 @@ L1 silkscreen, 1.0 high, text centres: `Pstatic` (68.9, 74.6), `TE` (131.1, 74.6
 5. Read the zero of all three before and after the screws are tightened, and again after 24 hours.
 6. Open ports, the three differences from cold to warm: freezer, room, 50 °C. No condensation on the sensors.
 7. Lamp on the block, board and nipples: no change. Pull each hose while the nipple is held.
-8. Check the screws once after a week: washers and board can settle.
+8. Block to GND at J1, from a screw head and from a bare port thread: at most 1 ohm (our limit).
+9. Check the screws once after a week: washers and board can settle.
 
 Limits for the readings: [MEASUREMENT_REVIEW.md](MEASUREMENT_REVIEW.md).
 

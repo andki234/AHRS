@@ -15,7 +15,7 @@ C9 v33 0 {if(rev==1, 0.1u, 1.1u)} Rser=10m
 R5 v33 vs1 10
 C7 vs1 0 1u Rser=10m
 Ltrack vs1 vte 15n Rser=0.03
-C8 vte 0 {if(rev==1, 0.1u, 1.0u)} Rser=10m
+C8 vte 0 {if(rev==1, 0.1u, 1.1u)} Rser=10m
 .ac dec 50 10 100k
 .meas ac v5f_10k FIND V(v5f) AT=10k
 .meas ac v5f_100k FIND V(v5f) AT=100k

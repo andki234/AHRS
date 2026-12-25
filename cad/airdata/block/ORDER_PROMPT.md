@@ -4,7 +4,7 @@
 For the block rev A.01 and the hose nipples, at JLCCNC (JLCPCB's service for machined parts). Written 2026-12-25 from
 JLCCNC's public pages. Nothing has been uploaded, quoted or ordered. The names in the form may differ.
 
-**Do not order yet, 2026-12-25:** the board is being changed, and the block must wait for it.
+**Do not order yet, 2026-12-25:** the board and the block are being changed so that they fit in a box.
 
 ## Before you start
 
@@ -54,7 +54,7 @@ LINE 1: the block. This is the one I intend to buy.
 - Parts marking, assembly, extra inspection report: no, unless it is free.
 - Remark, copy exactly:
   "Follow the PDF drawing. No bead blasting. Sizes apply after anodising, 10 to 15 um. Please mask all 9 threads
-  (6 x M3, 3 x G1/8). Bottom face and O-ring seats: Ra 1.6, no tool marks across the seats, no rack marks. Seat
+  (6 x M3, 3 x G1/8): the M3 threads must be bare metal, they ground the part. Bottom face and O-ring seats: Ra 1.6, no tool marks across the seats, no rack marks. Seat
   depth 1.15 +/-0.05 is critical. Bottom face flat within 0.03 mm. If you cannot do one of these, please ask before
   you make the part."
 
@@ -85,6 +85,7 @@ WHEN THE QUOTE HAS COME (their review can take some hours)
 |---|---|
 | Flatness 0.03 is not possible | 0.05 is accepted. Not 0.1: the board would bend more at the sensors |
 | G1/8 cannot be masked | Accepted, if the threads pass the thread gauge after anodising |
+| M3 threads cannot be masked | **Do not accept.** The screws ground the block through these threads. They may cut the threads after anodising instead |
 | Anodising becomes 15 to 20 µm | Accepted up to 20 µm, if the seat depth is still 1.15 ±0.05 |
 | O-ring seat Ø11 +0.1/0 | Ø11 +0.15/0 is accepted |
 | Seat depth 1.15 ±0.05 | **Do not relax.** It decides how much the O-rings are squeezed |

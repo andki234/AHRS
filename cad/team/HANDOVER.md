@@ -7,7 +7,7 @@ Decisions and open questions: [STATUS.md](STATUS.md). Roles and gates: [../TEAM_
 
 | Part | State |
 |---|---|
-| Schematic, board and pressure block **rev A.01** | **Not approved:** the sensor areas are drawn again, see [STATUS.md](STATUS.md). **Nothing is ordered, built or measured** |
+| Schematic, board and pressure block **rev A.01** | **Do not order.** Sensor areas and circuit are approved. Outline, screw holes and block are being changed to fit a box: [STATUS.md](STATUS.md). **Nothing is ordered, built or measured** |
 | Software for the air data board | Started 01:43, stopped 01:49 by the usage limit. Partly written, **not reviewed, not committed, not flashed** |
 | The project folder now | **PC display is at version 9 and does not work with the ESP32-S3's version 8** until new firmware is flashed. Commit 3c5ae72 has a display that works |
 | Firmware on the ESP32-S3 | The old one, `LINK_VERSION` 8. Works with the phone app that is installed |

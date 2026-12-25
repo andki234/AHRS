@@ -8,7 +8,8 @@ R5 v33 vs1 10
 C7 vs1 0 0.9u Rser=10m
 * 16 mm of track, 0.25 mm wide
 Ltrack vs1 vte 15n Rser=0.03
-C8 vte 0 100n Rser=20m
+* 100 nF at VDD, and from A.01 also 100 nF at VDDIO (C17)
+C8 vte 0 {if(rev==1, 100n, 200n)} Rser=20m
 C14 vte 0 {if(rev==1, 1p, 0.8u)} Rser=10m
 I1 vte 0 PULSE(0 260u 500u 10n 10n 5u 50u)
 .tran 0 1m 0 5n
