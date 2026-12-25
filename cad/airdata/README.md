@@ -19,7 +19,8 @@ Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 
 - JLCPCB fits every part. Nothing is soldered by hand, and there are no hoses on the board.
 - 0.08 Pa is the best setting of the sensor, and only for slow readings. At our setting, 50 readings a second, expect about
-  **0.30 Pa**, or 25 mm of height near sea level. The hoses and the TE tube add more. See [SAMPLING.md](../SAMPLING.md).
+  **0.30 Pa**, or 25 mm of height near sea level. The hoses and the TE tube add more.
+  See [AIRDATA_SENSOR_SETTINGS.md](../AIRDATA_SENSOR_SETTINGS.md).
 - **Airspeed is Ptotal minus Pstatic**, worked out in the program. Read both within 5 ms. **Zero it before each flight:** two
   sensors can differ by 60 Pa or more.
 - After zeroing, the typical values are ±6 Pa (at 700 to 1100 hPa and 15 to 55 °C) and ±0.5 Pa per degree for

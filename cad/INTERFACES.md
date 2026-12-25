@@ -1,6 +1,7 @@
 # Interfaces between the boards
 
-Interface control document. Owner: interface-lead. Version 1, 2026-12-25. Sensor settings are in `SAMPLING.md`.
+Interface control document. Owner: interface-engineer. Version 1, 2026-12-25.
+Sensor settings are in `AIRDATA_SENSOR_SETTINGS.md`.
 **Never a primary flight reference.**
 
 Marks: **FW** = in today's firmware. **PLAN** = proposed here, not built. **calc** = calculated.
@@ -15,7 +16,7 @@ Nothing here was measured by the author. Sources are at the end, as [n].
 
 ## 2. Verdict: the I2C switch stays
 
-Agreed with algorithm on the message board, 00:23 to 00:26: **keep the TCA9548A, no change to the board.** All by
+Agreed with algorithm-engineer on the message board, 00:23 to 00:26: **keep the TCA9548A, no change to the board.** All by
 calculation. Need: 50 Hz, at most 5 ms between Pstatic and Ptotal, 20 ms for TE.
 
 | Option | Result |
@@ -174,7 +175,7 @@ Steps: 5 V on, wait 20 ms, find 0x70, then for each channel check CHIP_ID and ST
    half-finished read. On the S3 it returns at once, even if the bus is still held [3]: wait 2 ms, then read both pins.
 3. Still held, and only with the 5 V switch: 5 V off, **the S3's pull-downs on for 3 s**, 5 V on, wait 20 ms, pull-downs
    off, full start. The switch resets below 0.8 V [1, p6]. With 45 kohm pull-downs the rail falls in 0.3 to 0.6 s (calc
-   by team-leader-sw), released in 2 to 16 s (calc by electronics-engineer). Do not drive the pins low as GPIO: that
+   by software-leader), released in 2 to 16 s (calc by electronics-engineer). Do not drive the pins low as GPIO: that
    disconnects the I2C controller from them, and the bus reset does not connect it again [3].
 4. The bus fails twice with the same channel open, and no good read from it in between: leave that channel closed until
    the next power-up and use the other two, if the bus came free again.
@@ -198,12 +199,12 @@ All times are `esp_timer_get_time()` in us. No link needs a common clock between
 | IMU | Counted from the true sample rate, FIFO read every 5 ms. Packets carry the time of sending | FW |
 | Compass | Time of reading, up to one sample old (12 ms) | FW |
 | GPS | Time pulse on GPIO15 by interrupt. Without it an age of 0.1 s is assumed | FW |
-| Air data | Trigger time + 5.2 ms, at most 1.7 ms wrong (calc by algorithm). Goal: 2 ms | PLAN |
+| Air data | Trigger time + 5.2 ms, at most 1.7 ms wrong (calc by algorithm-engineer). Goal: 2 ms | PLAN |
 
 If something on core 0 delays the task, so that the triggers of Pstatic and Ptotal are over 1.5 ms apart, that pair is
 not used for airspeed.
 
-**Air data cycle, every 20 ms** (settings by algorithm: forced mode, OSR_P 8x, OSR_T 1x, no filter):
+**Air data cycle, every 20 ms** (settings by algorithm-engineer: forced mode, OSR_P 8x, OSR_T 1x, no filter):
 
 | Step, for each sensor in turn | Clocks | All three at 200 kHz |
 |---|---|---|
@@ -214,7 +215,7 @@ not used for airspeed.
 
 - The burst ends with INT_STATUS. `drdy` = 1, and read at least 12 ms after the trigger: the value is new. `por` = 1:
   the sensor has restarted, set it up again.
-- Pstatic and Ptotal are at most 3.6 ms apart, worst case at 200 kHz (calc by algorithm). The limit is 5 ms.
+- Pstatic and Ptotal are at most 3.6 ms apart, worst case at 200 kHz (calc by algorithm-engineer). The limit is 5 ms.
 - A result is ready at most 9.7 ms after its trigger. No interrupt wire is needed.
 
 ## 10. What each fault leads to

@@ -13,7 +13,7 @@ Airspeeds in the tables are examples, not limits of any aircraft.
 
 ## Verdict: keep the I2C switch
 
-Agreed with the interface-lead on 2026-12-25, no change to the board. One cycle with all three sensors takes 3.1 ms at
+Agreed with the interface-engineer on 2026-12-25, no change to the board. One cycle with all three sensors takes 3.1 ms at
 200 kHz [C]. We need one every 20 ms. The order of reading does not matter, because the measurements are started by
 the board's processor, almost at the same time. No interrupt wires, no SPI and no second connector are needed.
 
@@ -107,7 +107,7 @@ The task never waits for a conversion. Pressure = 24 bit unsigned / 64 in Pa, te
 | **200 kHz, start value** | **3.1 ms** | **15 %** |
 | 400 kHz | 1.5 ms | 8 % |
 
-The interface-lead chose 200 kHz. 100 kHz is the lowest the BMP581 allows (DS table 4, p. 11), 400 kHz the highest of
+The interface-engineer chose 200 kHz. 100 kHz is the lowest the BMP581 allows (DS table 4, p. 11), 400 kHz the highest of
 the switch (TI p. 1). The sensor settings work at all three. The driver's own time is not included; it must be
 measured.
 

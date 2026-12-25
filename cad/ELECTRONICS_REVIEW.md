@@ -2,7 +2,7 @@
 
 2026-12-25, by electronics-engineer. Subject: the schematic of rev C.
 **Nothing is measured.** Each result is from a data sheet (page given), a calculation or LTspice.
-Buses and pins: [INTERFACES.md](INTERFACES.md). Sampling: [SAMPLING.md](SAMPLING.md).
+Buses and pins: [INTERFACES.md](INTERFACES.md). Sampling: [AIRDATA_SENSOR_SETTINGS.md](AIRDATA_SENSOR_SETTINGS.md).
 
 ## Result
 

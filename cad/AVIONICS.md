@@ -149,15 +149,17 @@ Metal joints before plastic: plastic can have burrs [6] or be nicked, and then i
 
 | Document | What | Advice |
 |---|---|---|
-| [SAMPLING.md](SAMPLING.md), skew at most 5 ms | 3.6 ms in the board leaves **0.5 m** of hose | Keep to 0.5 m |
+| [AIRDATA_SENSOR_SETTINGS.md](AIRDATA_SENSOR_SETTINGS.md), skew at most 5 ms | 3.6 ms in the board leaves **0.5 m** of hose | Keep to 0.5 m |
 | The same | Pitot is often in the nose, static far back. 4 m difference alone is 12 ms | See below |
 | [MECHANICS.md](MECHANICS.md), 20 Pa a minute | Hidden by temperature | Test 2 above |
 | [README](airdata/README.md), "seen from the hose side" | LXNAV's order mirrored | Board above the block. The README now gives both orders |
 | README, "5 mm, also sold as 3/16 inch" | Right | None |
 
-The 12 ms is not dangerous: SAMPLING.md's own table gives 0.16 km/h for 20 ms at 5 m/s. So the 5 ms is a good target
+The 12 ms is not dangerous: AIRDATA_SENSOR_SETTINGS.md's own table gives 0.16 km/h for 20 ms at 5 m/s.
+So the 5 ms is a good target
 for our unit, not a demand on the aircraft. LXNAV too asks for sources close together and lines about equally long for
-electronic TE [9]. Algorithm can measure the delay and correct for it. Nothing else in SAMPLING.md is against practice.
+electronic TE [9]. algorithm-engineer can measure the delay and correct for it.
+Nothing else in AIRDATA_SENSOR_SETTINGS.md is against practice.
 
 ## Rules that may matter
 

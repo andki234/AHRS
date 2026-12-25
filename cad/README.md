@@ -83,7 +83,7 @@ simulations. They do not replace a test of a real board.
 
 1. **Before an order:** draw the panel of two boards, and decide which way the unit is mounted. With the board above the
    block, the hoses come in the same order as on LXNAV S8x and S10x.
-2. **Before it is read:** write the firmware ([plan](AIRDATA_SOFTWARE.md)).
+2. **Before it is read:** write the firmware ([plan](AIRDATA_SOFTWARE_PLAN.md)).
 3. **Before it flies:** design the carrier board. Without its current limit, **a short circuit in the air data cable can stop
    the ESP32-S3, and with it the attitude.** Then test a real board: supply, leaks, and one port at a time.
 
@@ -98,11 +98,11 @@ Open decisions: [team/STATUS.md](team/STATUS.md).
 | [MECHANICS.md](MECHANICS.md) | Dimensions of block, seals and screws |
 | [AVIONICS.md](AVIONICS.md) | Hoses, nipples and installation in a glider |
 | [ELECTRONICS_REVIEW.md](ELECTRONICS_REVIEW.md) | Review of the schematic |
-| [SAMPLING.md](SAMPLING.md) | Sensor settings, noise and timing |
-| [AIRDATA_SOFTWARE.md](AIRDATA_SOFTWARE.md) | Plan for the firmware |
+| [AIRDATA_SENSOR_SETTINGS.md](AIRDATA_SENSOR_SETTINGS.md) | Sensor settings, noise and timing |
+| [AIRDATA_SOFTWARE_PLAN.md](AIRDATA_SOFTWARE_PLAN.md) | Plan for the firmware |
 | [JLCPCB_ORDERING.md](JLCPCB_ORDERING.md) | How to order, and what can go wrong |
 | [SCHEMATIC_RULES.md](SCHEMATIC_RULES.md) | How schematics are drawn here |
 | [documents/README.md](documents/README.md) | List of data sheets. The PDF files are not in git, because they belong to their makers |
-| [PCB_TEAM_PROMPT.md](PCB_TEAM_PROMPT.md) | How the team of agents works, with a [chart](team/TEAM.pdf) |
+| [TEAM_PROMPT.md](TEAM_PROMPT.md) | How the team of agents works, with a [chart](team/TEAM.pdf) |
 
 Licence: GPL-3.0-or-later, as the rest of the project.

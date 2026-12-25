@@ -1,13 +1,18 @@
 # Air data: firmware plan
 
-Owner: team-leader-sw. 2026-12-25. **A plan. No firmware is written, and nothing here is tested.** Never a primary
+Owner: software-leader. 2026-12-25. **A plan. No firmware is written, and nothing here is tested.** Never a primary
 flight reference.
 
-Sensors, settings, limits and time stamps: [SAMPLING.md](SAMPLING.md). Pins, clock and cable:
+Sensors, settings, limits and time stamps: [AIRDATA_SENSOR_SETTINGS.md](AIRDATA_SENSOR_SETTINGS.md). Pins, clock and cable:
 [INTERFACES.md](INTERFACES.md). This file says how the program does it, and where it differs from them.
 
 Marks: **[S]** read in the source of ESP-IDF v6.1.1 or in our firmware. **[D]** data sheet. **[C]** calculated.
 **[A]** assumed or our own choice.
+
+## First requirement, from the customer
+
+**If no air data board is detected, the software works exactly as before and does not use air data.** The rules and the
+proof are in [TEAM_PROMPT.md](TEAM_PROMPT.md), part 3. They stand above everything below.
 
 ## In short
 
@@ -106,7 +111,7 @@ used as GPIO output, the bus reset does not connect the controller again, and a 
 
 ## From pressures to values
 
-- **Validity and age limits** as in SAMPLING.md. After 100 ms without a new pair the airspeed is invalid, after 200 ms
+- **Validity and age limits** as in AIRDATA_SENSOR_SETTINGS.md. After 100 ms without a new pair the airspeed is invalid, after 200 ms
   without TE the vario. Then the packet holds zeros and a cleared flag, never the last value.
 - **IAS** = sqrt(2 x (Ptotal - Pstatic - zero) / 1.225). Below 3 times the uncertainty (about 50 Pa, 33 km/h [C]) it
   is not shown as a number.
@@ -143,8 +148,8 @@ change in the same step: an old program refuses the new board and says so.
 
 | Packet | Rate | Contents |
 |---|---|---|
-| `LINK_AIR` = 8 | 50 Hz, 1 Hz without the board | Flags, pressures, dynamic pressure, its doubt, IAS, vario, age |
-| `LINK_AIR_HEALTH` = 9 | 1 Hz | State, sensor faults, temperatures, zero, counters, longest cycle, free stack |
+| `LINK_AIR` = 8 | 50 Hz. **Nothing until a board has been detected** | Flags, pressures, dynamic pressure, its doubt, IAS, vario, age |
+| `LINK_AIR_HEALTH` = 9 | 1 Hz. **Nothing until a board has been detected** | State, sensor faults, temperatures, zero, counters, longest cycle, free stack |
 | `LINK_AIR_ZERO` = 17 | From the PC | Zero now |
 
 - 50 Hz with about 40 bytes is 2.8 kB/s [C] on top of about 16. Needed for recordings, which must come before the
@@ -211,7 +216,7 @@ is shown.** The first two need the 47 Ω or the switch in the 5 V wire if a wire
 | Bluetooth, USB and GPS busy, calibration saved | Longest cycle below 12 ms, late samples counted, none wrong |
 | Each port alone with the syringe | The right pressure moves: catches swapped channels and hoses |
 
-And the measurements in SAMPLING.md, "Measure".
+And the measurements in AIRDATA_SENSOR_SETTINGS.md, "Measure".
 
 ## Decisions for the customer
 
