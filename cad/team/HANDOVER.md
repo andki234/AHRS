@@ -66,6 +66,8 @@ for each task.
 
 ## What the others did
 
+**To change the hardware, start with [HARDWARE_DESIGN.md](../HARDWARE_DESIGN.md):** pinouts, values with reasons, board rules, limits.
+
 | Role | Work | Written in |
 |---|---|---|
 | project-leader | Phases, gates, renames; approved the board | [TEAM_PROMPT.md](../TEAM_PROMPT.md), [STATUS.md](STATUS.md) |
