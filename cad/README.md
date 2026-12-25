@@ -94,6 +94,7 @@ Open decisions: [team/STATUS.md](team/STATUS.md).
 | Document | Read it for |
 |---|---|
 | [HARDWARE_DESIGN.md](HARDWARE_DESIGN.md) | **Pinout of every part**, values with reasons, board rules, limits, decisions |
+| [HARDWARE_DESIGN.docx](HARDWARE_DESIGN.docx) | The same design in depth, as a Word document: calculations, pictures, full parts list, assembly and tests |
 | [airdata/README.md](airdata/README.md) | Ordering, assembling, connecting and testing the air data board |
 | [INTERFACES.md](INTERFACES.md) | Pins, buses, addresses, cables, supply, faults |
 | [MECHANICS.md](MECHANICS.md) | Dimensions of block, seals and screws |

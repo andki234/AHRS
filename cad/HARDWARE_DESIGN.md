@@ -5,6 +5,7 @@
 **Nothing is built or measured.** Pin connections are exported from the schematic; the rest is from the team's documents.
 If this file and the [schematic](airdata/pcb/airdata.kicad_sch) differ, the schematic is right.
 
+In depth, with calculations and pictures: [HARDWARE_DESIGN.docx](HARDWARE_DESIGN.docx).
 Where the work stands: [team/HANDOVER.md](team/HANDOVER.md). Decisions: [team/STATUS.md](team/STATUS.md).
 
 ## 1. How it works
