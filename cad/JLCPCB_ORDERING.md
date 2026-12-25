@@ -9,7 +9,7 @@ Written 2026-12-25 by jlcpcb-expert, from public pages only. Nothing was uploade
 ## The five things that matter most
 
 1. **Standard assembly, not Economic.** JLCPCB marks the BMP581 "Standard Only", X-ray "Required" [1].
-2. **The board is too small on its own.** Standard needs 70 x 70 mm, edge rails and fiducials [2]. Ours is 70 x 38:
+2. **The board is too small on its own.** Standard needs 70 x 70 mm, edge rails and fiducials [2]. Ours is 70 x 40:
    order a panel, **routed with breakaway tabs, not V-cut**.
 3. **Select parts by C-number only.** Several other makers sell parts with the same name (see the BOM).
 4. **Check pin 1 of U1 to U5, D1 and J1 in the preview.** Our position file has KiCad's angles, without correction.
@@ -25,7 +25,7 @@ Names of buttons may differ. Rows marked (?) were not found on a public page: lo
 | Layers, thickness | 4, 1.6 mm |
 | Layer order | `F_Cu`, `In1_Cu`, `In2_Cu`, `B_Cu` |
 | Stackup | JLC04161H-7628, outer copper 1 oz |
-| Delivery format | **Panel, 1 column, 2 rows, 2 mm routed gaps, tabs, 5 mm rails**. 70 x 92 mm, see Panel |
+| Delivery format | **Panel, 1 column, 2 rows, 2 mm routed gaps, tabs, 5 mm rails**. 70 x 96 mm, see Panel |
 | Quantity | Counts **panels**, not boards [3] |
 | Surface | **ENIG**. Costs extra since July 2026, about $20 per m² more than OSP [4]: little for us |
 | Via covering | **Epoxy Filled & Capped, all vias.** Costs extra on 4 layers. The Gerber files do not carry this choice. **Never tented only:** 21 vias lead into the pressure chambers, and an open one leaks |
@@ -53,7 +53,7 @@ advises against rework (p5).
 
 ### Panel
 
-Rail 5, gap 2, board 38, gap 2, board 38, gap 2, rail 5: **70 x 92 mm**, calculated. The width is exactly the least
+Rail 5, gap 2, board 40, gap 2, board 40, gap 2, rail 5: **70 x 96 mm**, calculated. The width is exactly the least
 that Standard assembly takes.
 
 - **No V-cut.** J1 stands 0.8 mm from the lower edge, its tabs 0.55 mm. JLCPCB advises 1.0 mm to a V-cut, 2.0 mm for
@@ -142,7 +142,7 @@ form shows it. For own or pre-ordered BMP581: 3 per board plus 5 (assumed): 17 f
 
 ## Rotation
 
-Angles are the same in rev A.01 as in the draft final2, 2026-12-25. **Check them again if a part is turned later.** The
+Angles are the same in rev A.02 as in the draft final2, 2026-12-25. **Check them again if a part is turned later.** The
 correction is what a public KiCad tool uses [20]: community data, not JLCPCB's.
 **The preview decides. Never correct twice.**
 
@@ -216,9 +216,9 @@ US dollars. Fees from JLCPCB's price page [6], parts from [12].
 - [ ] Files exported after the last layout change; date in the zip checked
 - [ ] 4 layers in the right order, 1.6 mm, stackup JLC04161H-7628, ENIG
 - [ ] **All vias Epoxy Filled & Capped**, in the form and in the price
-- [ ] Panel 70 x 92 mm, routed gaps, tabs away from J1 and from the screw holes H5 and H6, fiducials and tooling holes in the rails
-- [ ] Holes: H1 to H4 3.2 mm, H5 to H10 **3.4 mm**, all unplated. Block rev A.01 with M3 x 8
-- [ ] Board, `.kicad_pro` and `.kicad_dru` all rev A.01, then DRC: 0 findings. See the next section
+- [ ] Panel 70 x 96 mm, routed gaps, tabs away from J1 and from the screw holes H5 and H6, fiducials and tooling holes in the rails
+- [ ] Holes: H5 to H10 **3.4 mm**, unplated. Block rev A.02 with M3 x 8
+- [ ] Board, `.kicad_pro` and `.kicad_dru` all rev A.02, then DRC: 0 findings. See the next section
 - [ ] **Standard** assembly, top side, panel data question answered (see the form table)
 - [ ] 38 parts a board, 14 types, no warning, every C-number compared. BMP581: 3 a board plus losses
 - [ ] Pin 1 of U1 to U5, D1 and J1 compared with KiCad, one by one. Screenshot kept
@@ -228,12 +228,12 @@ US dollars. Fees from JLCPCB's price page [6], parts from [12].
 - [ ] Number of panels and of boards understood
 - [ ] Delivery date against 5 February, DDP, address and phone number
 
-## Board rev A.01 against JLCPCB's limits
+## Board rev A.02 against JLCPCB's limits
 
-Checked on the draft final2, and again for what changed in rev A.01 (DRC, vias, holes). **It follows JLCPCB's guidelines**, with
+Checked on the draft final2, and again for what changed in rev A.01 and A.02 (DRC, vias, holes). **It follows JLCPCB's guidelines**, with
 the exceptions below. Measured in the files; nothing has been built.
 
-| What, in mm | JLCPCB | Rev A.01 |
+| What, in mm | JLCPCB | Rev A.02 |
 |---|---|---|
 | Track, gap | 0.09, 0.09 | 0.20, 0.20 |
 | Via hole, ring | 0.15, 0.15 | 0.30, 0.15 |
@@ -255,8 +255,8 @@ copper gap in the `.kicad_dru`: it replaces the 0.20 mm. A first version, 2026-1
 DRC does **not** see these. Check by eye: silkscreen lines (width, distance to pads), thin mask between pads, vias
 near pads, parts near the edge or each other, panel, rotation, parts list and stock.
 
-Trial export: 11 layers in the right order, 164 plated holes 0.3, unplated 4 of 3.2 and 6 of 3.4, paste on all 133 pads
-and none on the back, all vias covered on both sides, 70 x 38. The back mask has six openings on purpose: the ground rings under the
+Trial export: 11 layers in the right order, 168 plated holes 0.3, unplated 6 of 3.4, paste on all 133 pads
+and none on the back, all vias covered on both sides, 70 x 40. The back mask has six openings on purpose: the ground rings under the
 block screws H5 to H10. 38 parts, 14 types, R13 = C511457.
 
 ## When the boards arrive
@@ -274,11 +274,11 @@ block screws H5 to H10. 38 parts, 14 types, R13 = C511457.
 | Place | Says | Should say |
 |---|---|---|
 | README, Order 1.2 | "Choose assembly of the top side" | **Standard** assembly; Economic does not take the BMP581 |
-| README, Order 1.1 | 70 x 38 mm | In a panel of at least 70 x 70 mm, with rails |
+| README, Order 1.1 | 70 x 40 mm | In a panel of at least 70 x 70 mm, with rails |
 | README, Order 1.4 | Ask for no washing | Right. Also: no coating, and do not order cleaning |
 | `airdata-positions.csv` | KiCad's angles | Right for KiCad; U1, U5, D1 and J1 probably need turning at JLCPCB |
 | `airdata-bom.csv` | C-numbers and makers' parts | Right, no fault found |
-| `production/` | Exported from rev A.01, 2026-12-25 | |
+| `production/` | Exported from rev A.02, 2026-12-25 | |
 
 ## Not checked
 

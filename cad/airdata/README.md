@@ -4,9 +4,7 @@ Measures the three pressures of a glider: **TE** (total energy, for the variomet
 Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 **Never a primary flight reference. Do not connect it to a pitot or static line that a certified or primary instrument uses.**
 
-**Do not order yet, 2026-12-25:** the board and the block are being changed so that they fit in a box.
-
-**Status: board and block rev A.01, drawn, checked and simulated on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
+**Status: board and block rev A.02, drawn, checked and simulated on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
 
 ![Board and block](assembly.png)
 
@@ -76,12 +74,12 @@ Prices and stock change. All 38 parts on the list were in stock at JLCPCB on 202
 
 **1. Board with parts (JLCPCB, PCB assembly)**
 
-1. Upload `production/airdata-gerbers.zip`. **4 layers**, 70 x 38 mm, 1.6 mm, 1 oz outside, stackup JLC04161H-7628. Check that
+1. Upload `production/airdata-gerbers.zip`. **4 layers**, 70 x 40 mm, 1.6 mm, 1 oz outside, stackup JLC04161H-7628. Check that
    the order is L1 `F_Cu`, L2 `In1_Cu`, L3 `In2_Cu`, L4 `B_Cu`. **Surface: ENIG**, because the pads of the
    BMP581 are small and must be flat. **Via covering: Epoxy Filled & Capped, all vias.** It costs extra and must be chosen in the
    form: the files do not carry it. 21 vias lead into the pressure chambers, and an open one is a leak.
 2. Choose **Standard** assembly of the top side; Economic does not take the BMP581. The board is smaller than the 70 x 70 mm that
-   Standard needs, so it must be ordered as a **panel of two, 70 x 92 mm, with routed gaps and tabs, not V-cut**. The panel is not
+   Standard needs, so it must be ordered as a **panel of two, 70 x 96 mm, with routed gaps and tabs, not V-cut**. The panel is not
    drawn yet. See [JLCPCB_ORDERING.md](../JLCPCB_ORDERING.md). Upload `airdata-bom.csv` and `airdata-positions.csv`.
 3. **Check pin 1 of U1 to U5, D1 and J1 in the preview.** JLCPCB's own models are sometimes turned compared with KiCad's.
    The dot beside U2, U3 and U4 is pin 1. Correct the turn in the preview.
@@ -90,9 +88,10 @@ Prices and stock change. All 38 parts on the list were in stock at JLCPCB on 202
 **2. Block (JLCCNC, CNC machining)**
 
 **Use the ready prompt for Claude in Chrome: [ORDER_PROMPT.md](block/ORDER_PROMPT.md).** It stops before payment.
-Block rev A.01, `block/airdata_block.step` with `block/airdata_block-drawing.pdf`: **aluminium 6061, black anodised, no bead blasting**,
-1 piece, threads 3 x G1/8 and 6 x M3. Metal holds the threads, does not creep and is airtight. The prompt also asks for prices of
-untreated aluminium and POM plastic. The block does not fit older boards. Design: [MECHANICAL_DESIGN.docx](block/MECHANICAL_DESIGN.docx).
+**First print a sample of the box wall and measure it:** see [MECHANICS.md](../MECHANICS.md), "Interface to the box".
+Block rev A.02, `block/airdata_block.step` with `block/airdata_block-drawing.pdf`: **aluminium 6061, black anodised, no bead blasting**,
+1 piece, threads 3 x G1/8 and 10 x M3. Metal holds the threads, does not creep and is airtight. The prompt also asks for prices of
+untreated aluminium and POM plastic. The block does not fit older boards. Design: [MECHANICS.md](../MECHANICS.md); in Word, still rev A.01: [MECHANICAL_DESIGN.docx](block/MECHANICAL_DESIGN.docx).
 
 **3. Nipples: buy them, or have them made**
 
@@ -113,8 +112,8 @@ our nipple. See [AVIONICS.md](../AVIONICS.md). For 6 mm hose: Festo N-1/8-P-6 (3
 |---|---|---|
 | O-ring 8 x 1.5 mm, NBR 70 | 3 | Squeezed 23 % |
 | Flat sealing washer 10 x 13.5 x 1 mm, nylon or fibre | 3 | Between nipple and block. Not needed if the nipple has its own seal |
-| Screw M3 x 8, head **5.5 mm** wide, at most 6 mm, **zinc plated or stainless steel, not painted or black coated** | 6 | From under the board, into the block. No washer. They also connect the block to GND |
-| Washer or spacer for M3, nylon | 8 | Both sides of the board at H1 to H4. Only solder mask separates the ground there from the screws |
+| Screw M3 x 8, head **5.5 mm** wide, at most 6 mm, low pan or button head, **stainless A4: not magnetic**, not painted | 6 | From under the board, into the block. No washer. They also connect the block to GND |
+| Screw M3 x 10, **hex socket cap head, stainless A4**, and washer Ø9 x 0.8 | 4 | From outside through the wall of the box into the block. Another head than the M3 x 8: a long screw in a board hole jams, and the O-rings do not seal |
 | Thread grease | A little | On the threads of the nipples |
 | Cable, JST GH 4 pins | 1 | Pin order below |
 
@@ -139,11 +138,11 @@ Seen from the hose side, from left to right:
 | The block above the board | **TE, Ptotal, Pstatic**, the reverse |
 
 Go by the names, never by the place: with TE and Pstatic exchanged the values still look believable. The names are
-engraved on top of the block and printed under the board.
+engraved on the front of the block and printed under the board.
 
 **Mount it with the nipples pointing down, and never flat with the block on top of the board:** water runs down to the sensors, and
-they must stay dry. A water trap in each hose helps. Fix the board at three of the holes H1 to H4, or use soft washers, so that it is
-not bent. Leave 5 mm free under the board for the screw heads. Dimensions and rules: [MECHANICS.md](../MECHANICS.md).
+they must stay dry. A water trap in each hose helps. **The block is screwed to the box and carries the board.** The board has no screws of its
+own to the box. Leave 5 mm free under the board for the screw heads. Dimensions and rules: [MECHANICS.md](../MECHANICS.md).
 
 ## Connect
 
@@ -181,7 +180,7 @@ not bent. Leave 5 mm free under the board for the screw heads. Dimensions and ru
 | Electrical rules (ERC), all levels | 0 findings |
 | LTspice, supply and I2C | All limits kept, see the table above |
 | Design rules (DRC), board against schematic | 0 findings, 0 unconnected |
-| Block and nipples against board and parts in 3D | Rev A.01: no overlap except thread in thread, 0.78 mm from the nearest capacitor to the block. 1.8 mm between bought nipples with a 14 mm spanner size, by calculation |
+| Block and nipples against board and parts in 3D | Rev A.02 with a 3.7 to 4.3 mm wall: no overlap except thread in thread, 0.77 mm from the nearest capacitor to the block. 1.8 mm between bought nipples with a 14 mm spanner size, by calculation |
 | Machinability of the block (SolidCraft) | No finding on the body. All findings are in the engraved text, which needs an engraving tool |
 | Walls of the block | 1.5 mm at the M3 threads beside the short ends, by calculation |
 | Error budget and limits for the bench tests | Calculated: [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) |

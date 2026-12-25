@@ -6,7 +6,7 @@ Owner: system-design-reviewer. First review of the whole system, 2026-12-25, of 
 
 ## 1. Verdict
 
-**Do not order:** the customer wants a larger board and a block that is screwed to the wall of a box (R32). M1 to M3 are done: the sensor areas are drawn
+**Rev A.02 is ready on paper:** larger board, and a block that is screwed to the wall of a box (R32). M1 to M3 are done: the sensor areas are drawn
 again, hardware-reviewer has compared every supply pin with its data sheet, and the order files are new. States updated by the main session
 after that, 2026-12-25. Sections 3 and 4 describe the first layout and are kept as the reason for the rules.
 
@@ -39,7 +39,7 @@ DS and HS = Bosch data sheet and handling instructions, O = our own.
 | R11 | Schematic and board agree, no errors | O | ERC, DRC, parity, unconnected: 0, 0, 0, 0 | Run again today on a copy | Met on paper |
 | R12 | Three sensors on one bus, 100 to 400 kHz | DS | Switch at 0x70, one channel at a time, 200 kHz | Calculated | Met on paper |
 | R13 | I2C edges below 300 ns with 1 m cable | I2C limit | 282 ns | Simulated, cable assumed | Open: only 18 ns left, measure |
-| R14 | 4 layers, all parts fitted on top by JLCPCB | C | 38 parts, 14 types, 70 x 38 mm | Checked in files | Met on paper |
+| R14 | 4 layers, all parts fitted on top by JLCPCB | C | 38 parts, 14 types, 70 x 40 mm | Checked in files | Met on paper |
 | R15 | Flat, unbroken ground under the O-rings | C | No track or via on L1 there | Checked in files | Met on paper |
 | R16 | Airtight chambers | C | 23 % ring squeeze, 21 filled vias | Calculated; filling believed | Open: leak test |
 | R17 | Block of 6061, black, fits one way only | C | Holes meet H5 to H10; turned, two miss by 6 mm | Checked in files | Met on paper |
@@ -51,13 +51,13 @@ DS and HS = Bosch data sheet and handling instructions, O = our own.
 | R23 | Airspeed not into the attitude filter without a yes | C | Shown and recorded only | `nav_core` has no change in git | Met on paper |
 | R24 | S3 pins not damaged by the cable | DS S3 | 100 Ω at the DevKit end, planned | Calculated | Open: carrier board |
 | R25 | Metric units | C | Documents: yes. Screens: planned | Read | Open: PC and Android screens |
-| R26 | Order files come from the reviewed board | O | Exported after the redraw, 164 + 10 holes | Checked in files | Met |
+| R26 | Order files come from the reviewed board | O | Exported from rev A.02, 168 + 6 holes | Checked in files | Met |
 | R27 | JLCPCB can make and fit it | C | Limits kept, Standard assembly | Read on the web | Open: panel, preview |
 | R28 | JLCCNC can make the block | O | 6061, order prompt | Believed: flatness, masking not published | Open: quote |
 | R29 | Cost known before the order | O | 154 to 260 USD for 4 boards | Partly assumed | Open: S5 |
 | R30 | Never a primary reference, not on certified lines | P | On board, drawings, documents | Read | Met on paper |
 | R31 | Documents agree with the files | C | See section 3 | Read | Open: the rows on software and price |
-| R32 | Fits in a 3D printed box: block flush with the outside, shoulder inside, screwed to the wall, no ground ring cut | C | Being designed | None | **Not met, stops order** |
+| R32 | Fits in a 3D printed box: nose through the wall, shoulder inside, screwed to the wall, no ground ring cut | C | Rev A.02, "Interface to the box" in [MECHANICS.md](MECHANICS.md) | Calculated, checked in 3D | Met on paper. Open: sample of the wall; the box needs ribs round the flanges |
 
 ## 3. What falls between the roles
 

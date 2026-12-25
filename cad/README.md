@@ -26,8 +26,8 @@ flowchart LR
 | ESP32-S3 DevKit, 32 MB octal flash | Reads the sensors, calculates, sends | Works on the bench |
 | Adafruit LSM6DSOX + LIS3MDL | Gyro, accelerometer, compass | Works on the bench |
 | SparkFun NEO-M9N, active antenna | Position, speed, time | Works, tested standing still only |
-| [Air data board rev A.01](airdata/README.md) | Static, total and TE pressure | Drawn and checked on the computer. The firmware does not read it yet |
-| [Pressure block rev A.01](MECHANICS.md) | Leads three glider hoses to the sensors | Drawn. [Design in Word](airdata/block/MECHANICAL_DESIGN.docx), [prompt for the order](airdata/block/ORDER_PROMPT.md) |
+| [Air data board rev A.02](airdata/README.md) | Static, total and TE pressure | Drawn and checked on the computer. The firmware does not read it yet |
+| [Pressure block rev A.02](MECHANICS.md) | Leads three glider hoses to the sensors | Drawn. [Design in Word](airdata/block/MECHANICAL_DESIGN.docx) (still rev A.01), [prompt for the order](airdata/block/ORDER_PROMPT.md) |
 | Carrier board at the DevKit | Holds the plugs, limits the current to the air data board | **Not designed** |
 
 ## Wiring
@@ -60,7 +60,7 @@ All signals are 3.3 V. The ESP32-S3 does not tolerate 5 V on its pins.
 
 | | |
 |---|---|
-| Size | 70 x 38 mm, 4 layers |
+| Size | 70 x 40 mm, 4 layers |
 | Sensors | 3 x Bosch BMP581 behind an I2C switch, TCA9548A |
 | Supply | 5 V in, own 3.3 V regulator and a filter for each sensor |
 | Hoses | 5 mm inside, the usual size in gliders. 3/16 inch fits too, 6 mm and 1/4 inch do **not**. Calculated, not tried ([AVIONICS.md](AVIONICS.md)) |
@@ -94,7 +94,7 @@ Open decisions: [team/STATUS.md](team/STATUS.md).
 | Document | Read it for |
 |---|---|
 | [HARDWARE_DESIGN.md](HARDWARE_DESIGN.md) | **Pinout of every part**, values with reasons, board rules, limits, decisions |
-| [HARDWARE_DESIGN.docx](HARDWARE_DESIGN.docx) | The same design in depth, as a Word document: calculations, pictures, full parts list, assembly and tests |
+| [HARDWARE_DESIGN.docx](HARDWARE_DESIGN.docx) | **Still the older rev C.** The design in depth, as a Word document: calculations, pictures, full parts list, assembly and tests |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | Every requirement, how it is met, and what is still open |
 | [airdata/README.md](airdata/README.md) | Ordering, assembling, connecting and testing the air data board |
 | [INTERFACES.md](INTERFACES.md) | Pins, buses, addresses, cables, supply, faults |

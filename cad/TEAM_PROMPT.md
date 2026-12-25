@@ -151,7 +151,7 @@ A change after the freeze goes back to phase 2. Then project-leader decides what
 
 # Part 2: the layout, done
 
-**Written for board rev C. Changed by the customer for rev A.01:** vias are allowed in the chambers if they are filled and capped,
+**Written for board rev C. Changed by the customer for rev A.02:** the board is 70 x 40 without H1 to H4, vias are allowed in the chambers if they are filled and capped,
 layer 1 is unbroken ground under the O-rings, H9 and H10 are moved, and the sensor lines run on L4. Rules now:
 [HARDWARE_DESIGN.md](HARDWARE_DESIGN.md), section 5.
 

@@ -7,7 +7,7 @@ Decisions and open questions: [STATUS.md](STATUS.md). Roles and gates: [../TEAM_
 
 | Part | State |
 |---|---|
-| Schematic, board and pressure block **rev A.01** | **Do not order.** Sensor areas and circuit are approved. Outline, screw holes and block are being changed to fit a box: [STATUS.md](STATUS.md). **Nothing is ordered, built or measured** |
+| Schematic, board and pressure block **rev A.02** | Finished on paper, approved by hardware-reviewer. Fits the wall of a box that is designed later. What remains before an order: [STATUS.md](STATUS.md). **Nothing is ordered, built or measured** |
 | Software for the air data board | Started 01:43, stopped 01:49 by the usage limit. Partly written, **not reviewed, not committed, not flashed** |
 | The project folder now | **PC display is at version 9 and does not work with the ESP32-S3's version 8** until new firmware is flashed. Commit 3c5ae72 has a display that works |
 | Firmware on the ESP32-S3 | The old one, `LINK_VERSION` 8. Works with the phone app that is installed |
@@ -80,7 +80,7 @@ for each task.
 | mechanical-engineer | Block rev A.01 of aluminium, fits one way only | [MECHANICS.md](../MECHANICS.md) |
 | system-design-reviewer | Error budget, bench tests: board and block may be ordered | [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) |
 | avionics-expert | 5 mm hose fits. Port order is mirrored against LXNAV unless the board sits above the block | [AVIONICS.md](../AVIONICS.md) |
-| jlcpcb-expert | Limits, ordering, panel 70 x 92 mm that is not drawn yet | [JLCPCB_ORDERING.md](../JLCPCB_ORDERING.md) |
+| jlcpcb-expert | Limits, ordering, panel 70 x 96 mm that is not drawn yet | [JLCPCB_ORDERING.md](../JLCPCB_ORDERING.md) |
 | hardware-reviewer | Compared schematic and board pin by pin, also rev A.01: may be installed | [STATUS.md](STATUS.md) |
 | software-leader | Firmware plan and work breakdown | [AIRDATA_SOFTWARE_PLAN.md](../AIRDATA_SOFTWARE_PLAN.md), [SOFTWARE_BREAKDOWN.md](SOFTWARE_BREAKDOWN.md) |
 

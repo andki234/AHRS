@@ -3,38 +3,31 @@
 Owner: project-leader. Written 2026-12-25. Roles and rules: [../TEAM_PROMPT.md](../TEAM_PROMPT.md).
 **This is the only list of open decisions.** Nothing is built or measured.
 
-## Board and block rev A.01, 2026-12-25
+## Board and block rev A.02, 2026-12-25
 
-**The board was drawn again the same day.** The customer rejected the first layout: weak supply routing at pins 1 and 10 of the sensors, and
-one 100 nF where Bosch draws two. The customer has approved the new sensor area and asked for the block to be grounded by its screws.
+**Finished on paper. Nothing is ordered, built or measured.** A.02 is A.01 with a larger board and a block that is screwed to the wall of a
+printed box. The customer decided the dimensions, the sensor areas and the grounding of the block through its screws.
 
-**Do not order: new requirement from the customer, 2026-12-25.** The board and block shall be mounted in a 3D printed box:
+| Decided by the customer | |
+|---|---|
+| Board | 70 x 40, H1 to H4 removed. All six ground rings whole |
+| Block | 30.2 deep, nose 4.2, flanges inside the wall. No shims. The nose may end a little inside or outside the wall |
+| Wall of the box | 4 mm, opening 55.0 x 24.0, screw holes 4.3, four M3 x 10 from outside. The heads may show |
+| Order sequence | First a sample of the wall from JLCPCB, measured. Then the block |
+| Box | **Designed later**, with a carrier board for GPS, gyro and compass, ESP32-S3 DevKit and an internal pressure module. JLCPCB prints it. Material and tolerance are settled then |
 
-- The board is made larger. H5 and H6 stand too near the edge: their ground rings are cut. No ring may be cut.
-- The front of the block goes through the wall and ends flush with its outside. A shoulder on the block rests against the inside.
-- The block is screwed to the box, so that side forces from the hoses do not reach the board.
-- The box is not designed now. Its wall thickness is specified, so that board and block fit it.
-- In detail: board edge at least 4.5 mm from the centre of H5 and H6. The edge moves, not the sensors or H5 to H10. The nose of the block
-  stands 0 to 0.3 mm out of the wall, never below it. Wall: start from 3.0 mm, 0.3 mm clearance round the nose. At least two, preferably
-  four, M3 through the wall into the shoulder. The block carries the board: H1 to H4 must not bend it. No second ground through nose or screws.
-- Customer, later the same day: the screw heads may show outside the wall. The box is plastic, **printed by JLCPCB**, and shall hold the
-  other sensors too: ESP32-S3, gyro and compass, GPS. So steel near the compass and what the plastic does to radio must be checked.
-- **The box waits for a carrier board (customer).** It will hold the GPS, gyro and compass, the ESP32-S3 DevKit and an internal pressure module,
-  and must fit the same box. Not designed now. What the air data board fixes for it: J1 at the rear edge, a loose cable between the two
-  boards and no stiff joint, so that nothing bends the sensors.
-  An internal BMP581 on the same I2C bus must use address 0x47: 0x46 is taken by the sensors behind the switch.
-- **Order of work:** mechanical-engineer makes a dimensioned sketch, the customer says yes, then block, board and documents are drawn again,
-  then hardware-reviewer. Done when ERC, DRC, parity and unconnected are 0, nothing collides in 3D and the block still fits one way only.
+**For the box and carrier board:** the wall needs ribs round the flanges, a flat one is too weak ([MECHANICS.md](../MECHANICS.md)). A loose cable between the boards.
+An internal BMP581 on the same I2C bus must use address 0x47. A metal panel in front may exist: 5 mm away, insulating cover.
 
-**Before an order, besides that:** ask JLCPCB about 0.65 mm between the 0402 capacitors and the BMP581, draw the panel, get a price with filled vias, measure
-the hose, decide the port order. The customer orders, nobody else.
+**Before an order:** ask JLCPCB about 0.65 mm between the 0402 capacitors and the BMP581, draw the panel, get a price with filled vias, measure
+the hose, update both Word documents. The customer orders, nobody else.
 
-**This replaces board rev C (final2) and block rev D.** Both are drawn, checked and installed in `cad/airdata/`. Nothing is ordered.
+**This replaces board rev C (final2) and block rev D.** They are installed in `cad/airdata/`. Nothing is ordered.
 
 | Change | Why |
 |---|---|
 | Unbroken ground on L1 under the O-rings; the sensor lines pass on L4 | A flat surface to seal against (customer) |
-| 7 vias in each chamber; all 164 filled with epoxy and capped | Customer's choice. **Must be chosen in the order form** |
+| 7 vias in each chamber; all 168 filled with epoxy and capped | Customer's choice. **Must be chosen in the order form** |
 | C15, C16, C17: 100 nF at pin 1. One copper area joins both supply pins and the capacitors | Bosch's figures 26 and 28 (customer) |
 | C10 at pin 5 of D1; copper areas at U1 | Data sheets of D1 and U1 |
 | Bare ground rings on the back at H5 to H10 | Ground the block through its screws (customer) |
@@ -44,7 +37,7 @@ the hose, decide the port order. The customer orders, nobody else.
 | Check | Result |
 |---|---|
 | ERC, DRC, parity, unconnected | 0, 0, 0, 0 |
-| hardware-reviewer, gate 8 | Each supply pin against its data sheet, on the redrawn board: **yes, the board needs no change.** Corrections in documents only, made |
+| hardware-reviewer, gate 8 | Each supply pin against its data sheet, A.01: yes. Rev A.02: **yes, no must**: pins, footprints and nets of U1 to U5, D1 and J1 compared with the data sheets |
 | Simulations | Run again with the new capacitors: all inside the limits |
 | system-design-reviewer, accuracy only | May be ordered, no change of the shape. [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) |
 
@@ -109,7 +102,7 @@ the approval: the block is no longer left out of the position file, so that KiCa
 
 | What | State | Waits for |
 |---|---|---|
-| Panel for JLCPCB, 70 x 92 mm, routed, no V-cut | **Not drawn** | Customer wants an order prepared |
+| Panel for JLCPCB, 70 x 96 mm, routed, no V-cut | **Not drawn** | Customer wants an order prepared |
 | Carrier board with switched, current-limited 5 V | **Not designed**. Without it a short in the cable stops the attitude | DevKit type (7) |
 | Software | Phase 7 is stopped, see above and HANDOVER.md | |
 | One test list for the first board | Not written | Boards |
@@ -142,7 +135,7 @@ Numbers 1, 2 and 4 were decided on 2026-12-25 at 00:55, and 8 in principle with 
 | 15 | Pressure block: deeper G1/8 drill, M3 x 8, hole tolerance ±0.1 | **Decided: yes** | |
 | 18 | Material of the block | **Decided: aluminium 6061, black anodised** | |
 | 19 | Holes in the chambers | **Decided: allowed, if every via is filled and capped** | |
-| 16 | Our ports are mirrored compared with LXNAV: TE and Pstatic change places. Turn the unit, or rename the ports? | **Mount it with the board above the block**: then the order is the same, nothing is redrawn ([AVIONICS.md](../AVIONICS.md)) | **Order**: new names change schematic, board and block |
+| 16 | Our ports are mirrored compared with LXNAV: TE and Pstatic change places. Turn the unit, or rename the ports? | **Decided: board above the block**: then the order is the same, nothing is redrawn ([AVIONICS.md](../AVIONICS.md)) | **Order**: new names change schematic, board and block |
 | 17 | Which aircraft, and which hose does it have? Own probes or T-pieces in its lines? | Look and measure. Ask a technician first | Flight |
 
 Later choices about firmware (units, off after a crash, airspeed in the filter): [software plan](../AIRDATA_SOFTWARE_PLAN.md).

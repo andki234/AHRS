@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Order the pressure block and nipples with Claude in Chrome
 
-For the block rev A.01 and the hose nipples, at JLCCNC (JLCPCB's service for machined parts). Written 2026-12-25 from
+For the block rev A.02 and the hose nipples, at JLCCNC (JLCPCB's service for machined parts). Written 2026-12-25 from
 JLCCNC's public pages. Nothing has been uploaded, quoted or ordered. The names in the form may differ.
 
-**Do not order yet, 2026-12-25:** the board and the block are being changed so that they fit in a box.
+**First have a sample of the box wall printed and measure it:** size and limits in [MECHANICS.md](../../MECHANICS.md), "Interface to the box".
 
 ## Before you start
 
@@ -45,16 +45,16 @@ FILES (if you cannot upload them yourself, tell me which button to press and I w
 - hose_nipple.step and hose_nipple.pdf
 
 LINE 1: the block. This is the one I intend to buy.
-- Quantity 1. Product: machined aluminium housing for a pressure sensor, 54 x 24 x 23 mm.
+- Quantity 1. Product: machined aluminium housing for a pressure sensor, 74 x 30.2 x 23 mm.
 - Material: aluminium 6061 (T6).
 - Finish: anodising, BLACK. Not hard anodising, not conductive. NO bead blasting.
-- Threads: YES. 6 x M3 x 0.5, full thread 7 mm deep. 3 x G1/8 (ISO 228-1, parallel), full thread 7 mm deep.
+- Threads: YES. 6 x M3 x 0.5, full thread 7 mm deep. 4 x M3 x 0.5 through the 6 mm flanges. 3 x G1/8 (ISO 228-1, parallel), full thread 7 mm deep.
 - Tightest tolerance: the class that contains +/-0.05 mm. Everything else ISO 2768-m.
 - Roughness: Ra 1.6.
 - Parts marking, assembly, extra inspection report: no, unless it is free.
 - Remark, copy exactly:
-  "Follow the PDF drawing. No bead blasting. Sizes apply after anodising, 10 to 15 um. Please mask all 9 threads
-  (6 x M3, 3 x G1/8): the M3 threads must be bare metal, they ground the part. Bottom face and O-ring seats: Ra 1.6, no tool marks across the seats, no rack marks. Seat
+  "Follow the PDF drawing. No bead blasting. Sizes apply after anodising, 10 to 15 um. Please mask all 13 threads
+  (10 x M3, 3 x G1/8): the M3 threads must be bare metal, they ground the part. Bottom face and O-ring seats: Ra 1.6, no tool marks across the seats, no rack marks. Seat
   depth 1.15 +/-0.05 is critical. Bottom face flat within 0.03 mm. If you cannot do one of these, please ask before
   you make the part."
 
@@ -68,7 +68,7 @@ LINES 3 AND 4: only to compare prices. I do not intend to buy them.
 - Line 3: the same block, quantity 1, aluminium 6061 WITHOUT anodising. Remark: "Price comparison only. As
   machined, no anodising. Otherwise follow the PDF drawing."
 - Line 4: the same block, quantity 1, POM, black if offered. Remark: "Price comparison only. Material POM, no
-  surface finish. Ignore notes 2, 5 and 6 on the drawing."
+  surface finish. Ignore notes 2, 6 and 7 on the drawing."
 
 WHEN THE QUOTE HAS COME (their review can take some hours)
 1. Make a table: line, material, finish, quantity, price for each, total, delivery time.
@@ -91,20 +91,21 @@ WHEN THE QUOTE HAS COME (their review can take some hours)
 | Seat depth 1.15 ±0.05 | **Do not relax.** It decides how much the O-rings are squeezed |
 | Ra 1.6 | Keep it in the seats. 3.2 is accepted elsewhere |
 | M3 position ±0.1 | ±0.15 is accepted |
-| Bead blasting for a better look | Only on the top, front and ends. **Never on the bottom, the seats or the back** |
+| Bead blasting for a better look | Only on the side away from the board and the ends. **Never on the board side, the seats or the front** |
 | Wall of 1.5 mm at the corner screws | Intended |
 
 ## Before you pay
 
 - [ ] Line 1 says 6061, black anodised, no blasting, threads yes, quantity 1
-- [ ] The preview shows six small holes in the bottom, the two middle ones **side by side** (rev A.01)
+- [ ] The preview shows six small holes in the bottom, the two middle ones **side by side**, and two threaded holes in each flange (rev A.02)
 - [ ] Line 2 says quantity 3
 - [ ] Lines 3 and 4 are removed from the cart
-- [ ] The board rev A.01 has been checked against the block: the older board rev C does **not** fit this block
+- [ ] The sample of the box wall is measured and inside the limits
+- [ ] The board is rev A.02. Boards A.01 and C do **not** belong to this block
 - [ ] Review before payment, not automatic payment
 
 Not a part of this order: 3 O-rings 8 x 1.5 mm NBR 70, 3 flat sealing washers 10 x 13.5 x 1 mm, 6 screws M3 x 8 with a
-head at most 6 mm wide, thread grease.
+head at most 6 mm wide, 4 screws M3 x 10 with washers for the box, all stainless A4, thread grease.
 
 ## Not checked
 

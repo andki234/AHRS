@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# Hardware design record: air data board and pressure block, both rev A.01
+# Hardware design record: air data board and pressure block, both rev A.02
 
 2026-12-25. What the hardware team used and decided, in one place, for whoever changes the board later.
 **Nothing is built or measured.** Pin connections are exported from the schematic; the rest is from the team's documents.
@@ -8,7 +8,8 @@ If this file and the [schematic](airdata/pcb/airdata.kicad_sch) differ, the sche
 In depth, with calculations and pictures: [HARDWARE_DESIGN.docx](HARDWARE_DESIGN.docx). The block:
 [MECHANICAL_DESIGN.docx](airdata/block/MECHANICAL_DESIGN.docx).
 
-**Rev A.01 is the first version meant to be made.** The drafts were called board rev B and C, block rev B, C and D. The circuit is the same
+**Rev A.02 is the first version meant to be made.** It is A.01 with a larger board without H1 to H4, and a block that is screwed to the wall of
+a box. The drafts were called board rev B and C, block rev B, C and D. The circuit is the same
 as in board rev C, with three more capacitors: C15, C16 and C17. The block needs the board of the same revision: older boards do not fit.
 Where the work stands: [team/HANDOVER.md](team/HANDOVER.md). Decisions: [team/STATUS.md](team/STATUS.md).
 
@@ -128,7 +129,7 @@ Possible spares, not decided: TPS7A2033 for U1, PCA9548A for U5. Check pins and 
 
 | Subject | Choice |
 |---|---|
-| Size | 70 x 38 mm, 1.6 mm thick, corners rounded, all parts on top |
+| Size | 70 x 40 mm, 1.6 mm thick, corners rounded, all parts on top |
 | Stackup | JLC04161H-7628, 4 layers, 1 oz outside |
 | Layer 1 | Parts and signals. 0.21 mm above the ground of layer 2 |
 | Layer 2 | Ground, unbroken. **Never put a track here** |
@@ -136,9 +137,9 @@ Possible spares, not decided: TPS7A2033 for U1, PCA9548A for U5. Check pins and 
 | Layer 4 | Ground and 118 mm of tracks. The sensor lines pass under the O-rings here |
 | Tracks | Signals 0.2 mm, sensor supply 0.25 to 0.3, 5 V at least 0.5 except close to a pad |
 | Gap to ground areas | 0.20 mm |
-| Vias | 164, hole 0.3, diameter 0.6 mm. **All filled with epoxy, capped with copper** and covered by solder mask |
+| Vias | 168, hole 0.3, diameter 0.6 mm. **All filled with epoxy, capped with copper** and covered by solder mask |
 | Sensor supply | One solid copper area on layer 1 joins pin 1, pin 10, both 100 nF and the 1 µF |
-| Ground for the block | Bare copper rings, 6.4 mm, on the back at H5 to H10. The screws carry it to the block. H1 to H4 are isolated by solder mask only |
+| Ground for the block | Bare copper rings, 6.4 mm, on the back at H5 to H10. The screws carry it to the block. |
 | Text | At least 1.0 mm high, 0.15 mm line, 0.15 mm from pads |
 
 Main positions in KiCad, mm: U2 (82, 71), U3 (100, 71), U4 (118, 71), U5 (98.5, 91.5), U1 (109.8, 94), J1 (122.5, 94.75).
@@ -152,18 +153,19 @@ Main positions in KiCad, mm: U2 (82, 71), U3 (100, 71), U4 (118, 71), U5 (98.5, 
 - vias in a chamber: seven, centres within 3.15 mm of the sensor's centre, all filled. None between there and 6.25 mm
 - under the block: parts only inside the chambers, only ground on layer 1, other copper at least 0.7 mm from the block's outline
 
-Holes: H1 to H4 3.2 mm for mounting, at (69, 64), (131, 64), (69, 94), (131, 94). H5 to H10 3.4 mm for the block, at (76, 63), (124, 63),
+Holes: the block carries the board, so there are no mounting holes (H1 to H4 are removed). H5 to H10 3.4 mm for the block, at (76, 63), (124, 63),
 (76, 79), (124, 79), (91, 68), (109, 68).
 
 ## 6. Pressure block and hoses
 
 | Subject | Value |
 |---|---|
-| Block | 54 x 24 x 23 mm, aluminium 6061-T6, black anodised, 72 g |
+| Block | 54 x 30.2 x 23 mm, 74 wide at the flanges, aluminium 6061-T6, black anodised, 100 g |
+| Box | Nose 4.2 through a 4 mm wall, four M3 x 10 into the flanges. [MECHANICS.md](MECHANICS.md), "Interface to the box" |
 | Chambers | Three, radius 3.5 mm, 18 mm apart |
 | O-rings | 8 x 1.5 mm, NBR 70, squeezed 23 % |
 | Ports | G1/8, 14 mm above the board |
-| Screws | Six M3 x 8 from under the board, head 5.5 mm advised, at most 6, 0.4 Nm. Zinc plated or stainless: they ground the block, at most 1 ohm |
+| Screws | Six M3 x 8 from under the board, head 5.5 mm advised, at most 6, 0.4 Nm. Stainless A4, not magnetic. They ground the block, at most 1 ohm |
 | Nipple | Own design, three barbs Ø6.2, for hose 5 mm inside. 6 mm hose does not fit |
 
 **The block fits one way only:** H9 and H10 are both on the hose side, so a turned block misses them by 6 mm. Still test one port at

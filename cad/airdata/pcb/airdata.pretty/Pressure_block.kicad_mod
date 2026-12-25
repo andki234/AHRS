@@ -27,6 +27,18 @@
 		)
 	)
 	(attr board_only exclude_from_bom)
+	(fp_line (start -27 -18.2) (end 27 -18.2) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start 27 -18.2) (end 27 -14) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start 27 -14) (end 37 -14) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start 37 -14) (end 37 -8) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start 37 -8) (end 27 -8) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start 27 -8) (end 27 12) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start 27 12) (end -27 12) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start -27 12) (end -27 -8) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start -27 -8) (end -37 -8) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start -37 -8) (end -37 -14) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start -37 -14) (end -27 -14) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
+	(fp_line (start -27 -14) (end -27 -18.2) (stroke (width 0.1) (type solid)) (layer "F.Fab"))
 	(model "${KIPRJMOD}/../block/airdata_block.step"
 		(offset
 			(xyz 0 0 0)
@@ -40,7 +52,7 @@
 	)
 	(model "${KIPRJMOD}/../block/hose_nipple.step"
 		(offset
-			(xyz -18 13 14)
+			(xyz -18 19.2 14)
 		)
 		(scale
 			(xyz 1 1 1)
@@ -51,7 +63,7 @@
 	)
 	(model "${KIPRJMOD}/../block/hose_nipple.step"
 		(offset
-			(xyz 0 13 14)
+			(xyz 0 19.2 14)
 		)
 		(scale
 			(xyz 1 1 1)
@@ -62,7 +74,7 @@
 	)
 	(model "${KIPRJMOD}/../block/hose_nipple.step"
 		(offset
-			(xyz 18 13 14)
+			(xyz 18 19.2 14)
 		)
 		(scale
 			(xyz 1 1 1)

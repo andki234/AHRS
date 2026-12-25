@@ -119,7 +119,7 @@ DS4260 rev 7.
 | **As close to the connector as possible** ("Important") | 2.3 p6, note |
 | Lead each line **through** the part: in on 1 and 3, out on 6 and 4. No branches | Figure 17 p11 |
 | 100 nF between VBUS (5) and GND (2), beside the part | Figure 17 p11 |
-| Pads 0.60 x 1.10 mm, pitch 0.95 mm, 1.20 mm between the rows, 3.50 mm overall | Figure 19 p13 |
+| Pads 0.60 x 1.20 mm, pitch 0.95 mm, 1.10 mm between the rows, 3.50 mm overall | Figure 19 p13 |
 
 Why: ST assumes about 6 nH for a track 10 mm long and 0.5 mm wide, and that adds overvoltage (2.2 p4).
 
