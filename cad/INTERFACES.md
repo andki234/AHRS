@@ -59,7 +59,7 @@ Load 2: 100 bytes a fix. At 10 Hz 26 %, at 25 Hz 65 %. A faster rate then needs 
 
 ## 4. Pins of the ESP32-S3
 
-Header places are for the Espressif DevKitC-1 v1.1 [4]. **The make of the customer's board is not confirmed.**
+Header places are for the Espressif DevKitC-1 v1.1 [4]. The customer's board matches it (photo and read over USB, 2026-12-25).
 
 | GPIO | Header | Use | State |
 |---|---|---|---|
@@ -77,7 +77,7 @@ Header places are for the Espressif DevKitC-1 v1.1 [4]. **The make of the custom
 | 1, 2 | J3-4, 5 | UART2 or TWAI (CAN), for a remote sensor board | Reserved |
 | 18, 21 | J1-11, J3-18 | None | **Free** |
 | 39 to 42 | J3-9 to 6 | External JTAG | Free if JTAG is not needed |
-| 38 | J3-10 | RGB LED on DevKitC-1 v1.1 (v1.0: GPIO48) | Free only if the LED is not there |
+| 38 | J3-10 | RGB LED, printed "RGB@IO38" on our board | Not free |
 | 19, 20 | J3-20, 19 | USB | FW, do not use for anything else |
 | 43, 44 | J3-2, 3 | UART0, log | FW, do not use for anything else |
 | 0, 3, 45, 46 | J3-14, J1-13, J3-15, J1-14 | Strapping pins | **Forbidden** for external circuits |

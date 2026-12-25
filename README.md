@@ -33,6 +33,8 @@ it over USB or Bluetooth to an instrument display on a PC, or to an [app on an A
 - Android phone, Android 13 or newer. Optional
 - Air data board for static, total and TE pressure. Drawn, not built: see [Hardware](cad/README.md)
 
+![How the boards are connected to the DevKit](docs/images/wiring.png)
+
 | Sensor board | ESP32-S3 |
 |---|---|
 | VIN | 3V3 |

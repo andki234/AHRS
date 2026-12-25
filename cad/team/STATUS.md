@@ -14,6 +14,17 @@ one 100 nF where Bosch draws two. The customer has approved the new sensor area 
 - The front of the block goes through the wall and ends flush with its outside. A shoulder on the block rests against the inside.
 - The block is screwed to the box, so that side forces from the hoses do not reach the board.
 - The box is not designed now. Its wall thickness is specified, so that board and block fit it.
+- In detail: board edge at least 4.5 mm from the centre of H5 and H6. The edge moves, not the sensors or H5 to H10. The nose of the block
+  stands 0 to 0.3 mm out of the wall, never below it. Wall: start from 3.0 mm, 0.3 mm clearance round the nose. At least two, preferably
+  four, M3 through the wall into the shoulder. The block carries the board: H1 to H4 must not bend it. No second ground through nose or screws.
+- Customer, later the same day: the screw heads may show outside the wall. The box is plastic, **printed by JLCPCB**, and shall hold the
+  other sensors too: ESP32-S3, gyro and compass, GPS. So steel near the compass and what the plastic does to radio must be checked.
+- **The box waits for a carrier board (customer).** It will hold the GPS, gyro and compass, the ESP32-S3 DevKit and an internal pressure module,
+  and must fit the same box. Not designed now. What the air data board fixes for it: J1 at the rear edge, a loose cable between the two
+  boards and no stiff joint, so that nothing bends the sensors.
+  An internal BMP581 on the same I2C bus must use address 0x47: 0x46 is taken by the sensors behind the switch.
+- **Order of work:** mechanical-engineer makes a dimensioned sketch, the customer says yes, then block, board and documents are drawn again,
+  then hardware-reviewer. Done when ERC, DRC, parity and unconnected are 0, nothing collides in 3D and the block still fits one way only.
 
 **Before an order, besides that:** ask JLCPCB about 0.65 mm between the 0402 capacitors and the BMP581, draw the panel, get a price with filled vias, measure
 the hose, decide the port order. The customer orders, nobody else.
@@ -120,8 +131,8 @@ Numbers 1, 2 and 4 were decided on 2026-12-25 at 00:55, and 8 in principle with 
 | 4 | R13 from Vishay, C511457 | **Decided: yes** | |
 | 5 | TPS7A2033 and PCA9548A as spares for U1 and U5? | **Yes**, if the first choice is out of stock | Order |
 | 6 | At the DevKit end: 2 x 100 Ω in SCL and SDA, 47 Ω 1 W in 5 V? | **Yes.** No 47 Ω if 2 B limits the current | Fault tests, flight |
-| 7 | Which DevKit is it? | Photo of both sides | Carrier board |
-| 8 | A small carrier board for DevKit, plugs and protection | **Decided in principle, with 2.** Needs answer 7 first | Integration |
+| 7 | Which DevKit is it? | **Answered:** ESP32-S3-DevKitC-1 v1.1 with WROOM-2-N32R8V. Photo: Espressif module, "RGB@IO38", two micro-USB. Read over USB: 32 MB octal flash, 8 MB PSRAM. Compare the header distance with Espressif's drawing by measuring | |
+| 8 | A carrier board for DevKit, GPS, gyro and compass, internal pressure module, plugs and protection | **Decided: yes, later.** Needs answer 7 first | Integration |
 | 9 | Is there a TE tube? | Look in the aircraft. If not: T-piece to the static hose | Firmware step 5 |
 | 10 | Outside temperature sensor? | **Not now.** 10 degrees wrong is 2 % of true airspeed | Integration |
 | 11 | Store the zero? | **Not now.** Set it before each flight, from the PC first | Firmware step 5 |
@@ -160,4 +171,5 @@ Later choices about firmware (units, off after a crash, airspeed in the filter):
 | A filled via leaks into a chamber | Order Epoxy Filled & Capped, leak test every board |
 | KiCad has the old board open and may save over the new one | The customer closes it without saving |
 | Fit of J1's cable, H4 and the block is only calculated | Checked in 3D by mechanical-engineer. Try the first parts by hand |
+| The ESP32-S3 module may be used at -40 to 65 °C round it, and WROOM-2-N32R8V is end of life (data sheet v1.7) | Air through the box, keep it out of the sun. Choose the module again when the carrier board is designed |
 | JLCPCB's panel or part rotation is wrong | Preview and checklist before paying |
