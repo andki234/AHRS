@@ -135,7 +135,7 @@ Numbers 1, 2 and 4 were decided on 2026-12-25 at 00:55, and 8 in principle with 
 | 15 | Pressure block: deeper G1/8 drill, M3 x 8, hole tolerance ±0.1 | **Decided: yes** | |
 | 18 | Material of the block | **Decided: aluminium 6061, black anodised** | |
 | 19 | Holes in the chambers | **Decided: allowed, if every via is filled and capped** | |
-| 16 | Our ports are mirrored compared with LXNAV: TE and Pstatic change places. Turn the unit, or rename the ports? | **Decided: board above the block**: then the order is the same, nothing is redrawn ([AVIONICS.md](../AVIONICS.md)) | **Order**: new names change schematic, board and block |
+| 16 | Our ports are mirrored compared with LXNAV: TE and Pstatic change places. Turn the unit, or rename the ports? | **Changed 2026-12-25 by the customer: board under the block.** The order is then TE, Ptotal, Pstatic. The 3D print follows this; the aluminium block, drawing and the other documents still have the board above ([AVIONICS.md](../AVIONICS.md)) | **Order**: new names change schematic, board and block |
 | 17 | Which aircraft, and which hose does it have? Own probes or T-pieces in its lines? | Look and measure. Ask a technician first | Flight |
 
 Later choices about firmware (units, off after a crash, airspeed in the filter): [software plan](../AIRDATA_SOFTWARE_PLAN.md).

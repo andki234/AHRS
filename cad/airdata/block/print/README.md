@@ -6,6 +6,10 @@
 piece. There are no G1/8 threads, no loose nipples and no washers. Seats, chambers, screw holes and flanges are the same as
 on the aluminium block, so it fits the same board.
 
+**The board lies under the block.** The names read upright that way. Seen from the hoses, left to right: **TE, Ptotal,
+Pstatic**. Water in a hose can then run down to the sensors: lead the hoses downwards from the nipples. The aluminium block
+still has its names for the board above the block.
+
 | Item | Value (mm) |
 |---|---|
 | Hose | 5 inside, 8 outside |
