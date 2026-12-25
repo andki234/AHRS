@@ -249,7 +249,8 @@ case where it fails: two tasks at once, waiting or logging in the sensor loop, o
 packet versions, error paths. Not taste. The file's owner corrects it, and code-reviewer checks it again.
 
 - One `LINK_VERSION`, 9, for board, PC and Android, changed in the same commit.
-- Questions that the customer has not answered use the advice in `STATUS.md`. Units stay as the screens have them today.
+- Questions that the customer has not answered use the advice in `STATUS.md`. **Units are metric** (the customer, 2026-12-25): mm, M3
+  screws, kg, hPa, km/h, m, m/s. No inch, mil, knots or feet, except the name of a standard such as G1/8 or 0402.
 - Only one program can use COM12: test-engineer has it, others ask. The main firmware is flashed again after board tests.
 - `CLAUDE.md` applies in full: nothing deleted, no push, no flash erased, no added library, without the customer's yes.
 

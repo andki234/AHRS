@@ -228,7 +228,7 @@ Parallel after piece 1: 2, 3 and 5. Code finished 04:00, last review and board 0
   **No call into the engine.**
 - Displays: until the first `LINK_AIR` in this session nothing is drawn, no alarm, no empty box. After it: values, or `---` when the flag is
   off or no packet came for 0.5 s. `TAS EST` stays as it is. Alarm `AIR DATA LOST` only if `online` was 1 and is gone.
-- PC units: knots for IAS as TAS today; vario in m/s.
+- Units on the PC and the phone: **km/h, m, m/s** (the customer, 2026-12-25; replaces knots and feet).
 
 ## 5. Proof
 
@@ -278,7 +278,7 @@ accepted at 04:20, commit only what is accepted and does not run on the board, a
 ## 7. Not done now
 
 Air data in the attitude filter: needs the customer's separate yes. No change of the engine. No new flash writes. No 5 V switch or
-RESET. No 50 Hz recording. No storing of the zero. No unit setting.
+RESET. No 50 Hz recording. No storing of the zero. No unit setting: metric only.
 
 ## 8. Questions for the customer
 
@@ -288,7 +288,7 @@ RESET. No 50 Hz recording. No storing of the zero. No unit setting.
 | 2 | Search for the board only during the first 5 s after power-on? | Yes: simplest, and surely "as before". A cable that was loose at start then needs a restart, and nothing warns about it |
 | 3 | Zero only with a button on the PC? The phone cannot send | Yes |
 
-Can wait: units, vario filter time, the filter's use of airspeed.
+Can wait: vario filter time, the filter's use of airspeed.
 
 ## 9. Corrections from code-reviewer, all accepted
 

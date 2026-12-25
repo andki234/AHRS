@@ -227,7 +227,7 @@ And the measurements in AIRDATA_SENSOR_SETTINGS.md, "Measure".
 | 3 | RESET wire (A) or switched 5 V (B)? | **Decided: B**. Not needed to begin |
 | 4 | Is there a TE tube, and how fast should the vario be? | Start with 0.5 s twice |
 | 5 | Air data off after a crash until the next power-up? | Yes |
-| 6 | Units: km/h and m/s, or knots and feet a minute? | The screens show knots today. km/h and m/s for gliders |
+| 6 | Units: km/h and m/s, or knots and feet a minute? | **Decided 2026-12-25: metric.** km/h, m for height, m/s for the vario. The screens show knots and feet today and must change |
 | 7 | May the filter use airspeed? | Decide after step 6, with real recordings |
 
 ## Not checked
