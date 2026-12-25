@@ -1,11 +1,15 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# Hardware design record: air data board rev C, pressure block rev D
+# Hardware design record: air data board and pressure block, both rev A.01
 
 2026-12-25. What the hardware team used and decided, in one place, for whoever changes the board later.
 **Nothing is built or measured.** Pin connections are exported from the schematic; the rest is from the team's documents.
 If this file and the [schematic](airdata/pcb/airdata.kicad_sch) differ, the schematic is right.
 
-In depth, with calculations and pictures: [HARDWARE_DESIGN.docx](HARDWARE_DESIGN.docx).
+In depth, with calculations and pictures: [HARDWARE_DESIGN.docx](HARDWARE_DESIGN.docx). The block:
+[MECHANICAL_DESIGN.docx](airdata/block/MECHANICAL_DESIGN.docx).
+
+**Rev A.01 is the first version meant to be made.** The drafts were called board rev B and C, block rev B, C and D. The circuit is the same
+as in board rev C. The block needs the board of the same revision: older boards do not fit.
 Where the work stands: [team/HANDOVER.md](team/HANDOVER.md). Decisions: [team/STATUS.md](team/STATUS.md).
 
 ## 1. How it works
@@ -127,11 +131,11 @@ Possible spares, not decided: TPS7A2033 for U1, PCA9548A for U5. Check pins and 
 | Stackup | JLC04161H-7628, 4 layers, 1 oz outside |
 | Layer 1 | Parts and signals. 0.21 mm above the ground of layer 2 |
 | Layer 2 | Ground, unbroken. **Never put a track here** |
-| Layer 3 | 3.3 V under the electronics, ground under the sensors. Border at y 84.05 |
-| Layer 4 | Ground and a few short tracks, 15 mm in all |
+| Layer 3 | 3.3 V under the electronics, ground under the sensors. Border at y 85.0 |
+| Layer 4 | Ground and 138 mm of tracks. The sensor lines pass under the O-rings here |
 | Tracks | Signals 0.2 mm, sensor supply 0.25 to 0.3, 5 V at least 0.5 except close to a pad |
 | Gap to ground areas | 0.20 mm |
-| Vias | Hole 0.3, diameter 0.6 mm, tented, at least 0.35 mm from pads |
+| Vias | 153, hole 0.3, diameter 0.6 mm. **All filled with epoxy, capped with copper** and covered by solder mask |
 | Text | At least 1.0 mm high, 0.15 mm line, 0.15 mm from pads |
 
 Main positions in KiCad, mm: U2 (82, 71), U3 (100, 71), U4 (118, 71), U5 (98.5, 91.5), U1 (109.8, 94), J1 (122.5, 94.75).
@@ -140,26 +144,27 @@ Main positions in KiCad, mm: U2 (82, 71), U3 (100, 71), U4 (118, 71), U5 (98.5, 
 
 - positions of U2 to U4 and the holes H5 to H10
 - the chambers: parts inside radius 3.2 mm, at most 2.65 mm high
-- the O-ring seats, radius 3.5 to 5.55 mm: no pad, via, mask opening or print, and at most the present four tracks
-- no via within 6.2 mm of a sensor's centre
-- under the block: parts only inside the chambers
+- the O-ring seats, radius 3.5 to 5.55 mm: unbroken ground on layer 1 under the solder mask. No track,
+  gap, pad, via, mask opening or print
+- vias in a chamber: six, within 3.0 mm of the sensor's centre, all filled. None between there and 6.25 mm
+- under the block: parts only inside the chambers, only ground on layer 1, other copper at least 0.7 mm from the block's outline
 
 Holes: H1 to H4 3.2 mm for mounting, at (69, 64), (131, 64), (69, 94), (131, 94). H5 to H10 3.4 mm for the block, at (76, 63), (124, 63),
-(76, 79), (124, 79), (91, 63.5), (109, 78.5).
+(76, 79), (124, 79), (91, 68), (109, 68).
 
 ## 6. Pressure block and hoses
 
 | Subject | Value |
 |---|---|
-| Block | 54 x 24 x 23 mm, black POM, rev D |
+| Block | 54 x 24 x 23 mm, aluminium 6061-T6, black anodised, 72 g |
 | Chambers | Three, radius 3.5 mm, 18 mm apart |
 | O-rings | 8 x 1.5 mm, NBR 70, squeezed 23 % |
 | Ports | G1/8, 14 mm above the board |
-| Screws | Six M3 x 8 from under the board, head at most 6 mm, about 0.2 Nm. Too long for block rev C |
+| Screws | Six M3 x 8 from under the board, head at most 6 mm, 0.4 Nm |
 | Nipple | Own design, three barbs Ø6.2, for hose 5 mm inside. 6 mm hose does not fit |
 
-A block turned half a turn also fits, and then TE and Pstatic change places. The customer chose marking and a test of one port
-at a time instead of a moved hole.
+**The block fits one way only:** H9 and H10 are both on the hose side, so a turned block misses them by 6 mm. Still test one port at
+a time: hoses can be exchanged. The bottom of the block must be flat within 0.03 mm, 0.05 can be accepted.
 
 ## 7. Limits and weak points
 
@@ -173,12 +178,16 @@ at a time instead of a moved hole.
 
 - **A short circuit in the 5 V cable stops the ESP32-S3, and with it the attitude.** Cured by the carrier board, which is not designed.
 - **A shorted channel can lock U5**, and only switching off the 5 V frees it. The attitude is not affected.
+- **One badly filled via in a chamber is a leak that no O-ring can stop:** about 0.8 km/h by calculation. Order "Epoxy Filled & Capped"
+  and test every board. JLCPCB does not promise that a filled via is airtight.
 - The cable has no key at the DevKit end: measure before plugging in.
 - There are no test points. Measure at C2 (3.3 V), C10 (5 V) and R12 (RESET).
 
-**U3 (Ptotal) stands exactly where the diagonals between the block screws cross**, at (100, 71). Bosch advises against that
-point (handling instructions, p. 16), because a bent board stresses the sensor most there. How much is not known. Log all
-three sensors before and after the screws are tightened, then over temperature. If U3 drifts more, change the screw pattern.
+**U3 (Ptotal) stands exactly where the diagonals between the outer block screws cross**, at (100, 71). Bosch advises against that point
+(handling instructions, p. 16), because a bent board stresses the sensor most there. A calculation shows that the O-rings bend the board
+more than the crossing does. H9 and H10 were therefore moved in rev A.01: about 26 % less strain at U3, 264 against 359 microstrain.
+What that does to the pressure is not known; a rough estimate is 8 Pa. Log all three sensors before and after the screws are
+tightened, then over temperature. Limits: [MEASUREMENT_REVIEW.md](MEASUREMENT_REVIEW.md).
 
 ### Checked against general advice on capacitors, 2026-12-25
 
@@ -188,7 +197,7 @@ the rest is calculated with assumed values.
 | Advice | Here | Verdict |
 |---|---|---|
 | Capacitor close to the pin, supply through it first | 100 nF is 1.5 mm from VDD of each sensor, 1.4 mm from VCC of U5 | Good |
-| Ground via beside the capacitor | About 4 mm at the sensors: no via may be in the sealed chamber | Accepted: about 2 mV of noise |
+| Ground via beside the capacitor | 0.94 mm from the 100 nF at the sensors, centre to centre; 3.8 mm from the 1 µF beside it | Good, better than the draft's 4.25 mm |
 | Capacitors of equal value | 1 µF and 100 nF are mixed. Resonance at most 1.5 Ω near 10 MHz | Accepted: a sensor takes 0.26 mA |
 | Bulk capacitor of 10 µF or more | On 5 V only. The regulator allows at most 10 µF on 3.3 V | Follows the data sheet |
 
@@ -203,16 +212,16 @@ the rest is calculated with assumed values.
 | TE on channel 0, Pstatic on 2 | The opposite | The lines do not cross: no vias |
 | Recovery by switching the 5 V at the DevKit | RESET as pin 5 in J1 | Also frees a hung sensor and limits a short circuit |
 | 4 layers | 2 layers | An unbroken ground under the sensors |
-| Vias tented | Plugged | Simpler, and all vias would also allow plugging |
+| Vias in the chambers, all filled and capped | Tracks on layer 1 under the O-rings | The rings seal on flat ground copper without 35 µm steps |
+| Block of aluminium 6061 | POM plastic | Metal threads, no creep, half the strain, moves with the board in cold |
+| H9 and H10 on the same side | A pattern that also fits turned | Fits one way only, less strain at U3 |
 
 ## 9. Next time the board is changed
 
-1. Remove the line beside the name C10: it points at D1.
-2. EN of U1 can go on layer 4, so that C1 gets a straighter ground. Join VSS pins 3 and 5 of the sensors to the ground of
-   their capacitor on layer 1, if there is room.
-3. Consider a hole pattern that fits the block one way only, test points, and the name R9 closer to its part.
-4. Decide the port order before an order: with the board above the block it is the same as on LXNAV.
-5. Follow [SCHEMATIC_RULES.md](SCHEMATIC_RULES.md). Run `cad/airdata/export.py` and `cad/airdata/sim/run.py`. Keep only text rules in
+1. Consider test points.
+2. The name C10 is also close to R13. U1, C1, R13 and FB1 have their names in a row below them, a little to the left.
+3. Decide the port order before an order: with the board above the block it is the same as on LXNAV.
+4. Follow [SCHEMATIC_RULES.md](SCHEMATIC_RULES.md). Run `cad/airdata/export.py` and `cad/airdata/sim/run.py`. Keep only text rules in
    `airdata.kicad_dru`: a copper gap there replaces the 0.20 mm, and the design check does not notice.
 
 ## 10. More detail
@@ -224,6 +233,8 @@ the rest is calculated with assumed values.
 | Data sheet rules for each part, with pages | [documents/LAYOUT_REQUIREMENTS.md](documents/LAYOUT_REQUIREMENTS.md) |
 | Data sheets with addresses and checksums | [documents/README.md](documents/README.md) |
 | Dimensions, tolerances, seals | [MECHANICS.md](MECHANICS.md) |
+| Error budget, bench tests, hose resonance | [MEASUREMENT_REVIEW.md](MEASUREMENT_REVIEW.md) |
+| Ordering the block | [airdata/block/ORDER_PROMPT.md](airdata/block/ORDER_PROMPT.md) |
 | Hoses and installation | [AVIONICS.md](AVIONICS.md) |
 | Sensor settings and noise | [AIRDATA_SENSOR_SETTINGS.md](AIRDATA_SENSOR_SETTINGS.md) |
 | JLCPCB limits, assembly, panel | [JLCPCB_ORDERING.md](JLCPCB_ORDERING.md) |

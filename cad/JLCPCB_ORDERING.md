@@ -28,7 +28,7 @@ Names of buttons may differ. Rows marked (?) were not found on a public page: lo
 | Delivery format | **Panel, 1 column, 2 rows, 2 mm routed gaps, tabs, 5 mm rails**. 70 x 92 mm, see Panel |
 | Quantity | Counts **panels**, not boards [3] |
 | Surface | **ENIG**. Costs extra since July 2026, about $20 per m² more than OSP [4]: little for us |
-| Via covering | **Tented**. Plugged would also work: vias are 0.35 mm or more from pads [27]; not needed |
+| Via covering | **Epoxy Filled & Capped, all vias.** Costs extra on 4 layers. The Gerber files do not carry this choice. **Never tented only:** 18 vias lead into the pressure chambers, and an open one leaks |
 | Confirm production file | Yes. Compare the panel, the rails and the layers with KiCad before approving |
 | Assembly | **Standard**, top side only |
 | Tooling holes, fiducials | In the rails [5]. In our own panel we must draw them |
@@ -140,7 +140,7 @@ form shows it. For own or pre-ordered BMP581: 3 per board plus 5 (assumed): 17 f
 
 ## Rotation
 
-Angles read from the layout final2, 2026-12-25; same in final1. **Check them again if a part is turned later.** The
+Angles are the same in rev A.01 as in the draft final2, 2026-12-25. **Check them again if a part is turned later.** The
 correction is what a public KiCad tool uses [20]: community data, not JLCPCB's.
 **The preview decides. Never correct twice.**
 
@@ -212,10 +212,11 @@ US dollars. Fees from JLCPCB's price page [6], parts from [12].
 ## Before you pay
 
 - [ ] Files exported after the last layout change; date in the zip checked
-- [ ] 4 layers in the right order, 1.6 mm, stackup JLC04161H-7628, ENIG, vias tented
+- [ ] 4 layers in the right order, 1.6 mm, stackup JLC04161H-7628, ENIG
+- [ ] **All vias Epoxy Filled & Capped**, in the form and in the price
 - [ ] Panel 70 x 92 mm, routed gaps, tabs away from J1, fiducials and tooling holes in the rails
-- [ ] Holes: H1 to H4 3.2 mm, H5 to H10 **3.4 mm**, all unplated. Block rev D with M3 x 8
-- [ ] Board, `.kicad_pro` and `.kicad_dru` all from the same layout (final2), then DRC: 0 findings. See the next section
+- [ ] Holes: H1 to H4 3.2 mm, H5 to H10 **3.4 mm**, all unplated. Block rev A.01 with M3 x 8
+- [ ] Board, `.kicad_pro` and `.kicad_dru` all rev A.01, then DRC: 0 findings. See the next section
 - [ ] **Standard** assembly, top side, panel data question answered (see the form table)
 - [ ] 35 parts a board, 14 types, no warning, every C-number compared. BMP581: 3 a board plus losses
 - [ ] Pin 1 of U1 to U5, D1 and J1 compared with KiCad, one by one. Screenshot kept
@@ -224,12 +225,12 @@ US dollars. Fees from JLCPCB's price page [6], parts from [12].
 - [ ] Number of panels and of boards understood
 - [ ] Delivery date against 5 February, DDP, address and phone number
 
-## Layout final2 against JLCPCB's limits
+## Board rev A.01 against JLCPCB's limits
 
-Board file 54226a0785d4, checked on a copy. **It follows JLCPCB's guidelines**, with the two exceptions below.
-Measured in the files; nothing has been built.
+Checked on the draft final2, and again for what changed in rev A.01 (DRC, vias, holes). **It follows JLCPCB's guidelines**, with
+the two exceptions below. Measured in the files; nothing has been built.
 
-| What, in mm | JLCPCB | final2 |
+| What, in mm | JLCPCB | Rev A.01 |
 |---|---|---|
 | Track, gap | 0.09, 0.09 | 0.20, 0.20 |
 | Via hole, ring | 0.15, 0.15 | 0.30, 0.15 |
@@ -237,7 +238,7 @@ Measured in the files; nothing has been built.
 | Copper to a routed edge | 0.20 | 0.50 |
 | Mask between pads | 0.10 | 0.25; none between a BMP581's own pads, on purpose |
 | Names and texts: height, stroke, to pad | 1.0, 0.15, 0.15 | 1.0, 0.15, 0.22 |
-| Via to pad, only if plugged | 0.35 | 0.35 |
+| Largest via hole for filling | 0.50 | 0.30 |
 
 **To accept by name, project-leader decides:** library outlines are 0.12 wide and 0.10 from the 0402 pads (JLCPCB: 0.15
 and 0.15), so may print thin or be cut. J1 is 0.8 from the edge, because the plug must reach it.
@@ -248,7 +249,7 @@ copper gap in the `.kicad_dru`: it replaces the 0.20 mm. A first version, 2026-1
 DRC does **not** see these. Check by eye: silkscreen lines (width, distance to pads), thin mask between pads, vias
 near pads, parts near the edge or each other, panel, rotation, parts list and stock.
 
-Trial export: 11 layers in the right order, 138 plated holes 0.3, unplated 4 of 3.2 and 6 of 3.4, paste on all 127 pads
+Trial export: 11 layers in the right order, 153 plated holes 0.3, unplated 4 of 3.2 and 6 of 3.4, paste on all 127 pads
 and none on the back, all vias covered on both sides, 70 x 38. 35 parts, 14 types, R13 = C511457.
 
 ## When the boards arrive
@@ -267,11 +268,10 @@ and none on the back, all vias covered on both sides, 70 x 38. 35 parts, 14 type
 |---|---|---|
 | README, Order 1.2 | "Choose assembly of the top side" | **Standard** assembly; Economic does not take the BMP581 |
 | README, Order 1.1 | 70 x 38 mm | In a panel of at least 70 x 70 mm, with rails |
-| README, Order 1.1 | "Via covering: plugged" | **Tented** |
 | README, Order 1.4 | Ask for no washing | Right. Also: no coating, and do not order cleaning |
 | `airdata-positions.csv` | KiCad's angles | Right for KiCad; U1, U5, D1 and J1 probably need turning at JLCPCB |
 | `airdata-bom.csv` | C-numbers and makers' parts | Right, no fault found |
-| `production/` | The old layout, old channels, old R13 (C17903) | Export again after final2 is installed |
+| `production/` | Exported from rev A.01, 2026-12-25 | |
 
 ## Not checked
 

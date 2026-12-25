@@ -4,7 +4,7 @@ Measures the three pressures of a glider: **TE** (total energy, for the variomet
 Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 **Never a primary flight reference. Do not connect it to a pitot or static line that a certified or primary instrument uses.**
 
-**Status: board rev C and block rev D, drawn, checked and simulated on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
+**Status: board and block rev A.01, drawn, checked and simulated on the computer. Nothing has been built or measured, and the firmware does not read this board yet.**
 
 ![Board and block](assembly.png)
 
@@ -35,7 +35,7 @@ Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 | 1 | Parts, signals, ground |
 | 2 | Ground, unbroken |
 | 3 | 3.3 V under the electronics, ground under the sensors |
-| 4 | A few signals, ground |
+| 4 | Signals from the sensors, ground |
 
 | Place | Filter |
 |---|---|
@@ -47,7 +47,7 @@ Each has a barbed nipple for the usual instrument hose, 5 mm inside.
 Simulated in LTspice with `python cad/airdata/sim/run.py`. Rev B is the earlier board without R13, C10 to C14, and with 4.7 kΩ at
 the cable:
 
-| Simulation | Rev B | Rev C | Limit |
+| Simulation | Rev B | Now | Limit |
 |---|---|---|---|
 | Highest voltage at U1 when 5 V is plugged in | 6.12 V | 5.21 V | 6 V |
 | Noise on 5 V that reaches a sensor, 10 kHz | -66 dB | -82 dB | |
@@ -76,7 +76,8 @@ Prices and stock change. All 35 parts on the list were in stock at JLCPCB on 202
 
 1. Upload `production/airdata-gerbers.zip`. **4 layers**, 70 x 38 mm, 1.6 mm, 1 oz outside, stackup JLC04161H-7628. Check that
    the order is L1 `F_Cu`, L2 `In1_Cu`, L3 `In2_Cu`, L4 `B_Cu`. **Surface: ENIG**, because the pads of the
-   BMP581 are small and must be flat. **Via covering: tented.**
+   BMP581 are small and must be flat. **Via covering: Epoxy Filled & Capped, all vias.** It costs extra and must be chosen in the
+   form: the files do not carry it. 18 vias lead into the pressure chambers, and an open one is a leak.
 2. Choose **Standard** assembly of the top side; Economic does not take the BMP581. The board is smaller than the 70 x 70 mm that
    Standard needs, so it must be ordered as a **panel of two, 70 x 92 mm, with routed gaps and tabs, not V-cut**. The panel is not
    drawn yet. See [JLCPCB_ORDERING.md](../JLCPCB_ORDERING.md). Upload `airdata-bom.csv` and `airdata-positions.csv`.
@@ -86,19 +87,21 @@ Prices and stock change. All 35 parts on the list were in stock at JLCPCB on 202
 
 **2. Block (JLCCNC, CNC machining)**
 
-Upload `block/airdata_block.step` and `block/airdata_block-drawing.pdf`, rev D. Material **POM, black**, 1 piece. Say that it has
-threads: 3 x G1/8 and 6 x M3. Machined POM is chosen instead of 3D printing because it is airtight and holds a thread.
+**Use the ready prompt for Claude in Chrome: [ORDER_PROMPT.md](block/ORDER_PROMPT.md).** It stops before payment.
+Block rev A.01, `block/airdata_block.step` with `block/airdata_block-drawing.pdf`: **aluminium 6061, black anodised, no bead blasting**,
+1 piece, threads 3 x G1/8 and 6 x M3. Metal holds the threads, does not creep and is airtight. The prompt also asks for prices of
+untreated aluminium and POM plastic. The block does not fit older boards. Design: [MECHANICAL_DESIGN.docx](block/MECHANICAL_DESIGN.docx).
 
 **3. Nipples: buy them, or have them made**
 
 - **Buy:** (none found for sale for 5 mm hose so far) 3 barbed hose fittings, **G1/8 male, parallel thread, for hose with 5 mm inside** (also sold as 3/16 inch barb).
   Spanner size at most 14 mm. **Thread at most 7.5 mm long with the 1 mm washer, 6.5 mm if the nipple has its own seal:** a longer
   one bottoms before it seals. Tighten with a deep socket, there is no room for an open spanner.
-  Not R1/8 or NPT: a tapered thread can crack the plastic.
+  Not R1/8 or NPT: a tapered thread can split the port or leak.
 - **Or have them made** at JLCCNC, for example together with the block: `block/hose_nipple.step` and `block/hose_nipple-drawing.pdf`,
   aluminium 6061, 3 pieces.
 
-They are not a part of the block: a plastic barb breaks easily, and then the whole block is lost.
+They are not a part of the block: a damaged barb can then be replaced alone.
 **Measure your hose first.** 5 mm inside, 8 mm outside is usual in gliders, and 3/16 inch fits too. 6 mm and 1/4 inch do **not** fit
 our nipple. See [AVIONICS.md](../AVIONICS.md). For 6 mm hose: Festo N-1/8-P-6 (3605).
 
@@ -108,7 +111,8 @@ our nipple. See [AVIONICS.md](../AVIONICS.md). For 6 mm hose: Festo N-1/8-P-6 (3
 |---|---|---|
 | O-ring 8 x 1.5 mm, NBR 70 | 3 | Squeezed 23 % |
 | Flat sealing washer 10 x 13.5 x 1 mm, nylon or fibre | 3 | Between nipple and block. Not needed if the nipple has its own seal |
-| Screw M3 x 8, head at most 6 mm wide | 6 | From under the board, into the block. No washer. M3 x 8 does not fit block rev C |
+| Screw M3 x 8, head at most 6 mm wide | 6 | From under the board, into the block. No washer |
+| Thread grease | A little | On the threads of the nipples |
 | Cable, JST GH 4 pins | 1 | Pin order below |
 
 ## Assemble
@@ -116,9 +120,9 @@ our nipple. See [AVIONICS.md](../AVIONICS.md). For 6 mm hose: Festo N-1/8-P-6 (3
 1. Look at the ring areas around U2, U3 and U4. They must be clean and without scratches. Do not wash the board.
 2. Lay the block upside down and put the three O-rings in it. Lay the board on top, parts down, so that the rings cannot fall out.
    **The names engraved on the block must be at the same ends as `Pstatic` and `TE` on the board, and the nipples must point the way
-   the arrows at `HOSES` point.** The block also fits half a turn wrong, and then TE and Pstatic change places.
-   Centre the block between the corner marks. Tighten the six M3 x 8 screws crosswise, about 0.2 Nm (the threads are plastic).
-3. Put a washer on each nipple. Screw them in by hand, then at most a quarter of a turn. Hold the nipple with a spanner when you
+   the arrows at `HOSES` point.** If the two middle screws do not meet their holes, the block is turned.
+   Put in all six M3 x 8 screws by hand. Tighten crosswise in two rounds: 0.2 Nm, then 0.4 Nm.
+3. Fit the nipples before the board if you can: a washer on each, a thin film of grease on the thread, none in the bore. About 3 Nm. Hold the nipple with a spanner when you
    pull a hose off.
 
 Seen from the hose side, from left to right:
@@ -157,7 +161,7 @@ not bent. Leave 5 mm free under the board for the screw heads. Dimensions and ru
    channels 0, 1 and 2, one channel at a time.
 2. U2, U3 and U4 with open ports must agree within about 60 Pa. Note the differences.
 3. **Port and leak test, after every assembly:** T-piece with a syringe on one port at a time. Pull a little suction, at most 2 kPa.
-   **Only the sensor with the same name may change.** If TE and Pstatic have changed places, the block is turned. Then close and watch
+   **Only the sensor with the same name may change.** If TE and Pstatic have changed places, the hoses are exchanged. Then close and watch
    for a minute. If the pressure moves back by more than 20 Pa (our own limit), tighten or change the ring.
    Do it once with suction and once with pressure: 1 °C changes a closed hose by about 350 Pa, and half the difference is the leak.
    **Never blow with the mouth or with compressed air.**
@@ -171,11 +175,12 @@ not bent. Leave 5 mm free under the board for the screw heads. Dimensions and ru
 | Electrical rules (ERC), all levels | 0 findings |
 | LTspice, supply and I2C | All limits kept, see the table above |
 | Design rules (DRC), board against schematic | 0 findings, 0 unconnected |
-| Block and nipples against board and parts in 3D | Block rev D and the new board: no overlap except thread in thread, 0.78 mm from the nearest capacitor to the block. 1.8 mm between bought nipples with a 14 mm spanner size, by calculation |
-| Machinability of the block (SolidCraft) | Rev D: no finding on the body. All findings are in the engraved text, which needs an engraving tool |
-| Walls of the block | 1.5 mm at the M3 threads beside the short ends, by calculation; JLCCNC advises 1.5 mm for plastic |
+| Block and nipples against board and parts in 3D | Rev A.01: no overlap except thread in thread, 0.78 mm from the nearest capacitor to the block. 1.8 mm between bought nipples with a 14 mm spanner size, by calculation |
+| Machinability of the block (SolidCraft) | No finding on the body. All findings are in the engraved text, which needs an engraving tool |
+| Walls of the block | 1.5 mm at the M3 threads beside the short ends, by calculation |
+| Error budget and limits for the bench tests | Calculated: [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) |
 | Fit of a real hose on the nipple | **Not tested** |
-| Tightness, noise, light, temperature, vibration | **Not tested** |
+| Tightness, also of the filled vias, noise, light, temperature, vibration | **Not tested** |
 | Part rotation at JLCPCB | **Not checked**: see the preview |
 
 ## Sources

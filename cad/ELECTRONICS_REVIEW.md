@@ -1,6 +1,6 @@
 # Electronics review: air data board and its meeting with the S3 DevKit
 
-2026-12-25, by electronics-engineer. Subject: the schematic of rev C.
+2026-12-25, by electronics-engineer. Subject: the schematic of rev C. Rev A.01 has the same circuit.
 **Nothing is measured.** Each result is from a data sheet (page given), a calculation or LTspice.
 Buses and pins: [INTERFACES.md](INTERFACES.md). Sampling: [AIRDATA_SENSOR_SETTINGS.md](AIRDATA_SENSOR_SETTINGS.md).
 

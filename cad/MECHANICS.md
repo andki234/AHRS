@@ -1,15 +1,14 @@
 # Mechanics of the air data board: block, seals, screws
 
 Owner: mechanical-engineer. 2026-12-25. **The common source of dimensions for board and block.** Everything here is
-calculated or read from documents. **No part has been made or measured.** Checked: board `final1`, block rev D, nipple
-rev A.
+calculated or read from documents. **No part has been made or measured.** Checked: board and block
+rev A.01, nipple rev A.
 
-**Result: the board and block rev D fit.** The customer approved rev D and the 3.4 mm holes on 2026-12-25. Nothing is
-ordered now, only prepared.
+**Result: board and block rev A.01 fit.** The customer chose aluminium 6061 and the moved holes H9 and H10 on 2026-12-25.
+Nothing is ordered now, only prepared. In depth: [MECHANICAL_DESIGN.docx](airdata/block/MECHANICAL_DESIGN.docx).
 
-**The block can be mounted half a turn wrong.** All six screws still fit, and then TE and Pstatic change places. The
-pressures look believable. The protection is the marking on the board and a test of one port at a time (step 3 below).
-No screw hole is moved: the customer's decision, 2026-12-25.
+**The block fits one way only.** Turned half a turn, the two middle screws miss their holes by 6 mm. The hoses can still be
+exchanged, and the pressures then look believable. So test one port at a time (step 3 below).
 
 ## Interface
 
@@ -23,13 +22,13 @@ up from the board = Z. The hoses are on the side with low y.
 | Chamber centres | U2 (82, 71), U3 (100, 71), U4 (118, 71) | X -18, 0, 18; Y 0 | Block ±0.1 |
 | Ports | U2 Pstatic, U3 Ptotal, U4 TE | Z 14, pitch 18, G1/8 | ±0.1 |
 | Chamber | Parts inside radius 3.2 (body) | Radius 3.5, roof 2.65 above the board | ISO 2768-m |
-| O-ring seat | Radius 3.5 to 5.55: no pad, via, mask opening, ink | Ø11.0, 1.15 deep | +0.1/0; ±0.05 |
-| Vias | None within 6.2 of a chamber centre | | |
-| Tracks under a ring | At most the present four, gaps at most 0.3 | | |
+| O-ring seat | Radius 3.5 to 5.55: unbroken ground copper under solder mask, no ink | Ø11.0, 1.15 deep | +0.1/0; ±0.05 |
+| Vias | Six in each chamber, within radius 3.0, **filled and capped**. None from there to 6.25 | | |
+| Tracks under a ring | None on L1. On L4 only | | |
 | H5, H6, H7, H8 | Ø3.4: (76, 63), (124, 63), (76, 79), (124, 79) | M3: X ±24, Y ±8 | Board ±0.075 [1], block ±0.1 |
-| H9, H10 | Ø3.4: (91, 63.5), (109, 78.5) | M3: (-9, 7.5), (9, -7.5) | The same |
+| H9, H10 | Ø3.4: (91, 68), (109, 68) | M3: (-9, 3), (9, 3) | The same |
 | Mounting H1 to H4 | Ø3.2: (69, 64), (131, 64), (69, 94), (131, 94) | 4.0 from H1, H2 to block | |
-| Under the block | No parts or ink outside the chambers | Flat within 0.1, Ra 1.6 | |
+| Under the block | No parts or ink outside the chambers. L1: only ground | Flat within 0.03, Ra 1.6 | 0.05 accepted |
 | Beside the block | Parts at least 1.0 from it, ink 0.5 | | |
 | Above the board | J1 with plug 4.35 high | Nipples start 7.25 up; top of block 23 | |
 | Under the board | Screw heads: at least 5 free | | |
@@ -62,36 +61,35 @@ The plug reaches 2 to 3 mm outside the board edge (estimated). Leave 15 mm more 
 | Squeeze, static face | 13 to 36 % [2 p52] | 23 %; 15 to 30 with tolerances | Good |
 | Fill | Never full | 77 %; 64 to 89 | Good |
 | Ring in seat, pressure from inside | Ring OD at least the seat's [2 p51] | 11.0 in 11.0 | Good |
-| Surface against the ring | Ra 1.6, Rz 6.3, Rt 10 µm [2 p56] | Block 1.6. **Board: 35 µm steps** | Test, below |
-| Wall, plastic | 1.5 advised, 1.0 least [3] | 1.5 at the outer M3 threads | On the limit |
+| Surface against the ring | Ra 1.6, Rz 6.3, Rt 10 µm [2 p56] | Block 1.6. Board: flat ground under solder mask | Good; test |
+| Wall | Plastic: 1.5 advised, 1.0 least [3]. Metal needs less | 1.5 at the outer M3 threads | Good |
 | Blind thread, free end | Half the hole diameter [3] [4] | M3 1.5 of 1.25, G1/8 4.5 of 4.4 | Good |
 | Thread length | At most 3 diameters [3] [4] | M3 2.3, G1/8 0.7 | Good |
-| Screw in plastic | 2 diameters, a rule of thumb | 2.1; 2.0 to 2.3 | Good |
+| Screw in the thread | 2 diameters, a rule of thumb | 2.1; 2.0 to 2.3 | Good |
 
-- **Steps under the ring.** Four L1 tracks cross each ring. The ring must press about 1.0 MPa to fill the 35 µm steps.
-  It presses 2.0 nominally, 1.4 at the smallest squeeze, 0.9 if the block also lifts 0.1. So it seals if the block
-  lies flat. Estimate with rubber E = 5.5 MPa (assumed), without help from the solder mask.
-- **A leak there is a small error.** All eight gaps open at 1 kPa leak about 0.5 ml/s: 1 to 2 Pa in 2 m of 5 mm hose
-  (calculated). A leak in a narrow or partly blocked line is worse. Test anyway.
-- **Screws.** Three rings push with 110 N, at most 190. One M3 thread holds about 1900 N (calculated). Tighten to
-  about 0.2 Nm: 330 N each. More only bends the board and makes the plastic creep.
-- **Stress on the sensors.** The ring load bends the board under each sensor: about 300 microstrain, at most 530
-  (plate formula). Bosch warns against nearby screws and more than three fixing points, without numbers (HS000-00 p14,
-  p16). The constant part is zeroed before flight. The part that follows temperature is not.
+- **Flat copper under the ring.** No track crosses a ring on L1, so there are no 35 µm steps to fill. The lines leave the
+  chamber through vias and pass on L4.
+- **Vias in the chamber.** 18 holes of 0.3 mm. One open hole costs about 0.8 km/h with a 2 m hose (calculated). They must be
+  ordered "Epoxy Filled & Capped". JLCPCB does not promise that they are airtight, so test every board.
+- **Screws.** Three rings push with 110 N, at most 190. One M3 thread in 6061 holds about 10 000 N (calculated): the screw
+  fails first. Tighten to 0.4 Nm: about 670 N each (friction 0.2 assumed).
+- **Stress on the sensors.** Largest strain at U2, U3, U4: 157, 264, 157 microstrain with a flat block (thin plate model). With
+  the old holes 203, 359, 218. The rings are the load, not the crossing of the diagonals. **Flatness matters more than the
+  holes:** a face 0.03 out of flat can give 510 at U3, 0.1 can give 1300. Trust the direction, not the numbers. Bosch gives
+  none, only warnings about nearby screws (HS000-00 p14, p16). The constant part is zeroed before flight, the part that
+  follows temperature is not.
 - **Screw length.** M3 x 8 through 1.6 mm reaches 6.4 into the block: 5.9 to 6.9 with board ±10 % and screw ±0.3
   (assumed). The thread is 7.0 deep, the drill 8.5: it never bottoms. With a 0.5 washer it reaches 5.4 to 6.4.
-- **Temperature.** POM grows 130 ppm/K [5], FR4 about 14. From 20 to -30 °C the outer screws are pulled 0.14 mm
-  inwards, at +60 °C 0.11 outwards. The 3.4 mm holes give 0.20 each way: 0.06 is left at -30 °C. Assembled off centre,
-  a screw can still touch its hole in hard cold. Centre the block before tightening.
-- **Walls in rev D.** Drill points and full threads included: M3 to port 2.4, M3 to O-ring seat 2.95, M3 to the short
-  side 1.5, port to port 8.3, port to the top 4.1. All others are larger.
+- **Temperature.** 6061 grows 23 ppm/K, FR4 about 14. From 20 to -30 °C the outer screws move 0.011 mm of the 0.20 that is free.
+- **Walls.** Drill points and full threads included: M3 to port 2.4, M3 to O-ring seat 2.44, M3 to the short side 1.5, port
+  to port 8.3, port to the top 4.1. All others are larger.
 - **Off centre.** At the very worst the chamber capacitors could touch the inside of a thick ring (3.57 against 3.48).
   With random errors added there is 0.14 left. The seal itself is further out.
-- **Machinability (SolidCraft).** No finding on the body: no undercut, no hole too deep. All 111 findings are in the
-  engraved text, as in rev C. The drawing allows rounded corners there.
-- **Leaks between pressures.** Port to port 8.3 mm of solid POM. No via in a chamber. A leak at a ring goes to the
+- **Machinability (SolidCraft).** No finding on the body: no undercut, no hole too deep. All findings are in the
+  engraved text. The drawing allows rounded corners there.
+- **Leaks between pressures.** Port to port 8.3 mm of solid metal. A leak at a ring goes to the
   open gap under the block, so to cabin air, not to the next port.
-- **Light.** Black POM, a bend in every channel, and an unbroken ground plane under the sensors. Test with a lamp.
+- **Light.** Black block, a bend in every channel, and an unbroken ground plane under the sensors. Test with a lamp.
 - **Water.** Water runs to the lowest point. **Never mount the board flat with the block on top:** the sensors are
   then lowest. Mount it with the nipples pointing down, or the board above the block. Bosch forbids all liquids
   (HS000-00 p10).
@@ -102,26 +100,28 @@ The plug reaches 2 to 3 mm outside the board edge (estimated). Leave 15 mm more 
 
 | # | Level | What | Cure |
 |---|---|---|---|
-| 1 | Decided by the customer | The block fits half a turn wrong: TE and Pstatic change places | Marking, port test |
+| 1 | Solved in rev A.01 | The block fitted half a turn wrong | H9 and H10 moved to the same side |
 | 2 | **Must**, README | Bought nipple, 8 mm thread: bottoms in the 7 mm thread | 7.5 with 1 mm washer, 6.5 without |
 | 3 | Should, back of the board | An earlier layout said "Block screws M3 x 6" | M3 x 8, corrected |
 | 4 | Should, assembly | O-rings can fall out | Block upside down, rings in, board on top |
 | 5 | Should, mounting | Four screws on an uneven surface bend the board | Three points, or soft washers |
 
-Festo N-1/8-P-6 [6]: for 6 mm hose, has its own seal, only -10 to +60 °C, at most 5 Nm in metal. In POM: by hand and a
-quarter of a turn. The aircraft can be colder than -10 °C.
+Festo N-1/8-P-6 [6]: for 6 mm hose, has its own seal, only -10 to +60 °C, at most 5 Nm in metal. The aircraft can be colder than -10 °C.
 
-## Block rev D, approved 2026-12-25
+## Material and finish
 
-Outline, chambers, screw positions and names are unchanged. **M3 x 8 does not fit block rev C:** there it bottoms.
+Aluminium 6061-T6, black anodised type II, 10 to 15 µm, no bead blasting. All sizes apply after anodising. Threads masked.
+Nipples of 6061 as machined, not anodised: about 3 Nm (judgement), a thin film of grease on the thread, none in the bore.
 
-| Change | Rev C | Rev D |
+| Change | Draft, rev D | Rev A.01 |
 |---|---|---|
-| G1/8 drill depth | 9 | 11.5 |
-| M3 thread, drill, screw | 5, 6.5, M3 x 6 | 7, 8.5, M3 x 8 |
-| O-ring seat | Ø11.1 +0.1/0 | Ø11.0 +0.1/0 |
-| M3 pattern | ISO 2768-m | ±0.1 |
-| Holes H5 to H10 in the board | Ø3.2 | Ø3.4 |
+| Material | Black POM, 38 g | 6061-T6, 72 g |
+| H9, H10 on the board | (91, 63.5), (109, 78.5) | (91, 68), (109, 68) |
+| Flatness of the bottom | 0.1 | 0.03 |
+| M3 screws | 0.2 Nm | 0.4 Nm |
+
+**Demands that can raise the price:** flatness may be 0.05, seat diameter +0.15/0, M3 pattern ±0.15, Ra 3.2 outside the seats.
+**The seat depth 1.15 ±0.05 may not be relaxed.** Ready order text: [ORDER_PROMPT.md](airdata/block/ORDER_PROMPT.md).
 
 ## Marking on the board
 
@@ -142,13 +142,15 @@ L1 silkscreen, 1.0 high, text centres: `Pstatic` (68.9, 74.6), `TE` (131.1, 74.6
 5. Read the zero of all three before and after the screws are tightened, and again after 24 hours.
 6. Open ports, the three differences from cold to warm: freezer, room, 50 °C. No condensation on the sensors.
 7. Lamp on the block, board and nipples: no change. Pull each hose while the nipple is held.
-8. Check the screws again after a week: POM creeps.
+8. Check the screws once after a week: washers and board can settle.
+
+Limits for the readings: [MEASUREMENT_REVIEW.md](MEASUREMENT_REVIEW.md).
 
 ## Not checked
 
 Vibration, real hoses, rubber at -30 °C (choose an NBR rated for it), compression set over years, moulded part
-tolerances of J1, KiCad's 3D models against real parts. The strain numbers are hand formulas, not a finite element
-calculation.
+tolerances of J1, KiCad's 3D models against real parts. The strain numbers come from an own plate
+model without copper and solder, not from a finite element program. How well JLCCNC masks G1/8 threads and how flat its parts are.
 
 ## Sources
 
@@ -156,8 +158,7 @@ calculation.
 2. [Trelleborg, O-Ring catalogue, June 2024][trelleborg], page = page in the PDF
 3. [JLCCNC design guideline](https://jlccnc.com/help/article/CNC-Machining-Design-Guideline)
 4. [JLCCNC thread guideline](https://jlccnc.com/help/article/Threaded-Hole-Guideline)
-5. [Ensinger TECAFORM AH black](https://ensingerplastics.com/en/shapes/acetal-tecaform-ah-black), as an example of
-   POM. FR4: general value from Wikipedia
+5. Aluminium 6061 and FR4: general values
 6. [Festo 3605](https://ftp.festo.com/public/pneumatic/SOFTWARE_SERVICE/DataSheet/EN_US/3605.pdf). Its 13 mm spanner
    size is read from a catalogue table without clear headings
 7. Bosch BMP581 and handling documents, JST GH: in [documents/](documents/README.md). ISO 2768-1 class m from tables

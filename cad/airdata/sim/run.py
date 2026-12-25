@@ -3,7 +3,8 @@
 
 Run: python cad/airdata/sim/run.py   (needs LTspice; set LTSPICE if it is installed elsewhere)
 
-rev 1 is board rev B, without the damping and the extra capacitors. rev 2 is the present board, rev C.
+rev 1 is board rev B, without the damping and the extra capacitors.
+rev 2 is the present board, rev A.01 (same circuit as rev C).
 Open a .cir file in LTspice to see the curves. The models are simple: read the assumptions in each file.
 """
 import os
@@ -52,7 +53,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         results = {name: simulate(folder, name) for name in dict.fromkeys(check[0] for check in CHECKS)}
     failed = 0
-    print(f"{'':25}{'rev B':>9}{'rev C':>9}")
+    print(f"{'':25}{'rev B':>9}{'A.01':>9}")
     for name, key, unit, factor, before, now, test, limit in CHECKS:
         old, new = (results[name][key][i] * factor for i in (before, now))
         ok = test is None or (new < limit if test == "below" else new > limit)

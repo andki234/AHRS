@@ -3,7 +3,26 @@
 Owner: project-leader. Written 2026-12-25. Roles and rules: [../TEAM_PROMPT.md](../TEAM_PROMPT.md).
 **This is the only list of open decisions.** Nothing is built or measured.
 
-## Now: phase 7, SOFTWARE, opened 2026-12-25 01:43 by project-leader
+## Board and block rev A.01, 2026-12-25
+
+**This replaces board rev C (final2) and block rev D.** Both are drawn, checked and installed in `cad/airdata/`. Nothing is ordered.
+
+| Change | Why |
+|---|---|
+| Unbroken ground on L1 under the O-rings; the sensor lines pass on L4 | A flat surface to seal against (customer) |
+| 6 vias in each chamber; all 153 filled with epoxy and capped | Customer's choice. **Must be chosen in the order form** |
+| H9 (91, 68), H10 (109, 68) | Less strain at U3, and the block fits one way only |
+| Block of 6061-T6, black anodised | Metal threads, no creep (customer). Price against POM is asked for in the order prompt |
+
+| Check | Result |
+|---|---|
+| ERC, DRC, parity, unconnected | 0, 0, 0, 0 |
+| hardware-reviewer | Yes, with small changes. They are made, and checked by script |
+| system-design-reviewer, accuracy only | May be ordered, no change of the shape. [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) |
+
+Of the deviations accepted for final2 below, numbers 5, 6, 10 and the line at C10 are gone: EN is on L4. The sections about final2 are history.
+
+## Phase 7, SOFTWARE, opened 2026-12-25 01:43 by project-leader
 
 **Stopped 01:49 by the usage limit, not finished. The times below no longer apply. Go on from [HANDOVER.md](HANDOVER.md).**
 
@@ -90,9 +109,11 @@ Numbers 1, 2 and 4 were decided on 2026-12-25 at 00:55, and 8 in principle with 
 | 10 | Outside temperature sensor? | **Not now.** 10 degrees wrong is 2 % of true airspeed | Integration |
 | 11 | Store the zero? | **Not now.** Set it before each flight, from the PC first | Firmware step 5 |
 | 12 | Supply in the aircraft? | Not decided, no advice yet | Flight |
-| 13 | Move one screw hole, so that the block fits one way only | **Decided: no.** Marking on the board, and a test of one port at a time | |
+| 13 | Move screw holes, so that the block fits one way only | **Decided: yes** for rev A.01: H9 and H10. Still test one port at a time | |
 | 14 | Block screw holes H5 to H10 as 3.4 mm | **Decided: yes** | |
-| 15 | Pressure block rev D: deeper G1/8 drill, M3 x 8, hole tolerance ±0.1 | **Decided: yes** | |
+| 15 | Pressure block: deeper G1/8 drill, M3 x 8, hole tolerance ±0.1 | **Decided: yes** | |
+| 18 | Material of the block | **Decided: aluminium 6061, black anodised** | |
+| 19 | Holes in the chambers | **Decided: allowed, if every via is filled and capped** | |
 | 16 | Our ports are mirrored compared with LXNAV: TE and Pstatic change places. Turn the unit, or rename the ports? | **Mount it with the board above the block**: then the order is the same, nothing is redrawn ([AVIONICS.md](../AVIONICS.md)) | **Order**: new names change schematic, board and block |
 | 17 | Which aircraft, and which hose does it have? Own probes or T-pieces in its lines? | Look and measure. Ask a technician first | Flight |
 
@@ -110,7 +131,8 @@ Later choices about firmware (units, off after a crash, airspeed in the filter):
 | [MECHANICS.md](../MECHANICS.md) | mechanical-engineer | |
 | [AVIONICS.md](../AVIONICS.md) | avionics-expert | |
 | [documents/](../documents/README.md) | jlcpcb-expert | |
-| [airdata/README.md](../airdata/README.md), [SCHEMATIC_RULES.md](../SCHEMATIC_RULES.md) | electronics-leader | README: channels, block rev D, Standard assembly, panel |
+| [airdata/README.md](../airdata/README.md), [SCHEMATIC_RULES.md](../SCHEMATIC_RULES.md) | electronics-leader | |
+| [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) | system-design-reviewer | |
 
 ## Risks
 
@@ -118,7 +140,7 @@ Later choices about firmware (units, off after a crash, airspeed in the filter):
 |---|---|
 | 5 V shorted in the cable stops the S3 **and the attitude** | Decisions 2 and 6. No flight without protection |
 | Late order, if the customer wants to order | By 15 January 2027, before Chinese New Year |
-| The scripts that build the board are only in a temporary folder | Copy `kit/` into the project when the board is installed |
+| A filled via leaks into a chamber | Order Epoxy Filled & Capped, leak test every board |
 | KiCad has the old board open and may save over the new one | The customer closes it without saving |
 | Fit of J1's cable, H4 and the block is only calculated | Checked in 3D by mechanical-engineer. Try the first parts by hand |
 | JLCPCB's panel or part rotation is wrong | Preview and checklist before paying |

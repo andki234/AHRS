@@ -7,7 +7,7 @@ Decisions and open questions: [STATUS.md](STATUS.md). Roles and gates: [../TEAM_
 
 | Part | State |
 |---|---|
-| Schematic, board rev C, pressure block rev D | Finished, checked on the computer, committed. **Nothing is ordered, built or measured** |
+| Schematic, board and pressure block **rev A.01** | Finished, checked on the computer, committed. **Nothing is ordered, built or measured** |
 | Software for the air data board | Started 01:43, stopped 01:49 by the usage limit. Partly written, **not reviewed, not committed, not flashed** |
 | The project folder now | **PC display is at version 9 and does not work with the ESP32-S3's version 8** until new firmware is flashed. Commit 3c5ae72 has a display that works |
 | Firmware on the ESP32-S3 | The old one, `LINK_VERSION` 8. Works with the phone app that is installed |
@@ -36,6 +36,8 @@ for each task.
   so nothing calls the new code.
 - `idf.py build` passed, but probably **without compiling the new files**. Lint fails on them: headers not found. Try `idf.py reconfigure`
   and look for `air_calc.c` in `build/compile_commands.json`.
+- **From the measurement review:** `air_calc.c` works out the shown IAS from single 50 Hz pairs. Filter the pressure difference (about
+  0.3 s) before the square root. More: [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md), findings 2 to 5.
 - Next: corrections 1 to 6 into the headers, get the files compiled, lint to 0, then review of piece 1.
 - Decisions, plan for the rest and facts with page and line: `files/keep/firmware-developer/notes.md`.
 
@@ -71,14 +73,15 @@ for each task.
 | Role | Work | Written in |
 |---|---|---|
 | project-leader | Phases, gates, renames; approved the board | [TEAM_PROMPT.md](../TEAM_PROMPT.md), [STATUS.md](STATUS.md) |
-| electronics-leader, pcb-designers | Layout final2: channel lines about 170 mm without vias, 15 mm of track on layer 4 | [../airdata/pcb/](../airdata/pcb/), `files/keep/layout-kit/RESULT.md` |
+| electronics-leader, pcb-designers | Layout rev A.01: flat ground under the O-rings, sensor lines on layer 4, all vias filled | [../airdata/pcb/](../airdata/pcb/), `files/keep/rev-a01/layout/RESULT.md` |
 | electronics-engineer | Reviewed the schematic. Found that a short circuit in the 5 V cable stops the ESP32-S3 | [ELECTRONICS_REVIEW.md](../ELECTRONICS_REVIEW.md) |
 | interface-engineer | Pins, buses, cables, power, faults | [INTERFACES.md](../INTERFACES.md) |
 | algorithm-engineer | 50 Hz, 8x pressure oversampling, 0.30 Pa noise, one channel at a time | [AIRDATA_SENSOR_SETTINGS.md](../AIRDATA_SENSOR_SETTINGS.md) |
-| mechanical-engineer | Block rev D for M3 x 8. A turned block fits too, and exchanges TE and Pstatic | [MECHANICS.md](../MECHANICS.md) |
+| mechanical-engineer | Block rev A.01 of aluminium, fits one way only | [MECHANICS.md](../MECHANICS.md) |
+| system-design-reviewer | Error budget, bench tests: board and block may be ordered | [MEASUREMENT_REVIEW.md](../MEASUREMENT_REVIEW.md) |
 | avionics-expert | 5 mm hose fits. Port order is mirrored against LXNAV unless the board sits above the block | [AVIONICS.md](../AVIONICS.md) |
 | jlcpcb-expert | Limits, ordering, panel 70 x 92 mm that is not drawn yet | [JLCPCB_ORDERING.md](../JLCPCB_ORDERING.md) |
-| hardware-reviewer | Compared schematic and board pin by pin: may be installed | [STATUS.md](STATUS.md) |
+| hardware-reviewer | Compared schematic and board pin by pin, also rev A.01: may be installed | [STATUS.md](STATUS.md) |
 | software-leader | Firmware plan and work breakdown | [AIRDATA_SOFTWARE_PLAN.md](../AIRDATA_SOFTWARE_PLAN.md), [SOFTWARE_BREAKDOWN.md](SOFTWARE_BREAKDOWN.md) |
 
 ## Traps already found

@@ -1,5 +1,5 @@
 (kicad_sch (version 20250610) (generator "eeschema") (generator_version "10.0") (uuid "e8a72c36-ac02-56e3-a6d4-c34b8c67f499") (paper "A3")
-(title_block (title "AHRS air data board") (date "2026-12-25") (rev "C") (comment 1 "Not a primary flight reference") (comment 2 "Licence: GPL-3.0-or-later"))
+(title_block (title "AHRS air data board") (date "2026-12-25") (rev "A.01") (comment 1 "Not a primary flight reference") (comment 2 "Licence: GPL-3.0-or-later"))
 (lib_symbols (symbol "power:PWR_FLAG"
 		(power global)
 		(pin_numbers

@@ -26,8 +26,8 @@ flowchart LR
 | ESP32-S3 DevKit, 32 MB octal flash | Reads the sensors, calculates, sends | Works on the bench |
 | Adafruit LSM6DSOX + LIS3MDL | Gyro, accelerometer, compass | Works on the bench |
 | SparkFun NEO-M9N, active antenna | Position, speed, time | Works, tested standing still only |
-| [Air data board rev C](airdata/README.md) | Static, total and TE pressure | Drawn and checked on the computer. The firmware does not read it yet |
-| [Pressure block rev D](MECHANICS.md) | Leads three glider hoses to the sensors | Drawn |
+| [Air data board rev A.01](airdata/README.md) | Static, total and TE pressure | Drawn and checked on the computer. The firmware does not read it yet |
+| [Pressure block rev A.01](MECHANICS.md) | Leads three glider hoses to the sensors | Drawn. [Design in Word](airdata/block/MECHANICAL_DESIGN.docx), [prompt for the order](airdata/block/ORDER_PROMPT.md) |
 | Carrier board at the DevKit | Holds the plugs, limits the current to the air data board | **Not designed** |
 
 ## Wiring
