@@ -36,6 +36,9 @@ Added at 00:19:
 > Add an avionics expert from aviation, who among other things verifies that the nipples have the right dimensions for the
 > standard hoses used in gliders and other aircraft. Such hoses are sold by several companies in the business.
 
+> The measurement reviewer must be more like a system design reviewer: look into every part of the design, so that it
+> fulfils the requirements, and discuss with the experts and the customer.
+
 On the software, 2026-12-25:
 
 > Start the software development for this air data board. When this is added to the current software: if no board is
@@ -56,7 +59,7 @@ Sixteen roles, in two teams, with three reviewers and avionics outside both:
 | project-leader | Goal, time, scope, risks | Missed targets, final yes or no | This file, `team/STATUS.md` |
 | hardware-reviewer | Finding faults in schematic, board, block and order files. Has made none of it | How serious a fault is | Report to project-leader |
 | code-reviewer | Finding real faults in C, Python and Kotlin. Writes no product code | How serious a fault is. **Nothing is committed before its yes** | Report to project-leader and main session |
-| measurement-reviewer | Finding faults in the whole measuring chain, from probe to displayed value. Has made none of it | How serious a fault is. **No freeze or order files with its must fix open** | Error budget and report to project-leader |
+| system-design-reviewer | That the **whole** design meets the requirements: circuit, board, block, hoses, interfaces, software, accuracy, making, safety. Has made none of it | Whether a requirement is met. **No freeze or order files with its must fix open** | `REQUIREMENTS.md`, `MEASUREMENT_REVIEW.md`, report to project-leader and customer |
 | avionics-expert | Hoses, nipples, installation and use in the aircraft. Advises both teams | What suits aviation practice | `AVIONICS.md` |
 | **electronics-leader**, electronics | The board, from circuit to order files | Candidate, freeze, merging | Board, build scripts |
 | - electronics-engineer | **The schematic** of every board, first electrical test | When it is ready to freeze | Schematic, `ELECTRONICS_REVIEW.md` |
@@ -76,9 +79,15 @@ board. Between the teams: project-leader.
 
 **Where roles meet**
 
-- **measurement-reviewer** looks at the chain as one: probe, hose, block, sensor, supply, sampling, zero and filter. It works
-  at the end of phases 1, 3, 5 and 8, and rests otherwise. One report each time, at most one page. It changes no design: the
-  owner corrects, and it checks again. Only the customer can set aside its must fix.
+- **system-design-reviewer** looks at the design as one system, and at what falls between the roles.
+  - Keeps one list, `REQUIREMENTS.md`: each requirement, who asked for it, how the design meets it, the proof (measured,
+    calculated or only believed), and what is open. A requirement without proof is open, not met.
+  - Talks to the expert who owns each part before it judges, and names whom it asked. A disagreement is written down
+    with both views.
+  - Asks the customer when a requirement is unclear, missing, or in conflict with another: a short question with advice,
+    through project-leader and the main session. It never guesses what the customer wants.
+  - Works at the end of every phase. The other two reviewers look for faults in detail; it does not repeat their work.
+  - Changes no design: the owner corrects, and it checks again. Only the customer can set aside its must fix.
 - **mechanical-engineer and pcb-designer share one table** in `MECHANICS.md`: holes, chambers, seals, keep-out areas,
   heights, tolerances. Neither changes a number without a yes from the other. Every layout gets a 3D fit check before
   review.
@@ -96,16 +105,16 @@ Roles that are not named rest.
 
 | Phase | Starts when | Leads | Works | Checks | Done when |
 |---|---|---|---|---|---|
-| 1. Requirements | Customer asks | electronics-leader | electronics-engineer, mechanical-engineer, interface-engineer, jlcpcb-expert, avionics-expert, software-leader, algorithm-engineer | measurement-reviewer | Rates, buses, limits, block dimensions agreed |
-| 2. Schematic | 1 done | electronics-leader | **electronics-engineer** | hardware-reviewer, interface-engineer, jlcpcb-expert, software-leader | **Schematic frozen** |
-| 3. Placement | **Schematic frozen, table in `MECHANICS.md` frozen**, JLCPCB's limits listed | electronics-leader | pcb-designer | electronics-engineer, mechanical-engineer, interface-engineer, jlcpcb-expert, avionics-expert, measurement-reviewer | Placement frozen |
-| 4. Routing | Placement frozen, fit of block, screws and cable checked in 3D | electronics-leader | pcb-designer | mechanical-engineer | All gates in part 2 |
-| 5. Board review | 4 done | electronics-leader for corrections | hardware-reviewer, pcb-designer | measurement-reviewer | project-leader says yes |
-| 6. Order files | 5 done, files exported from exactly the reviewed board | electronics-leader | jlcpcb-expert, mechanical-engineer (block, nipples) | hardware-reviewer | Files and checklist ready. **Nobody orders: only the customer can, later** |
-| 7. Software | Schematic frozen, pins and channels in `INTERFACES.md` match it, **customer says start** | software-leader | firmware-developer, display-developer, test-engineer | **code-reviewer**, algorithm-engineer | All gates in part 3 |
-| 8. First board test | Boards here, one test list, bench firmware (step 3) ready | electronics-leader | electronics-engineer, mechanical-engineer (leak test), software-leader, firmware-developer, test-engineer | measurement-reviewer | Electrical tests pass, measured by the customer |
-| 9. Integration | 7 and 8 done, protection at the DevKit end built | software-leader | interface-engineer, mechanical-engineer, avionics-expert, firmware-developer, display-developer, test-engineer | hardware-reviewer, code-reviewer, electronics-engineer | Every fault tried, attitude never stopped |
-| 10. Road and flight tests | 9 done, supply in the aircraft decided | software-leader | algorithm-engineer, avionics-expert, firmware-developer, display-developer, test-engineer | code-reviewer | Customer's yes before each |
+| 1. Requirements | Customer asks | electronics-leader | electronics-engineer, mechanical-engineer, interface-engineer, jlcpcb-expert, avionics-expert, software-leader, algorithm-engineer | system-design-reviewer | Rates, buses, limits, block dimensions agreed |
+| 2. Schematic | 1 done | electronics-leader | **electronics-engineer** | hardware-reviewer, interface-engineer, jlcpcb-expert, software-leader, system-design-reviewer | **Schematic frozen** |
+| 3. Placement | **Schematic frozen, table in `MECHANICS.md` frozen**, JLCPCB's limits listed | electronics-leader | pcb-designer | electronics-engineer, mechanical-engineer, interface-engineer, jlcpcb-expert, avionics-expert, system-design-reviewer | Placement frozen |
+| 4. Routing | Placement frozen, fit of block, screws and cable checked in 3D | electronics-leader | pcb-designer | mechanical-engineer, system-design-reviewer | All gates in part 2 |
+| 5. Board review | 4 done | electronics-leader for corrections | hardware-reviewer, pcb-designer | system-design-reviewer | project-leader says yes |
+| 6. Order files | 5 done, files exported from exactly the reviewed board | electronics-leader | jlcpcb-expert, mechanical-engineer (block, nipples) | hardware-reviewer, system-design-reviewer | Files and checklist ready. **Nobody orders: only the customer can, later** |
+| 7. Software | Schematic frozen, pins and channels in `INTERFACES.md` match it, **customer says start** | software-leader | firmware-developer, display-developer, test-engineer | **code-reviewer**, algorithm-engineer, system-design-reviewer | All gates in part 3 |
+| 8. First board test | Boards here, one test list, bench firmware (step 3) ready | electronics-leader | electronics-engineer, mechanical-engineer (leak test), software-leader, firmware-developer, test-engineer | system-design-reviewer | Electrical tests pass, measured by the customer |
+| 9. Integration | 7 and 8 done, protection at the DevKit end built | software-leader | interface-engineer, mechanical-engineer, avionics-expert, firmware-developer, display-developer, test-engineer | hardware-reviewer, code-reviewer, electronics-engineer, system-design-reviewer | Every fault tried, attitude never stopped |
+| 10. Road and flight tests | 9 done, supply in the aircraft decided | software-leader | algorithm-engineer, avionics-expert, firmware-developer, display-developer, test-engineer | code-reviewer, system-design-reviewer | Customer's yes before each |
 
 **The schematic is frozen** when electronics-engineer says that it is complete, ERC gives 0 findings, hardware-reviewer
 has no must
@@ -141,6 +150,10 @@ A change after the freeze goes back to phase 2. Then project-leader decides what
 - Say what was measured, calculated or only believed. "0 DRC errors" is not the same as a good layout: look at pictures.
 
 # Part 2: the layout, done
+
+**Written for board rev C. Changed by the customer for rev A.01:** vias are allowed in the chambers if they are filled and capped,
+layer 1 is unbroken ground under the O-rings, H9 and H10 are moved, and the sensor lines run on L4. Rules now:
+[HARDWARE_DESIGN.md](HARDWARE_DESIGN.md), section 5.
 
 ### Goal
 
