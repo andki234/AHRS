@@ -31,6 +31,7 @@ it over USB or Bluetooth to an instrument display on a PC, or to an [app on an A
 - SparkFun NEO-M9N GPS board (SMA) with an active GPS antenna. Optional
 - Windows PC with USB
 - Android phone, Android 13 or newer. Optional
+- Air data board for static, total and TE pressure. Drawn, not built: see [Hardware](cad/README.md)
 
 | Sensor board | ESP32-S3 |
 |---|---|
