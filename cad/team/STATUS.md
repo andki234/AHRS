@@ -1,0 +1,107 @@
+# Status of the air data board
+
+Owner: project-leader. Written 2026-12-25. Roles and rules: [../PCB_TEAM_PROMPT.md](../PCB_TEAM_PROMPT.md).
+**This is the only list of open decisions.** Nothing is built or measured.
+
+## Now: YES to final2, 2026-12-25, by project-leader
+
+**Installed in `cad/airdata/` 2026-12-25 01:34**, with block rev D: ERC 0, DRC 0, parity 0, `production/` exported again. One change after
+the approval: the block is no longer left out of the position file, so that KiCad's 3D view shows it. No copper changed, and
+`export.py` still leaves it out of JLCPCB's files. Phase 5 is closed. Nobody works until the customer decides what comes next.
+
+| | |
+|---|---|
+| Board | final2, SHA-256 `54226a0785d4...` when approved |
+| Schematic | Frozen 01:03, with 3.4 mm holes since 01:07: `83d22ad249be...`, unchanged in final2 |
+| DRC, parity, unconnected | 0, 0, 0, run again by project-leader. All 46 parts and holes stand as in final1 (checked) |
+| reviewer, 01:29 | "May be installed", no must fix |
+| jlcpcb-expert, 01:32 | Follows JLCPCB's guidelines, no must. Gate 7 passed |
+| mechanical-engineer, 01:12 | Block rev D fits final1 in 3D (calculated). Parts and holes are the same in final2 |
+
+**Conditions:** install `.kicad_pcb`, `.kicad_sch`, `.kicad_pro` and the text-only `.kicad_dru` from final2 together, with
+block rev D. **Never the `.kicad_dru` from 01:16.** Run ERC and DRC again after that, and export `production/` again.
+
+## Accepted deviations in final2
+
+| # | Accepted | Why |
+|---|---|---|
+| 1 | KiCad's library outlines: 0.12 mm lines, 0.10 mm from 0402 pads. JLCPCB says 0.15 | They carry no information. May print thin |
+| 2 | D1's 5 V pin is a branch, 3.2 mm on L4 | 5 V must cross SCL or SDA somewhere |
+| 3 | Ground vias 1.03 to 1.16 mm from C10, C1, C2. Target 1 | Gives 0.35 mm from via to pad |
+| 4 | 0.2 mm supply at the sensor pins, on one side | The pins are small, the current very low |
+| 5 | EN cuts the direct ground from C1 to U1 pin 2, about 6 mm round | At most about 5 mA. EN on L4 is possible, by the reviewer's trial: for a later version |
+| 6 | EN is 0.2 mm wide, the one FAIL in `metrics.py` | No supply current |
+| 7 | Some positions on a 0.1, 0.05 or 0.01 mm grid | Clearances come first |
+| 8 | Advice not followed: sensors away from screws, D1 pin 5, place of C9 and C11 | Block holds the screws; the rest by the layout |
+| 9 | J1 at x 122.5, 1.3 mm to a 6 mm screw head at H4 | At H4 no head or washer over 7 mm |
+| 10 | A turned block is warned against, not prevented | Customer's decision 13. Test one port at a time |
+| 11 | Names C10 and R9 stand away from their parts | 1.0 mm text. **Next change: remove C10's line**, it points at D1 |
+| 12 | J1's body is 0.8 mm from the edge. JLCPCB says 2.5 | Edge connector, the plug needs it. Tell JLCPCB in the order |
+
+## Remaining work
+
+| What | State | Waits for |
+|---|---|---|
+| Panel for JLCPCB, 70 x 92 mm, routed, no V-cut | **Not drawn** | Customer wants an order prepared |
+| Carrier board with switched, current-limited 5 V | **Not designed**. Without it a short in the cable stops the attitude | DevKit type (7) |
+| Firmware, screens, tests | **Not started**, the firmware does not read the board | Customer says start |
+| One test list for the first board | Not written | Boards |
+| Cable | Not made. J1's pin order is fixed | |
+| Order | **Nothing is ordered.** Part rotation and stock must be checked in JLCPCB's preview | Customer |
+| Hardware | **Nothing is built or measured.** All results are calculated or simulated | |
+
+**Planned, not started:** firmware-developer, display-developer and test-engineer. They wait for phase 7 and for the
+customer's word. They have no task now.
+
+## Decisions for the customer
+
+**Nothing is physically ordered (customer, 2026-12-25). The team only prepares:** order files, parts list and checklist.
+
+Numbers 1, 2 and 4 were decided on 2026-12-25 at 00:55, and 8 in principle with 2. None of the rest stops the schematic.
+
+| # | Question | Advice | Needed before |
+|---|---|---|---|
+| 1 | Swap switch channels 0 and 2 | **Decided: yes** | |
+| 2 | Free a locked I2C switch | **Decided: B**, switched 5 V on a carrier board at the DevKit | |
+| 3 | How many boards? JLCPCB's panel gives an even number | **4**. Rough estimate 154 to 260 USD before duty and VAT | Order |
+| 4 | R13 from Vishay, C511457 | **Decided: yes** | |
+| 5 | TPS7A2033 and PCA9548A as spares for U1 and U5? | **Yes**, if the first choice is out of stock | Order |
+| 6 | At the DevKit end: 2 x 100 Ω in SCL and SDA, 47 Ω 1 W in 5 V? | **Yes.** No 47 Ω if 2 B limits the current | Fault tests, flight |
+| 7 | Which DevKit is it? | Photo of both sides | Carrier board |
+| 8 | A small carrier board for DevKit, plugs and protection | **Decided in principle, with 2.** Needs answer 7 first | Integration |
+| 9 | Is there a TE tube? | Look in the aircraft. If not: T-piece to the static hose | Firmware step 5 |
+| 10 | Outside temperature sensor? | **Not now.** 10 degrees wrong is 2 % of true airspeed | Integration |
+| 11 | Store the zero? | **Not now.** Set it before each flight, from the PC first | Firmware step 5 |
+| 12 | Supply in the aircraft? | Not decided, no advice yet | Flight |
+| 13 | Move one screw hole, so that the block fits one way only | **Decided: no.** Marking on the board, and a test of one port at a time | |
+| 14 | Block screw holes H5 to H10 as 3.4 mm | **Decided: yes** | |
+| 15 | Gas block rev D: deeper G1/8 drill, M3 x 8, hole tolerance ±0.1 | **Decided: yes** | |
+| 16 | Our ports are mirrored compared with LXNAV: TE and Pstatic change places. Turn the unit, or rename the ports? | **Mount it with the board above the block**: then the order is the same, nothing is redrawn ([AVIONICS.md](../AVIONICS.md)) | **Order**: new names change schematic, board and block |
+| 17 | Which aircraft, and which hose does it have? Own probes or T-pieces in its lines? | Look and measure. Ask a technician first | Flight |
+
+Later choices about firmware (units, off after a crash, airspeed in the filter): [software plan](../AIRDATA_SOFTWARE.md).
+
+## Documents
+
+| Document | Owner | Still to correct |
+|---|---|---|
+| [ELECTRONICS_REVIEW.md](../ELECTRONICS_REVIEW.md) | electronics-engineer | Join the tests for the first board to one list |
+| [INTERFACES.md](../INTERFACES.md) | interface-lead | |
+| [SAMPLING.md](../SAMPLING.md) | algorithm | |
+| [AIRDATA_SOFTWARE.md](../AIRDATA_SOFTWARE.md) | team-leader-sw | |
+| [JLCPCB_ORDERING.md](../JLCPCB_ORDERING.md) | jlcpcb-expert | |
+| [MECHANICS.md](../MECHANICS.md) | mechanical-engineer | |
+| [AVIONICS.md](../AVIONICS.md) | avionics-expert | |
+| [documents/](../documents/README.md) | jlcpcb-expert | |
+| [airdata/README.md](../airdata/README.md), [SCHEMATIC_RULES.md](../SCHEMATIC_RULES.md) | team-leader | README: channels, block rev D, Standard assembly, panel |
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| 5 V shorted in the cable stops the S3 **and the attitude** | Decisions 2 and 6. No flight without protection |
+| Late order, if the customer wants to order | By 15 January 2027, before Chinese New Year |
+| The scripts that build the board are only in a temporary folder | Copy `kit/` into the project when the board is installed |
+| KiCad has the old board open and may save over the new one | The customer closes it without saving |
+| Fit of J1's cable, H4 and the block is only calculated | Checked in 3D by mechanical-engineer. Try the first parts by hand |
+| JLCPCB's panel or part rotation is wrong | Preview and checklist before paying |

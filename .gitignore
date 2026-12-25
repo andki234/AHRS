@@ -11,3 +11,10 @@ sim/out/
 .kotlin/
 local.properties
 *.kicad_prl
+# KiCad's lock files
+~*.lck
+# The makers' data sheets: their copyright, links in cad/documents/README.md
+cad/documents/*.pdf
+# Working messages and files of the agent team
+cad/team/BOARD.md
+cad/team/files/
